@@ -1,8 +1,9 @@
+import { EviIcon } from "@even/ui/components/evi"
 import { useEffect, useRef, useState, type RefObject } from "react"
 import { currentLanguage } from "@even/i18n/react"
 import { parseWritten } from "@even/mail-core/write"
 import { toast } from "sonner"
-import { ArrowUp02Icon, SparklesIcon, StopIcon } from "@hugeicons/core-free-icons"
+import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { cn } from "@even/ui/lib/utils"
@@ -178,7 +179,7 @@ export function AiWriteButton({ writer }: { writer: AiWriter }) {
         className={cn(writer.open && "bg-accent text-foreground")}
         onClick={writer.toggle}
       >
-        <HugeiconsIcon icon={SparklesIcon} strokeWidth={1.75} aria-hidden="true" />
+        <EviIcon strokeWidth={1.75} aria-hidden="true" />
       </Button>
     </IconTip>
   )
@@ -204,8 +205,7 @@ export function AiPrompt({ writer, className }: { writer: AiWriter; className?: 
     >
       <div className="min-h-0 overflow-hidden">
         <div className={cn("flex items-center gap-2", className)}>
-          <HugeiconsIcon
-            icon={SparklesIcon}
+          <EviIcon
             strokeWidth={1.75}
             aria-hidden="true"
             className="size-4 shrink-0 text-primary"

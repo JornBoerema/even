@@ -273,7 +273,7 @@ private struct SummaryCard: View {
 private struct SummaryLabel: View {
     var body: some View {
         HStack(spacing: 6) {
-            Icon("sparkles", size: 14)
+            Icon("evi", size: 14)
             Text(t("Summary", "Samenvatting")).font(.inter(12.5, relativeTo: .caption))
         }
         .foregroundStyle(Theme.mutedForeground)
@@ -337,7 +337,7 @@ private struct ReplyChips: View {
                 ForEach(replies, id: \.self) { reply in
                     Button { pick(reply) } label: {
                         HStack(spacing: 6) {
-                            Icon("sparkles", size: 15).foregroundStyle(Theme.accentText)
+                            Icon("evi", size: 15).foregroundStyle(Theme.accentText)
                             Text(reply.label)
                                 .font(.inter(14, relativeTo: .subheadline))
                                 .foregroundStyle(Theme.foreground)

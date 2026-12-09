@@ -1,3 +1,4 @@
+import { EviIcon, EviMark } from "@even/ui/components/evi"
 import { useEffect, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -12,7 +13,6 @@ import {
   Plug01Icon,
   SecurityCheckIcon,
   SignatureIcon,
-  SparklesIcon,
   UserCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -250,20 +250,26 @@ function AiSettings() {
   const writing = useAiWriting()
   const replies = useReplySuggestions()
   return (
-    <SettingsSection title={t.title} description={t.saved}>
-      <SettingsRow title={t.summaries} htmlFor="mail-summaries" description={t.summariesHelp}>
-        <Switch id="mail-summaries" checked={summaries} onCheckedChange={setSummaries} />
-      </SettingsRow>
-      <SettingsRow title={t.replies} htmlFor="mail-reply-suggestions" description={t.repliesHelp}>
-        <Switch id="mail-reply-suggestions" checked={replies} onCheckedChange={setReplySuggestions} />
-      </SettingsRow>
-      <SettingsRow title={t.writing} htmlFor="mail-ai-writing" description={t.writingHelp}>
-        <Switch id="mail-ai-writing" checked={writing} onCheckedChange={setAiWriting} />
-      </SettingsRow>
-      <SettingsRow title={t.codes} htmlFor="mail-codes" description={t.codesHelp}>
-        <Switch id="mail-codes" checked={codes} onCheckedChange={setFindCodes} />
-      </SettingsRow>
-    </SettingsSection>
+    <>
+      <div className="flex items-center gap-3 px-1">
+        <EviMark className="size-10 shrink-0" />
+        <p className="text-sm text-pretty text-muted-foreground">{t.intro}</p>
+      </div>
+      <SettingsSection title={t.title} description={t.saved}>
+        <SettingsRow title={t.summaries} htmlFor="mail-summaries" description={t.summariesHelp}>
+          <Switch id="mail-summaries" checked={summaries} onCheckedChange={setSummaries} />
+        </SettingsRow>
+        <SettingsRow title={t.replies} htmlFor="mail-reply-suggestions" description={t.repliesHelp}>
+          <Switch id="mail-reply-suggestions" checked={replies} onCheckedChange={setReplySuggestions} />
+        </SettingsRow>
+        <SettingsRow title={t.writing} htmlFor="mail-ai-writing" description={t.writingHelp}>
+          <Switch id="mail-ai-writing" checked={writing} onCheckedChange={setAiWriting} />
+        </SettingsRow>
+        <SettingsRow title={t.codes} htmlFor="mail-codes" description={t.codesHelp}>
+          <Switch id="mail-codes" checked={codes} onCheckedChange={setFindCodes} />
+        </SettingsRow>
+      </SettingsSection>
+    </>
   )
 }
 
@@ -336,7 +342,7 @@ export function MailSettings({
       id: "ai",
       label: t.ai,
       group: t.mailGroup,
-      icon: <HugeiconsIcon icon={SparklesIcon} strokeWidth={1.75} aria-hidden="true" />,
+      icon: <EviIcon strokeWidth={1.75} aria-hidden="true" />,
     },
     {
       id: "features",

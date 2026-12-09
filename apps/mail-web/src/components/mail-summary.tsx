@@ -1,7 +1,8 @@
+import { EviIcon } from "@even/ui/components/evi"
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Copy01Icon, SparklesIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { Skeleton } from "@even/ui/components/skeleton"
@@ -91,8 +92,7 @@ export function MailSummaryCard({ threadId }: { threadId: string }) {
   if (summary.data.kind === "code") return <CodeCard code={summary.data.code} />
   return (
     <section className={QUIET} aria-label={t.summary}>
-      <HugeiconsIcon
-        icon={SparklesIcon}
+      <EviIcon
         strokeWidth={1.75}
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"

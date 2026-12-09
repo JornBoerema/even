@@ -1,6 +1,5 @@
+import { EviIcon } from "@even/ui/components/evi"
 import { useQuery } from "@tanstack/react-query"
-import { SparklesIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import type { MailReplySuggestion } from "@even/mail-core/types"
 import { useI18n } from "@/i18n"
@@ -47,7 +46,7 @@ export function ReplySuggestions({
             className="max-w-full rounded-full bg-background/90 font-normal shadow-sm backdrop-blur-md"
             onClick={() => onPick(reply.text)}
           >
-            <HugeiconsIcon icon={SparklesIcon} strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" className="text-primary" />
+            <EviIcon strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" className="text-primary" />
             <span className="truncate">{reply.label}</span>
           </Button>
         </li>

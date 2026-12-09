@@ -299,7 +299,7 @@ struct ComposeView: View {
         }
     }
 
-    // MARK: Writing with AI (`components/ai-writer.tsx`)
+    // MARK: Writing with Evi (`components/ai-writer.tsx`)
 
     /// One line: what to write, or what to change in what is there. The text
     /// appears as the model writes it, and can be taken back in one step.
@@ -308,7 +308,7 @@ struct ComposeView: View {
             Divider().overlay(Theme.border)
             HStack(spacing: 10) {
                 if aiOpen {
-                    Icon("sparkles", size: 18).foregroundStyle(Theme.accentText)
+                    Icon("evi", size: 18).foregroundStyle(Theme.accentText)
                     TextField(
                         written ? t("What should change? For example: shorter, more formal", "Wat moet er anders? Bijvoorbeeld: korter, formeler")
                             : t("What should the mail say?", "Wat moet erin?"),
@@ -348,8 +348,8 @@ struct ComposeView: View {
                         aiFocused = true
                     } label: {
                         HStack(spacing: 7) {
-                            Icon("sparkles", size: 18).foregroundStyle(Theme.accentText)
-                            Text(written ? t("Rewrite with AI", "Herschrijven met AI") : t("Write with AI", "Schrijven met AI"))
+                            Icon("evi", size: 18).foregroundStyle(Theme.accentText)
+                            Text(written ? t("Rewrite with Evi", "Herschrijven met Evi") : t("Write with Evi", "Schrijven met Evi"))
                                 .font(.inter(15, .medium, relativeTo: .subheadline))
                                 .foregroundStyle(Theme.foreground)
                                 .lineLimit(1)
@@ -369,7 +369,7 @@ struct ComposeView: View {
                             .foregroundStyle(Theme.accentText)
                             .lineLimit(1)
                             .fixedSize()
-                            .accessibilityHint(t("Takes back what the AI wrote", "Haalt weg wat de AI schreef"))
+                            .accessibilityHint(t("Takes back what Evi wrote", "Haalt weg wat Evi schreef"))
                     }
                     // A forward carries the original's files; it takes none of its own.
                     if !isForward {
@@ -592,7 +592,7 @@ struct ComposeView: View {
         guard !result.text.isEmpty else {
             text = before.text
             subject = before.subject
-            if !Task.isCancelled { store.present(Toast(message: t("The AI wrote nothing. Try describing it differently.", "De AI schreef niets. Probeer het anders te omschrijven."), isError: true)) }
+            if !Task.isCancelled { store.present(Toast(message: t("Evi wrote nothing. Try describing it differently.", "Evi schreef niets. Probeer het anders te omschrijven."), isError: true)) }
             return
         }
         text = result.text

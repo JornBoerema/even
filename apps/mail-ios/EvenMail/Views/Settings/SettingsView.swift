@@ -64,7 +64,7 @@ struct SettingsView: View {
                         .buttonStyle(RowPressStyle())
                         LinkRow(icon: "signature", title: t("Signatures", "Handtekeningen")) { SignaturesPage() }
                         LinkRow(icon: "notification-03", title: t("Notifications", "Meldingen")) { NotificationsPage() }
-                        LinkRow(icon: "sparkles", title: t("Smart help", "Slimme hulp")) { AIPage() }
+                        LinkRow(icon: "evi", title: "Evi") { AIPage() }
                         LinkRow(icon: "puzzle", title: t("Features", "Functies")) { FeaturesPage() }
                         LinkRow(icon: "sidebar-left-01", title: t("Sidebar", "Zijbalk")) { SidebarPage() }
                         LinkRow(icon: "plug-01", title: t("Connections", "Koppelingen")) { ConnectionsPage() }
@@ -414,14 +414,14 @@ struct AIPage: View {
 
     var body: some View {
         GroupedScreen {
-            Card(footer: t("Mail is read by a language model only for what you switch on here, and never kept there.", "Mail wordt alleen door een taalmodel gelezen voor wat je hier aanzet, en wordt daar nooit bewaard.")) {
+            Card(footer: t("Evi is your assistant in Even. Evi reads mail through a language model only for what you switch on here, and nothing is kept there.", "Evi is je assistent in Even. Evi leest mail via een taalmodel alleen voor wat je hier aanzet, en daar wordt niets bewaard.")) {
                 ToggleRow(title: t("Summaries", "Samenvattingen"), detail: t("A few lines above a long conversation.", "Een paar regels boven een lang gesprek."), isOn: store.preference(\.summaries))
                 ToggleRow(title: t("Suggested replies", "Voorgestelde antwoorden"), detail: t("Three replies to start from.", "Drie antwoorden om mee te beginnen."), isOn: store.preference(\.replySuggestions))
-                ToggleRow(title: t("Writing with AI", "Schrijven met AI"), detail: t("Say what you want to say; Even writes it.", "Zeg wat je wilt zeggen; Even schrijft het."), isOn: store.preference(\.aiWriting))
+                ToggleRow(title: t("Writing with Evi", "Schrijven met Evi"), detail: t("Say what you want to say; Evi writes it.", "Zeg wat je wilt zeggen; Evi schrijft het."), isOn: store.preference(\.aiWriting))
                 ToggleRow(title: t("Sign-in codes", "Inlogcodes"), detail: t("A code from a mail, ready to copy.", "Een code uit een mail, klaar om te kopiëren."), isOn: store.preference(\.codes))
             }
         }
-        .page(t("Smart help", "Slimme hulp"))
+        .page("Evi")
     }
 }
 

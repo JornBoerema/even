@@ -254,7 +254,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 14) {
             tip("archive", t("Swipe left to archive", "Veeg naar links om te archiveren"), t("Right marks it read or starred.", "Naar rechts markeert als gelezen of geeft een ster."))
             tip("alarm-clock", t("Snooze what can wait", "Stel uit wat kan wachten"), t("It comes back when you want it.", "Het komt terug wanneer jij het wilt."))
-            tip("sparkles", t("A summary above long mail", "Een samenvatting boven lange mail"), t("And three replies to start from.", "En drie antwoorden om mee te beginnen."))
+            tip("evi", t("Evi sums up long mail", "Evi vat lange mail samen"), t("And suggests three replies to start from.", "En stelt drie antwoorden voor om mee te beginnen."))
         }
     }
 
