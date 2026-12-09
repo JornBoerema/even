@@ -14,9 +14,3 @@
   font-weight: 600;
   color: var(--foreground);
 }
-/* The rail is tight on a phone; the desktop download is for a computer anyway. */
-@media (max-width: 700px) {
-  .app-rail-download {
-    display: none;
-  }
-}

@@ -1,0 +1,137 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
+import { createPortal } from "react-dom"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { useAppSwitcher } from "@even/ui/components/app-switcher"
+import { EvenBrand } from "@even/ui/components/even-brand"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@even/ui/components/tooltip"
+import { cn } from "@even/ui/lib/utils"
+
+/**
+ * The head of an app's sidebar. Inside the Even shell every app shows the same:
+ * the Even brand, and below it the apps as a row of icons, the open one with its
+ * name. On its own (a shared page) an app shows `fallback`, its own brand.
+ * `children` sit at the end of the brand row.
+ */
+export function ShellSidebarHead({
+  fallback,
+  children,
+}: {
+  fallback: ReactNode
+  children?: ReactNode
+}) {
+  const switcher = useAppSwitcher()
+  if (!switcher)
+    return (
+      <div className="sidebar-brand-row">
+        {fallback}
+        {children}
+      </div>
+    )
+  const apps = switcher.home ? [switcher.home, ...switcher.apps] : switcher.apps
+  return (
+    <>
+      <div className="sidebar-brand-row">
+        <EvenBrand />
+        {children}
+      </div>
+      <nav className="shell-apps" aria-label="Apps">
+        {apps.map((app) => {
+          const selected = app.id === switcher.active
+          return (
+            <Tooltip key={app.id}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className={cn("shell-app", selected && "is-selected")}
+                  aria-label={app.name}
+                  aria-current={selected ? "page" : undefined}
+                  onClick={() => switcher.onSelect(app.id)}
+                >
+                  <HugeiconsIcon
+                    icon={app.icon}
+                    strokeWidth={selected ? 2 : 1.75}
+                    aria-hidden="true"
+                  />
+                  {selected && <span>{app.label ?? app.name}</span>}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                <span>{app.name}</span>
+                {app.shortcut && (
+                  <span className="opacity-60">{app.shortcut}</span>
+                )}
+              </TooltipContent>
+            </Tooltip>
+          )
+        })}
+      </nav>
+    </>
+  )
+}
+
+type Slots = { add: (element: HTMLElement) => () => void }
+
+const FootContext = createContext<Slots | null>(null)
+
+const keys = new WeakMap<HTMLElement, string>()
+let count = 0
+function keyOf(element: HTMLElement) {
+  let key = keys.get(element)
+  if (!key) keys.set(element, (key = `foot-${++count}`))
+  return key
+}
+
+/**
+ * Set by the Even shell around its apps. `foot` (the organization, the settings)
+ * shows at the foot of every app's sidebar, in each {@link ShellSidebarFoot}. It is
+ * rendered from here, not from inside the app, so it keeps the shell's own providers.
+ */
+export function ShellSidebarProvider({
+  foot,
+  children,
+}: {
+  foot: ReactNode
+  children: ReactNode
+}) {
+  const [slots, setSlots] = useState<HTMLElement[]>([])
+  const api = useMemo<Slots>(
+    () => ({
+      add(element) {
+        setSlots((current) => [...current, element])
+        return () =>
+          setSlots((current) => current.filter((slot) => slot !== element))
+      },
+    }),
+    []
+  )
+  return (
+    <FootContext.Provider value={api}>
+      {children}
+      {slots.map((slot) => createPortal(foot, slot, keyOf(slot)))}
+    </FootContext.Provider>
+  )
+}
+
+/** The place at the foot of an app's sidebar for what the shell puts there; nothing outside it. */
+export function ShellSidebarFoot() {
+  const slots = useContext(FootContext)
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (element && slots) return slots.add(element)
+    },
+    [slots]
+  )
+  if (!slots) return null
+  return <div className="shell-foot" ref={ref} />
+}

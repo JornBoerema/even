@@ -2,6 +2,7 @@ import { useLaterCounts } from "@/lib/later"
 import { useInvoices, useParcels, useSenders, useSidebarLayout } from "@/lib/preferences"
 import type { NavItem, SidebarLayout } from "@even/mail-core/sidebar"
 import { useInDesktop } from "@even/ui/components/app-switcher"
+import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { DesktopDownloadItem } from "@even/ui/components/desktop-download"
 import { useState, type ReactNode } from "react"
 import {
@@ -383,8 +384,7 @@ export function Sidebar({
       aria-label={t.shell.sidebar}
     >
       <div className="sidebar-full" inert={sidebar.collapsed}>
-        <div className="sidebar-brand-row">
-          <Brand />
+        <ShellSidebarHead fallback={<Brand />}>
           {/* The desktop app keeps the sidebar open. */}
           {!desktop && (
             <IconTip label={t.shell.collapse} shortcut="⌘B">
@@ -402,7 +402,7 @@ export function Sidebar({
               </Button>
             </IconTip>
           )}
-        </div>
+        </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           <div className="sidebar-top">
             {/* Apart from the folders: writing is an action, not a place. */}
@@ -494,6 +494,7 @@ export function Sidebar({
             </DropdownMenu>
           </div>
         )}
+        <ShellSidebarFoot />
       </div>
       <SidebarRail
         {...{ accounts, accountId, user, sidebar, view, draftWaiting, composing }}

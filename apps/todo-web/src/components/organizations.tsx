@@ -34,7 +34,8 @@ import {
 import { authClient } from "@/lib/auth-client"
 import { useWorkspaceCommand, useWorkspaces } from "@/lib/workspaces"
 import { useI18n } from "@/i18n"
-import { Check, Plus, Settings } from "@/components/icons"
+import { cn } from "@even/ui/lib/utils"
+import { Check, ChevronsUpDown, Plus, Settings } from "@/components/icons"
 
 /** Before organizations, the workspace was remembered per browser; that choice carries over once. */
 const OLD_STORAGE_KEY = "even.todo.workspace"
@@ -114,10 +115,10 @@ function OrganizationMark({
 }
 
 /**
- * In the rail, above the settings: the active organization, and a menu to switch,
- * make a new one or open its settings.
+ * The active organization, and a menu to switch, make a new one or open its settings.
+ * `wide` at the foot of the sidebar, with its name; without it the tile alone, for the rail.
  */
-export function OrganizationPicker() {
+export function OrganizationPicker({ wide = false }: { wide?: boolean }) {
   const organizations = useOrganizations()
   const settings = useDesktopSettings("todo")
   const session = authClient.useSession()
@@ -131,7 +132,12 @@ export function OrganizationPicker() {
   const [name, setName] = useState("")
   const [pending, setPending] = useState(false)
   if (!organizations)
-    return <span className="organization-mark is-loading" aria-hidden="true" />
+    return (
+      <span
+        className={cn("organization-mark is-loading", wide && "is-small")}
+        aria-hidden="true"
+      />
+    )
   const { active, select, refresh } = organizations
   const label = (organization: OrganizationSummary) =>
     organization.personal ? t.personal : organization.name
@@ -158,26 +164,43 @@ export function OrganizationPicker() {
   return (
     <>
       <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="app-rail-button organization-button"
-                aria-label={t.triggerLabel(label(active))}
-              >
-                <OrganizationMark name={label(active)} />
-              </button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={10}>
-            {label(active)}
-          </TooltipContent>
-        </Tooltip>
+        {wide ? (
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="workspace-switcher organization-switcher"
+              aria-label={t.triggerLabel(label(active))}
+            >
+              <OrganizationMark name={label(active)} small />
+              <span className="min-w-0 flex-1 truncate">{label(active)}</span>
+              <ChevronsUpDown
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </button>
+          </DropdownMenuTrigger>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="app-rail-button organization-button"
+                  aria-label={t.triggerLabel(label(active))}
+                >
+                  <OrganizationMark name={label(active)} />
+                </button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              {label(active)}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <DropdownMenuContent
-          side="right"
-          align="end"
-          sideOffset={10}
+          side={wide ? "top" : "right"}
+          align={wide ? "start" : "end"}
+          sideOffset={wide ? 6 : 10}
           collisionPadding={12}
           className="min-w-64"
         >

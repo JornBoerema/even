@@ -21,8 +21,9 @@ export type RailApp = {
 }
 
 /**
- * The strip along the left of the window with every Even app; on a phone it lies
- * along the bottom. In the desktop app on macOS the window buttons sit at its top.
+ * The strip along the left of a narrow window with every Even app; on a phone it lies
+ * along the bottom. A wide window has no rail: the apps' sidebars hold all of this
+ * (see ShellSidebarHead). In the desktop app on macOS the window buttons sit at its top.
  * At its head the Even mark and the dashboard, which looks across the apps; at its
  * foot, just above the settings, the organization the apps show, with the menu to switch.
  * At its foot "restart to update" (once a new version is ready), whatever the

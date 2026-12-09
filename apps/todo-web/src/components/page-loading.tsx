@@ -1,6 +1,7 @@
 import { Skeleton, SkeletonLine } from "@even/ui/components/skeleton"
 import { SidebarSkeletonSection } from "@even/ui/components/sidebar-skeleton"
 import { cn } from "@even/ui/lib/utils"
+import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { Brand } from "@/components/brand"
 import { useI18n } from "@/i18n"
 
@@ -46,9 +47,7 @@ export function PageLoading({ shared = false }: { shared?: boolean }) {
     >
       {!shared && (
         <aside className="list-sidebar" aria-hidden="true">
-          <div className="sidebar-brand-row">
-            <Brand />
-          </div>
+          <ShellSidebarHead fallback={<Brand />} />
           <div className="list-navigation sidebar-sections">
             <div className="sidebar-top" />
             <SidebarSkeletonSection heading={t.workspace.sidebar.lists} rows={4} />

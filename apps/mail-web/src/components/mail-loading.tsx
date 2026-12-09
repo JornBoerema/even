@@ -1,6 +1,7 @@
 import { Skeleton } from "@even/ui/components/skeleton"
 import { SidebarSkeletonRows, SidebarSkeletonSection } from "@even/ui/components/sidebar-skeleton"
 import { cn } from "@even/ui/lib/utils"
+import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { Brand } from "@/components/brand"
 import { EmptyPaneView } from "@/components/empty-pane"
 import { useI18n } from "@/i18n"
@@ -62,9 +63,7 @@ export function MailLoading() {
     >
       <aside className="list-sidebar mail-sidebar max-lg:hidden!" aria-hidden="true">
         <div className="sidebar-full">
-          <div className="sidebar-brand-row">
-            <Brand />
-          </div>
+          <ShellSidebarHead fallback={<Brand />} />
           <div className="list-navigation sidebar-sections">
             <div className="sidebar-top">
               <div className="mb-3">

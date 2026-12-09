@@ -1,6 +1,4 @@
 import { lazy, Suspense, useEffect } from "react"
-import { ComputerIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { goToSignIn } from "@even/auth/client"
 import { useCurrentLanguage } from "@even/i18n/react"
 import { NotesPublic } from "@even/notes-web/embed"
@@ -8,22 +6,18 @@ import { APP_PATHS, EvenShell } from "@even/shell/shell"
 import { hideSplash } from "@even/shell/splash"
 import { authClient, TodoPublic } from "@even/todo-web/embed"
 import { Button } from "@even/ui/components/button"
-import { DESKTOP_DOWNLOAD_URL } from "@even/ui/components/desktop-download"
 import { Toaster } from "@even/ui/components/sonner"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/tooltip"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { authClient as accountAuth } from "@/account/lib/auth-client"
 import { ACCOUNT_PATHS, AccountSite, SESSION_PATHS } from "@/account/site"
 
 const TEXTS = {
   en: {
-    download: "Even for desktop",
     offline: "Even can't be reached",
     offlineHelp: "Check your connection and try again.",
     retry: "Try again",
   },
   nl: {
-    download: "Even voor desktop",
     offline: "Even is niet bereikbaar",
     offlineHelp: "Controleer je verbinding en probeer het opnieuw.",
     retry: "Opnieuw proberen",
@@ -39,22 +33,6 @@ const ADMIN = /^\/admin(\/|$)/
  * around them, some without an account: they show on their own.
  */
 const PUBLIC = /^\/(todo|notes)\/(shared|invite|login|signup)(\/|$)/
-
-/** In the rail, above the settings: the desktop app, for those who are here in a browser. */
-function DownloadButton({ label }: { label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <a className="app-rail-button app-rail-download" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener" aria-label={label}>
-          <HugeiconsIcon icon={ComputerIcon} strokeWidth={1.75} aria-hidden="true" />
-        </a>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={10}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
 
 /** The apps with a session; without one, the account site, which sends people back here. */
 function Gate() {
@@ -87,7 +65,7 @@ function Gate() {
         </Button>
       </main>
     )
-  return <EvenShell web railFoot={<DownloadButton label={t.download} />} />
+  return <EvenShell web />
 }
 
 /** Hides the splash once the session is known: those pages show nothing before it. */

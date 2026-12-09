@@ -96,6 +96,20 @@ export function UpdateButton() {
   )
 }
 
+/** The same in the sidebar's foot: a row across it, with the words. */
+export function UpdateRow() {
+  const desktop = useContext(DesktopContext)
+  const [restarting, install] = useInstall(desktop?.install ?? (async () => {}))
+  if (!desktop?.ready) return null
+  return (
+    <button type="button" className="shell-update" disabled={restarting} onClick={install}>
+      <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{restarting ? desktop.texts.restarting : desktop.texts.restart}</span>
+      <span className="shell-update-version">{desktop.ready}</span>
+    </button>
+  )
+}
+
 const LINKS = {
   download: "https://jornboerema.nl/download",
   privacy: "https://jornboerema.nl/privacy",

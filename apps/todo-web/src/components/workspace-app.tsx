@@ -1,4 +1,5 @@
 import { useAppSwitcher } from "@even/ui/components/app-switcher";
+import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { motion } from "motion/react";
@@ -213,7 +214,7 @@ export function WorkspaceApp({
         {t.skipToList}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <div className="sidebar-brand-row"><Brand /></div>
+        <ShellSidebarHead fallback={<Brand />} />
         <div className="list-navigation sidebar-sections">
           <div className="sidebar-top">
             <ListSpotlight lists={lists} selectedId={selected?.id} onSelect={selectList} />
@@ -278,6 +279,7 @@ export function WorkspaceApp({
         {user && activeWorkspace && onSelectWorkspace && (
           <WorkspaceSettings user={user} workspaces={workspaces} activeWorkspace={activeWorkspace} onSelectWorkspace={onSelectWorkspace} board={{ data, run, disabled }} />
         )}
+        <ShellSidebarFoot />
       </aside>}
       <main id="tasks" className="workspace-main" tabIndex={-1}>
       {!shareToken && <Button ref={sidebarExpand} variant="ghost" size="icon" className="sidebar-corner-toggle"

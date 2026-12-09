@@ -1,5 +1,7 @@
-/* The Even shell (the desktop app, and app.jornboerema.nl): the app rail on the left,
-   the chosen app beside it. On a phone the rail lies along the bottom. */
+/* The Even shell (the desktop app, and app.jornboerema.nl): one app at a time, each with
+   the shell's head and foot in its sidebar (see sidebar.css). A window too narrow for
+   every app to keep its sidebar has the app rail on the left instead; on a phone the
+   rail lies along the bottom. */
 body {
   background: var(--background);
 }
@@ -10,7 +12,7 @@ body {
   --stage-inset: 4px;
   position: relative;
   display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
 }
@@ -20,26 +22,48 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
-/* The rail holds most of the gap before the apps' sidebars; a little stays,
-   so their edge is not cut off. */
-.desktop-stage .list-sidebar {
-  margin-left: var(--stage-inset);
+@media (min-width: 1024px) {
+  .app-rail {
+    display: none !important;
+  }
+  /* On macOS the window buttons sit over the sidebar's corner: the brand starts below them. */
+  .mac .list-sidebar:not(.mail-sidebar),
+  .mac .sidebar-full {
+    padding-top: 46px;
+  }
 }
-.desktop-stage .workspace-shell {
-  grid-template-columns: 260px minmax(0, 1fr);
-}
-.desktop-stage .workspace-shell.sidebar-collapsed {
-  grid-template-columns: 0px minmax(0, 1fr);
-}
-.desktop-stage .workspace-shell.shared-workspace {
-  grid-template-columns: minmax(0, 1fr);
-}
-.desktop-stage .workspace-shell.mail-shell.sidebar-collapsed {
-  grid-template-columns: 56px minmax(0, 1fr);
-}
-/* Even doen's collapsed brand comes in from the rail's edge. */
-.desktop-stage .collapsed-brand {
-  left: 20px;
+@media (max-width: 1023px) {
+  .desktop-app {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  }
+  /* The rail holds most of the gap before the apps' sidebars; a little stays,
+     so their edge is not cut off. */
+  .desktop-stage .list-sidebar {
+    margin-left: var(--stage-inset);
+  }
+  .desktop-stage .workspace-shell {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .desktop-stage .workspace-shell.sidebar-collapsed {
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+  .desktop-stage .workspace-shell.shared-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desktop-stage .workspace-shell.mail-shell.sidebar-collapsed {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  /* Even doen's collapsed brand comes in from the rail's edge. */
+  .desktop-stage .collapsed-brand {
+    left: 20px;
+  }
+  /* The dashboard's sidebar only lists the apps, which the rail does here. */
+  .desktop-stage .workspace-shell.dashboard-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-shell > .list-sidebar {
+    display: none;
+  }
 }
 
 .desktop-loading {
@@ -73,7 +97,7 @@ body {
   margin-bottom: 10px;
   flex-shrink: 0;
 }
-/* The organization, above the settings: its initial in a tile. */
+/* The organization: its initial in a tile. */
 .organization-mark {
   display: grid;
   place-items: center;
@@ -97,6 +121,83 @@ body {
 .organization-mark.is-loading {
   margin: 6px;
   opacity: 0.4;
+}
+/* At the foot of the sidebar: the organization with its name, then the buttons. */
+.shell-foot-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.workspace-switcher.organization-switcher {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  padding: 5px 8px 5px 6px;
+  font-size: 13px;
+}
+.shell-foot-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.shell-foot-button > svg {
+  width: 17px;
+  height: 17px;
+}
+.shell-foot-button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.shell-foot-button:focus-visible,
+.shell-update:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* Ready to update: in the accent, so it is seen without shouting. */
+.shell-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklch, var(--primary) 14%, transparent);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+.shell-update > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.shell-update:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--primary) 22%, transparent);
+}
+.shell-update:disabled {
+  opacity: 0.6;
+}
+.shell-update-version {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+/* An app still to come, on the dashboard's sidebar. */
+.list-link.is-upcoming {
+  opacity: 0.5;
+  cursor: default;
+}
+.list-link.is-upcoming:hover {
+  background: none;
 }
 .app-rail-button {
   position: relative;
@@ -234,8 +335,9 @@ body {
     width: 44px;
     height: 44px;
   }
-  /* No room for the mark on the bar. */
-  .is-web .app-rail-mark {
+  /* No room for the mark on the bar, and the desktop download is for a computer anyway. */
+  .is-web .app-rail-mark,
+  .is-web .app-rail-download {
     display: none;
   }
 

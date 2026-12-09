@@ -1,10 +1,19 @@
 import { createContext, useContext } from "react"
 import type { IconSvgElement } from "@hugeicons/react"
 
-export type SwitchableApp = { id: string; name: string; icon: IconSvgElement; shortcut: string }
+export type SwitchableApp = {
+  id: string
+  name: string
+  /** The short name beside the icon in the sidebar's row of apps: "Mail". */
+  label?: string
+  icon: IconSvgElement
+  shortcut: string
+}
 
 type AppSwitcherState = {
   apps: SwitchableApp[]
+  /** The dashboard, which looks across the apps; first in the sidebar's row. */
+  home?: SwitchableApp
   active: string
   onSelect: (id: string) => void
   /**
