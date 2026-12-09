@@ -131,12 +131,15 @@
   display: none;
   grid-template-columns: 1fr;
 }
-/* The space before the name is the name's own, so it folds away with it. */
 .shell-app-label > span {
   min-width: 0;
   overflow: hidden;
-  padding-left: 6px;
   white-space: nowrap;
+}
+/* The space before the name is the name's own, inside what folds: a folded name leaves nothing. */
+.shell-app-label > span > span {
+  display: block;
+  padding-left: 6px;
 }
 .shell-app.is-selected > .shell-app-label {
   display: grid;

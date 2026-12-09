@@ -39,7 +39,7 @@ export function ShellSidebarHead({
         {children}
       </div>
     )
-  const apps = switcher.home ? [switcher.home, ...switcher.apps] : switcher.apps
+  const apps = switcher.apps
   // Every app has a row of its own, and the one coming to the front only shows now. A
   // negative delay puts each row at the same point of the move, however late it appears;
   // long after a switch (a sidebar that loads in) it is simply over.
@@ -80,7 +80,9 @@ export function ShellSidebarHead({
                   />
                   {/* Always there, so the name can fold away as well as out. */}
                   <span className="shell-app-label" aria-hidden="true">
-                    <span>{app.label ?? app.name}</span>
+                    <span>
+                      <span>{app.label ?? app.name}</span>
+                    </span>
                   </span>
                 </button>
               </TooltipTrigger>

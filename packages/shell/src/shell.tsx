@@ -4,7 +4,6 @@ import {
   Calendar03Icon,
   CheckmarkSquare02Icon,
   ComputerIcon,
-  DashboardSquare01Icon,
   Mail01Icon,
   Note01Icon,
   Settings01Icon,
@@ -12,7 +11,6 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { MailEmbed } from "@even/mail-web/embed"
 import {
-  DashboardEmbed,
   OrganizationPicker,
   TodoEmbed,
   TodoOrganizations,
@@ -36,11 +34,7 @@ import {
   type DesktopApp,
 } from "@even/ui/components/desktop-app"
 import { DESKTOP_DOWNLOAD_URL } from "@even/ui/components/desktop-download"
-import {
-  ShellSidebarFoot,
-  ShellSidebarHead,
-  ShellSidebarProvider,
-} from "@even/ui/components/shell-sidebar"
+import { ShellSidebarProvider } from "@even/ui/components/shell-sidebar"
 import {
   Tooltip,
   TooltipContent,
@@ -50,7 +44,7 @@ import {
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 
-export type AppId = "dashboard" | "mail" | "todo" | "notes" | "plan"
+export type AppId = "mail" | "todo" | "notes" | "plan"
 
 const isMac = navigator.userAgent.includes("Mac")
 
@@ -58,7 +52,7 @@ type Texts = (typeof TEXTS)["en"]
 
 /** In the order of the sidebar's row; the number keys follow it. */
 const APP_LIST: {
-  id: Exclude<AppId, "dashboard">
+  id: AppId
   name: string
   icon: IconSvgElement
 }[] = [
@@ -67,14 +61,13 @@ const APP_LIST: {
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
 ]
-/** Shown greyed out, on the dashboard's sidebar and the narrow rail, until they join APP_LIST. */
+/** Shown greyed out on the narrow rail, until they join APP_LIST. */
 const UPCOMING = [
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
 ]
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
-  dashboard: "/dashboard",
   mail: "/mail",
   todo: "/todo",
   notes: "/notes",
@@ -92,9 +85,6 @@ const TEXTS = {
     noResults: "No settings found.",
     close: "Close",
     soon: "Coming soon",
-    dashboard: "Dashboard",
-    home: "Home",
-    apps: "Apps",
     download: "Even for desktop",
     labels: { mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
   },
@@ -105,16 +95,13 @@ const TEXTS = {
     noResults: "Geen instellingen gevonden.",
     close: "Sluiten",
     soon: "Binnenkort",
-    dashboard: "Dashboard",
-    home: "Home",
-    apps: "Apps",
     download: "Even voor desktop",
     labels: { mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
   },
 }
 
 const isAppId = (value: unknown): value is AppId =>
-  value === "dashboard" || APP_LIST.some((app) => app.id === value)
+  APP_LIST.some((app) => app.id === value)
 
 /** The app the browser's address names: "/todo?list=…" is Even doen. */
 function appInAddress(): AppId | null {
@@ -170,7 +157,6 @@ export function EvenShell({
   // The settings hold every app's pages, so while they are open every app runs.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const openSettingsWindow = (open: boolean) => {
-    // Added to what is open, not instead: the dashboard (no settings of its own) stays.
     if (open)
       setOpened((current) => [
         ...new Set([...current, ...APP_LIST.map((app) => app.id)]),
@@ -187,13 +173,6 @@ export function EvenShell({
       shortcut: shortcut(index),
     })
   )
-  const home: SwitchableApp = {
-    id: "dashboard",
-    name: texts.dashboard,
-    label: texts.home,
-    icon: DashboardSquare01Icon,
-    shortcut: "",
-  }
 
   // The app that gave way and when, for the move in the sidebar's row of apps.
   const [moved, setMoved] = useState<{ from: AppId | null; at: number }>({
@@ -218,7 +197,7 @@ export function EvenShell({
     }
   }
 
-  // A place in another app, asked for from the dashboard: its router goes there.
+  // A place in another app, asked for from an app: its router goes there.
   const [request, setRequest] = useState<AppRequest | null>(null)
   const open = (app: string, to: string) => {
     if (!isAppId(app)) return
@@ -262,7 +241,6 @@ export function EvenShell({
       <AppSwitcherProvider
         value={{
           apps,
-          home,
           active,
           previous: moved.from,
           switchedAt: moved.at,
@@ -294,29 +272,12 @@ export function EvenShell({
                 >
                   <Rail
                     apps={apps}
-                    home={home}
                     active={active}
                     onSelect={select}
                     texts={texts}
                     web={web}
                   />
                   <div className="desktop-stage">
-                    {opened.includes("dashboard") && (
-                      <div className="desktop-pane" hidden={active !== "dashboard"}>
-                        <Activity
-                          mode={active === "dashboard" ? "visible" : "hidden"}
-                        >
-                          <div className="workspace-shell dashboard-shell">
-                            <DashboardSidebar
-                              apps={apps}
-                              onSelect={select}
-                              texts={texts}
-                            />
-                            <DashboardEmbed />
-                          </div>
-                        </Activity>
-                      </div>
-                    )}
                     {/* Mail stays mounted from the start, so new mail notifies from any app. */}
                     <div className="desktop-pane" hidden={active !== "mail"}>
                       <MailEmbed active={running("mail")} />
@@ -353,21 +314,18 @@ export function EvenShell({
   )
 }
 
-/** The settings of the app in front. The dashboard has none of its own: the window opens at the account. */
-const useSettings = (active: AppId) =>
-  useDesktopSettings(active === "dashboard" ? "mail" : active)
+/** The settings of the app in front. */
+const useSettings = (active: AppId) => useDesktopSettings(active)
 
 /** The rail of a narrow window; its settings button opens the window at its first page, the account. */
 function Rail({
   apps,
-  home,
   active,
   onSelect,
   texts,
   web,
 }: {
   apps: (SwitchableApp & { id: AppId })[]
-  home: SwitchableApp
   active: AppId
   onSelect: (app: string) => void
   texts: Texts
@@ -375,7 +333,7 @@ function Rail({
 }) {
   const settings = useSettings(active)
   // ⌘, opens Even's settings, not the browser's. Mail has its own ⌘,; for the
-  // other apps and the dashboard the shell catches it. Here, not in the sidebar's
+  // other apps the shell catches it. Here, not in the sidebar's
   // foot: the rail is there once, the foot in every app.
   useEffect(() => {
     if (active === "mail") return
@@ -391,7 +349,6 @@ function Rail({
   return (
     <AppRail
       organization={<OrganizationPicker />}
-      home={home}
       apps={apps}
       upcoming={UPCOMING}
       active={active}
@@ -496,61 +453,5 @@ function SidebarFoot({
         </Tooltip>
       </div>
     </>
-  )
-}
-
-/** The dashboard has no places of its own: its sidebar lists the apps by name, those still to come too. */
-function DashboardSidebar({
-  apps,
-  onSelect,
-  texts,
-}: {
-  apps: SwitchableApp[]
-  onSelect: (app: string) => void
-  texts: Texts
-}) {
-  return (
-    <aside className="list-sidebar" aria-label={texts.dashboard}>
-      <ShellSidebarHead fallback={null} />
-      <div className="list-navigation sidebar-sections">
-        <section className="sidebar-list-section" aria-labelledby="shell-apps">
-          <div className="sidebar-heading">
-            <h2 id="shell-apps">{texts.apps}</h2>
-          </div>
-          <nav aria-label={texts.apps} className="sidebar-section-links">
-            {apps.map((app) => (
-              <button
-                key={app.id}
-                type="button"
-                className="list-link"
-                onClick={() => onSelect(app.id)}
-              >
-                <HugeiconsIcon
-                  icon={app.icon}
-                  strokeWidth={2}
-                  className="size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{app.name}</span>
-                <kbd className="nav-kbd">{app.shortcut}</kbd>
-              </button>
-            ))}
-            {UPCOMING.map((app) => (
-              <div key={app.id} className="list-link is-upcoming">
-                <HugeiconsIcon
-                  icon={app.icon}
-                  strokeWidth={2}
-                  className="size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{app.name}</span>
-                <span className="list-count">{texts.soon}</span>
-              </div>
-            ))}
-          </nav>
-        </section>
-      </div>
-      <ShellSidebarFoot />
-    </aside>
   )
 }

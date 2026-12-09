@@ -57,13 +57,6 @@ body {
   .desktop-stage .collapsed-brand {
     left: 20px;
   }
-  /* The dashboard's sidebar only lists the apps, which the rail does here. */
-  .desktop-stage .workspace-shell.dashboard-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .dashboard-shell > .list-sidebar {
-    display: none;
-  }
 }
 
 .desktop-loading {
@@ -190,14 +183,6 @@ body {
   font-size: 12px;
   font-weight: 400;
   opacity: 0.7;
-}
-/* An app still to come, on the dashboard's sidebar. */
-.list-link.is-upcoming {
-  opacity: 0.5;
-  cursor: default;
-}
-.list-link.is-upcoming:hover {
-  background: none;
 }
 .app-rail-button {
   position: relative;

@@ -12,8 +12,6 @@ export type SwitchableApp = {
 
 type AppSwitcherState = {
   apps: SwitchableApp[]
-  /** The dashboard, which looks across the apps; first in the sidebar's row. */
-  home?: SwitchableApp
   active: string
   /** The app that was in front before this one, and when (performance.now()) it gave way: the sidebar's row animates from it. */
   previous?: string | null
