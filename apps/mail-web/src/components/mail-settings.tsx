@@ -342,7 +342,7 @@ export function MailSettings({
       id: "ai",
       label: t.ai,
       group: t.mailGroup,
-      icon: <EviIcon strokeWidth={1.75} aria-hidden="true" />,
+      icon: <EviIcon aria-hidden="true" />,
     },
     {
       id: "features",

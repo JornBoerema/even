@@ -93,7 +93,6 @@ export function MailSummaryCard({ threadId }: { threadId: string }) {
   return (
     <section className={QUIET} aria-label={t.summary}>
       <EviIcon
-        strokeWidth={1.75}
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
       />

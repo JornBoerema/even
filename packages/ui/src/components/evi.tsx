@@ -1,34 +1,21 @@
 import { useId, type SVGProps } from "react"
 
+/** The Even tile, looking at you: two eyes cut out of it. */
+const EVI = "M9 3h6a6 6 0 0 1 6 6v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6Zm.25 6.5a1.25 1.25 0 0 0-1.25 1.25v2.5a1.25 1.25 0 0 0 2.5 0v-2.5A1.25 1.25 0 0 0 9.25 9.5Zm5.5 0a1.25 1.25 0 0 0-1.25 1.25v2.5a1.25 1.25 0 0 0 2.5 0v-2.5a1.25 1.25 0 0 0-1.25-1.25Z"
+
 /**
- * Evi, the assistant in every Even app: an open ring with a dot and a smile.
- * The round sibling of the Even tile and its dot. Drawn like the line icons
- * around it (24 grid, currentColor), so it drops in where Hugeicons go.
+ * Evi, the assistant in every Even app: the Even tile with eyes. A filled
+ * glyph on the 24 grid in currentColor, so it drops in where Hugeicons go.
  */
-export function EviIcon({
-  strokeWidth = 1.75,
-  ...props
-}: SVGProps<SVGSVGElement> & { strokeWidth?: number }) {
+export function EviIcon(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={24}
-      height={24}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      {...props}
-    >
-      <path d="M12 3a9 9 0 1 0 9 9" />
-      <path d="M8.5 13.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2" />
-      <circle cx="19" cy="5" r="2.25" fill="currentColor" stroke="none" />
+    <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path fillRule="evenodd" d={EVI} />
     </svg>
   )
 }
 
-/** Evi in colour: the mark on the Even orange, for places that show Evi by name. */
+/** Evi in colour: the orange tile with light eyes, for places that show Evi by name. */
 export function EviMark({ className }: { className?: string }) {
   const fill = useId()
   return (
@@ -40,12 +27,9 @@ export function EviMark({ className }: { className?: string }) {
           <stop offset="1" stopColor="#c94d12" />
         </linearGradient>
       </defs>
-      <circle cx="16" cy="16" r="16" fill={`url(#${fill})`} />
-      <g fill="none" stroke="#fff4ea" strokeWidth={2.25} strokeLinecap="round">
-        <path d="M16 8.5a7.5 7.5 0 1 0 7.5 7.5" />
-        <path d="M13.1 17.3c.75 1.1 1.75 1.65 2.9 1.65s2.15-.55 2.9-1.65" />
-      </g>
-      <circle cx="21.8" cy="10.2" r="1.9" fill="#fff4ea" />
+      <rect width="32" height="32" rx="9" fill={`url(#${fill})`} />
+      <rect x="10.6" y="11.6" width="3.4" height="8" rx="1.7" fill="#fff4ea" />
+      <rect x="18" y="11.6" width="3.4" height="8" rx="1.7" fill="#fff4ea" />
     </svg>
   )
 }

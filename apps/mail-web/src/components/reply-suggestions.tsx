@@ -46,7 +46,7 @@ export function ReplySuggestions({
             className="max-w-full rounded-full bg-background/90 font-normal shadow-sm backdrop-blur-md"
             onClick={() => onPick(reply.text)}
           >
-            <EviIcon strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" className="text-primary" />
+            <EviIcon data-icon="inline-start" aria-hidden="true" className="text-primary" />
             <span className="truncate">{reply.label}</span>
           </Button>
         </li>

@@ -179,7 +179,7 @@ export function AiWriteButton({ writer }: { writer: AiWriter }) {
         className={cn(writer.open && "bg-accent text-foreground")}
         onClick={writer.toggle}
       >
-        <EviIcon strokeWidth={1.75} aria-hidden="true" />
+        <EviIcon aria-hidden="true" />
       </Button>
     </IconTip>
   )
@@ -206,7 +206,6 @@ export function AiPrompt({ writer, className }: { writer: AiWriter; className?: 
       <div className="min-h-0 overflow-hidden">
         <div className={cn("flex items-center gap-2", className)}>
           <EviIcon
-            strokeWidth={1.75}
             aria-hidden="true"
             className="size-4 shrink-0 text-primary"
           />
