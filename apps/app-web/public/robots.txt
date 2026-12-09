@@ -1,0 +1,4 @@
+# The Even web app. Nothing here belongs in search results: every page also
+# sends "noindex", so crawlers are let in only to read that.
+User-agent: *
+Allow: /
