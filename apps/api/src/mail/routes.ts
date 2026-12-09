@@ -68,6 +68,7 @@ import {
   updateSignature,
 } from "./signatures-server"
 import { summaryFor, SummaryFailedError } from "./summary-server"
+import { senderLogo, validDomain } from "./sender-logo-server"
 import { repliesFor, RepliesFailedError } from "./replies-server"
 import { MessageNotFoundError, translateMessage, TranslateFailedError } from "./translate-server"
 import { listShipments, scanShipments, shipmentForConversation } from "./shipments-server"
@@ -544,6 +545,15 @@ mailRoutes.post("/threads/:id/write", requireTrustedOrigin, requireSession, asyn
 const summaryOptions = async (c: Context<AppEnv>) => ({
   useModel: c.req.query("ai") !== "0" && !(await overAiBudget(c.get("session").user.id)),
   findCodes: c.req.query("codes") !== "0",
+})
+
+// A brand's own logo (BIMI) for an avatar. Only the domain is looked up, by this server.
+mailRoutes.get("/sender-logo", requireSession, async (c) => {
+  const domain = (c.req.query("domain") ?? "").toLowerCase()
+  if (!validDomain(domain)) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const logo = await senderLogo(domain)
+  // Logos change rarely; the reader's browser keeps it for a week.
+  return c.json({ logo }, 200, { "Cache-Control": "private, max-age=604800" })
 })
 
 // Made once per newest message and kept; the mail itself isn't.
