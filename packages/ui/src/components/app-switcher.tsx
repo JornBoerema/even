@@ -15,6 +15,9 @@ type AppSwitcherState = {
   /** The dashboard, which looks across the apps; first in the sidebar's row. */
   home?: SwitchableApp
   active: string
+  /** The app that was in front before this one, and when (performance.now()) it gave way: the sidebar's row animates from it. */
+  previous?: string | null
+  switchedAt?: number
   onSelect: (id: string) => void
   /**
    * On the web each app has a path of its own ("/mail", "/todo"), and the app in

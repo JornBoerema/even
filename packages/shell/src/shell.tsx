@@ -1,4 +1,4 @@
-import { Activity, useEffect, useState } from "react"
+import { Activity, useEffect, useRef, useState } from "react"
 import {
   BubbleChatIcon,
   Calendar03Icon,
@@ -195,8 +195,18 @@ export function EvenShell({
     shortcut: "",
   }
 
+  // The app that gave way and when, for the move in the sidebar's row of apps.
+  const [moved, setMoved] = useState<{ from: AppId | null; at: number }>({
+    from: null,
+    at: 0,
+  })
+  const inFront = useRef(active)
+  inFront.current = active
+
   const select = (app: string) => {
     if (!isAppId(app)) return
+    if (app !== inFront.current)
+      setMoved({ from: inFront.current, at: performance.now() })
     setActive(app)
     setOpened((current) =>
       current.includes(app) ? current : [...current, app]
@@ -254,6 +264,8 @@ export function EvenShell({
           apps,
           home,
           active,
+          previous: moved.from,
+          switchedAt: moved.at,
           onSelect: select,
           paths: web ? APP_PATHS : undefined,
           open,

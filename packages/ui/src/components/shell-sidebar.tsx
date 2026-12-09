@@ -4,6 +4,7 @@ import {
   useContext,
   useMemo,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
@@ -39,13 +40,23 @@ export function ShellSidebarHead({
       </div>
     )
   const apps = switcher.home ? [switcher.home, ...switcher.apps] : switcher.apps
+  // Every app has a row of its own, and the one coming to the front only shows now. A
+  // negative delay puts each row at the same point of the move, however late it appears;
+  // long after a switch (a sidebar that loads in) it is simply over.
+  const since = switcher.switchedAt
+    ? Math.min(performance.now() - switcher.switchedAt, 1000)
+    : 1000
   return (
     <>
       <div className="sidebar-brand-row">
         <EvenBrand />
         {children}
       </div>
-      <nav className="shell-apps" aria-label="Apps">
+      <nav
+        className="shell-apps"
+        aria-label="Apps"
+        style={{ "--since": `-${Math.round(since)}ms` } as CSSProperties}
+      >
         {apps.map((app) => {
           const selected = app.id === switcher.active
           return (
@@ -53,7 +64,11 @@ export function ShellSidebarHead({
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  className={cn("shell-app", selected && "is-selected")}
+                  className={cn(
+                    "shell-app",
+                    selected && "is-selected",
+                    app.id === switcher.previous && "was-selected"
+                  )}
                   aria-label={app.name}
                   aria-current={selected ? "page" : undefined}
                   onClick={() => switcher.onSelect(app.id)}
@@ -63,7 +78,8 @@ export function ShellSidebarHead({
                     strokeWidth={selected ? 2 : 1.75}
                     aria-hidden="true"
                   />
-                  {selected && <span>{app.label ?? app.name}</span>}
+                  {/* Always there, so the name can fold away as well as out. */}
+                  <span aria-hidden="true">{app.label ?? app.name}</span>
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={6}>

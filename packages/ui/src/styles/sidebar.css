@@ -107,20 +107,81 @@
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
+/* The open app: a pill with its name. Switching folds the old name away and the new
+   one out, so the icons between them slide along. `--since` (see ShellSidebarHead)
+   starts each row at the same point of the move. */
 .shell-app.is-selected {
   min-width: 0;
   flex-shrink: 1;
   padding: 0 10px 0 8px;
   background: var(--sidebar-accent);
   color: var(--sidebar-foreground);
+  animation: shell-pill-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
 }
 .shell-app.is-selected > svg {
   color: var(--primary);
 }
+.shell-app.was-selected:not(:hover) {
+  animation: shell-pill-out 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
+}
+/* The space before the name is its own, not a gap: it folds away with it. */
+.shell-app {
+  gap: 0;
+}
 .shell-app > span {
+  display: none;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.shell-app.is-selected > span,
+.shell-app.was-selected > span {
+  display: block;
+  max-width: 80px;
+  margin-left: 6px;
+  text-overflow: ellipsis;
+  animation: shell-label-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
+}
+.shell-app.was-selected > span {
+  animation-name: shell-label-out;
+}
+@keyframes shell-pill-in {
+  from {
+    padding: 0 6px;
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+}
+@keyframes shell-pill-out {
+  from {
+    padding: 0 10px 0 8px;
+    background: var(--sidebar-accent);
+    color: var(--sidebar-foreground);
+  }
+}
+@keyframes shell-label-in {
+  from {
+    max-width: 0;
+    margin-left: 0;
+    opacity: 0;
+  }
+}
+@keyframes shell-label-out {
+  from {
+    max-width: 80px;
+    margin-left: 6px;
+    opacity: 1;
+  }
+  to {
+    max-width: 0;
+    margin-left: 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-app,
+  .shell-app > span {
+    animation-duration: 0s !important;
+  }
 }
 .sidebar-heading {
   padding: 0 4px 2px 10px;
