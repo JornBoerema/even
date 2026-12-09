@@ -12,8 +12,8 @@ import { conversationUrl } from "@/lib/mail"
 import { useFindCodes, useSummaries } from "@/lib/preferences"
 
 const CARD = "mb-3 rounded-lg border bg-muted/40 px-4 py-3"
-/** A summary reads as a lead-in under the subject, not as one more card. */
-const QUIET = "mb-3 flex gap-2.5 text-sm"
+/** Same frame as the parcel and invoice cards, icon first, no heading. */
+const QUIET = `${CARD} flex items-start gap-3 text-sm`
 
 function CodeCard({ code }: { code: string }) {
   const t = useI18n().t.conversation
@@ -97,7 +97,7 @@ export function MailSummaryCard({ threadId }: { threadId: string }) {
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
       />
-      <p className="leading-relaxed text-pretty text-muted-foreground">{summary.data.summary}</p>
+      <p className="leading-relaxed text-pretty text-foreground/85">{summary.data.summary}</p>
     </section>
   )
 }

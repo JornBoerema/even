@@ -16,6 +16,7 @@ import {
   PinOffIcon,
   MoreHorizontalIcon,
   Image01Icon,
+  TranslateIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
@@ -42,7 +43,8 @@ import { UnsubscribeButton } from "@/components/unsubscribe-button"
 import { WhenPicker } from "@/components/when-picker"
 import { ForwardForm, ReplyForm } from "@/components/reply-forms"
 import { ReplySuggestions } from "@/components/reply-suggestions"
-import { MessageTranslation, TranslateButton } from "@/components/message-translation"
+import { MessageTranslation } from "@/components/message-translation"
+import { ContactAvatar } from "@/components/contact-avatar"
 import { readReplyDraft, type ReplyMode } from "@/lib/reply-drafts"
 import { useI18n } from "@/i18n"
 import { AttachmentList, fetchAttachment } from "@/components/attachments"
@@ -257,57 +259,70 @@ function Message({
   const showOriginal = useCallback(() => setTranslated(false), [])
   const translatable = Boolean(message.text?.trim() || message.html)
   const sender = message.from ? label(message.from) : strings.inbox.unknownSender
-  const received = new Date(message.receivedAt).toLocaleString(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
+  const date = new Date(message.receivedAt)
+  const received = date.toLocaleString(locale, {
+    day: "numeric",
+    month: "short",
+    // This year's mail needs no year.
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   })
+  const recipients = [
+    message.to.length > 0 && `${t.to.toLowerCase()} ${message.to.map(label).join(", ")}`,
+    message.cc.length > 0 && `${t.cc.toLowerCase()} ${message.cc.map(label).join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
   return (
-    <article className="flex flex-col gap-3 py-2.5 text-sm">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        disabled={latest}
-        className="-mx-2.5 flex items-baseline justify-between gap-4 rounded-lg px-2.5 py-1.5 text-left transition-colors enabled:hover:bg-accent/60"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <span className="min-w-0 truncate">
-          <span className="font-medium">{sender}</span>
-          {expanded && message.from?.name && (
-            <span className="text-xs text-muted-foreground"> {message.from.email}</span>
-          )}
-          {!expanded && message.text && (
-            <span className="text-muted-foreground"> · {message.text.slice(0, 160)}</span>
-          )}
-        </span>
-        <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={message.receivedAt}>
-          {received}
-        </time>
-      </button>
-      {expanded && (
-        <>
-          {(message.to.length + message.cc.length > 0 || message.unsubscribe || translatable || onShowImages) && (
-            <div className="-mt-3 flex items-center gap-1">
-              <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                {message.to.length > 0 && `${t.to}: ${message.to.map(label).join(", ")}`}
-                {message.cc.length > 0 && ` · ${t.cc}: ${message.cc.map(label).join(", ")}`}
-              </p>
-              {onShowImages && (
-                <IconTip label={t.imagesBlocked}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="shrink-0 text-muted-foreground"
-                    onClick={onShowImages}
-                  >
-                    <HugeiconsIcon icon={Image01Icon} strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" />
-                    {t.showImages}
-                  </Button>
-                </IconTip>
+    <article className="flex flex-col gap-4 py-3 text-sm">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          disabled={latest}
+          className="-mx-2 -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors enabled:hover:bg-accent/60"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <ContactAvatar
+            name={message.from?.name ?? null}
+            email={message.from?.email ?? sender}
+            className="size-9 text-xs"
+          />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate font-medium">{sender}</span>
+              {expanded && message.from?.name && (
+                <span className="hidden truncate text-xs text-muted-foreground @md:inline">{message.from.email}</span>
               )}
-              {translatable && <TranslateButton on={translated} onChange={setTranslated} />}
-              {message.unsubscribe && (
+              {!expanded && (
+                <time
+                  className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"
+                  dateTime={message.receivedAt}
+                >
+                  {received}
+                </time>
+              )}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {expanded ? (
+                <>
+                  {recipients && `${recipients} · `}
+                  <time className="tabular-nums" dateTime={message.receivedAt}>
+                    {received}
+                  </time>
+                </>
+              ) : (
+                message.text?.slice(0, 160)
+              )}
+            </span>
+          </span>
+        </button>
+        {expanded && (
+          <div className="flex shrink-0 items-center gap-0.5">
+            {message.unsubscribe && (
+              <span className="mr-2">
                 <UnsubscribeButton
                   threadId={threadId}
                   messageId={message.id}
@@ -315,9 +330,24 @@ function Message({
                   sender={sender}
                   account={account}
                 />
-              )}
-            </div>
-          )}
+              </span>
+            )}
+            {onShowImages && (
+              <ToolbarAction icon={Image01Icon} label={`${t.showImages}: ${t.imagesBlocked}`} onClick={onShowImages} />
+            )}
+            {translatable && (
+              <ToolbarAction
+                icon={TranslateIcon}
+                label={translated ? t.showOriginal : t.translate}
+                pressed={translated}
+                onClick={() => setTranslated(!translated)}
+              />
+            )}
+          </div>
+        )}
+      </div>
+      {expanded && (
+        <>
           <MessageBody
             threadId={threadId}
             message={message}
@@ -560,7 +590,7 @@ export function ConversationPage({
           {/* Newest first, each apart from the next. A long thread shows the two
               newest and the one that started it; those between wait behind a
               count, as in Gmail. */}
-          <div className="mt-1 flex flex-col divide-y divide-border/60">
+          <div className="mt-2 flex flex-col divide-y divide-border/60">
             {(showAll ? newestFirst : newestFirst.slice(0, 2)).map(renderMessage)}
             {!showAll && (
               <div className="py-2.5">

@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { TranslateIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Button } from "@even/ui/components/button"
 import { Skeleton } from "@even/ui/components/skeleton"
 import type { MailTranslation } from "@even/mail-core/types"
 import { useI18n } from "@/i18n"
@@ -25,24 +24,6 @@ function useTranslation(threadId: string, messageId: string, enabled: boolean) {
     retry: false,
     refetchOnWindowFocus: false,
   })
-}
-
-/** Switches a message between the original and its translation. */
-export function TranslateButton({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const t = useI18n().t.conversation
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="shrink-0 text-muted-foreground"
-      aria-pressed={on}
-      onClick={() => onChange(!on)}
-    >
-      <HugeiconsIcon icon={TranslateIcon} strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" />
-      {on ? t.showOriginal : t.translate}
-    </Button>
-  )
 }
 
 /**
