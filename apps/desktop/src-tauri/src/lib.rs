@@ -12,7 +12,13 @@ use tauri_plugin_window_state::StateFlags;
 fn is_app_url(url: &Url) -> bool {
     match url.scheme() {
         "tauri" => true,
-        "http" | "https" => matches!(url.host_str(), Some("tauri.localhost") | Some("localhost")),
+        // Only the Vite server's own port (devUrl in tauri.conf.json): the account site
+        // and API also run on localhost in development, and belong in the browser.
+        "http" | "https" => match url.host_str() {
+            Some("tauri.localhost") => true,
+            Some("localhost") => url.port() == Some(1430),
+            _ => false,
+        },
         // about:blank and the like, used by mail in its sandboxed frames.
         "about" | "data" | "blob" => true,
         _ => false,
