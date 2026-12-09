@@ -169,7 +169,9 @@ export function DesktopSettingsPages({
   }, [register, app, signature])
 
   const slot = state?.slots[app]
-  const page = state?.open ? pages.find((item) => keyOf(app, item) === state.activeKey) : undefined
+  // Not gated on `open`: while the window animates out the page stays in it; once
+  // it is gone, so is the slot.
+  const page = state ? pages.find((item) => keyOf(app, item) === state.activeKey) : undefined
   if (!slot || !page) return null
   return createPortal(children(page.id), slot)
 }

@@ -1,4 +1,4 @@
-import { Activity, useEffect, useRef, useState } from "react"
+import { Activity, startTransition, useEffect, useRef, useState } from "react"
 import {
   BubbleChatIcon,
   Calendar03Icon,
@@ -158,11 +158,14 @@ export function EvenShell({
   // The settings hold every app's pages, so while they are open every app runs.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const openSettingsWindow = (open: boolean) => {
-    if (open)
-      setOpened((current) => [
-        ...new Set([...current, ...APP_LIST.map((app) => app.id)]),
-      ])
     setSettingsOpen(open)
+    // The other apps mount after the window has opened, so it animates in rather than waiting on them.
+    if (open)
+      startTransition(() =>
+        setOpened((current) => [
+          ...new Set([...current, ...APP_LIST.map((app) => app.id)]),
+        ])
+      )
   }
 
   const shortcut = (index: number) =>
