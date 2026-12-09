@@ -55,12 +55,13 @@ const TEXTS = {
     lists: "Lists and boards",
     notes: "Notes",
     events: "Calendar",
-    empty: "Nothing found.",
     someFailed: "Not everything could be searched just now.",
-    hint: "Type to search mail, tasks, notes and calendar at once.",
-    choose: "↑↓ to choose",
-    open: "↵ to open",
-    close: "esc to close",
+    emptyFor: (query: string) => `Nothing found for “${query}”`,
+    emptyHint: "Try another word, or part of a name or address.",
+    hint: "Searches mail, tasks, notes and calendar at once",
+    choose: "choose",
+    open: "open",
+    close: "close",
     unknownSender: "Unknown sender",
     noSubject: "(No subject)",
     noTitle: "(No title)",
@@ -81,12 +82,13 @@ const TEXTS = {
     lists: "Lijsten en borden",
     notes: "Notities",
     events: "Agenda",
-    empty: "Niets gevonden.",
     someFailed: "Niet alles kon nu worden doorzocht.",
-    hint: "Typ om tegelijk in mail, taken, notities en agenda te zoeken.",
-    choose: "↑↓ om te kiezen",
-    open: "↵ om te openen",
-    close: "esc om te sluiten",
+    emptyFor: (query: string) => `Niets gevonden voor “${query}”`,
+    emptyHint: "Probeer een ander woord, of een deel van een naam of adres.",
+    hint: "Zoekt tegelijk in mail, taken, notities en agenda",
+    choose: "kiezen",
+    open: "openen",
+    close: "sluiten",
     unknownSender: "Onbekende afzender",
     noSubject: "(Geen onderwerp)",
     noTitle: "(Geen titel)",
@@ -253,7 +255,7 @@ export function ShellSearch({
       <Dialog open={open} onOpenChange={show}>
         <DialogContent
           showCloseButton={false}
-          className="list-spotlight shell-search-dialog sm:max-w-2xl"
+          className="list-spotlight shell-search-dialog"
           style={{ translate: "-50% 0" }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -368,7 +370,7 @@ function SearchBody({
         value: `app:${app.id}`,
         icon: <HugeiconsIcon icon={app.icon} strokeWidth={1.75} aria-hidden="true" />,
         title: app.name,
-        meta: <span className="shell-search-meta">{app.shortcut}</span>,
+        meta: <kbd className="shell-search-kbd">{app.shortcut}</kbd>,
         run: () => onSelectApp(app.id),
       })),
     })
@@ -384,13 +386,13 @@ function SearchBody({
         heading: <Heading label={texts.mail} pending={mailPending} />,
         rows: mailHits.map((hit) => ({
           value: `mail:${hit.accountId}:${hit.threadId}`,
-          icon: icon(Mail01Icon, "text-muted-foreground"),
+          icon: icon(Mail01Icon),
           title: hit.fromName ?? hit.fromEmail ?? texts.unknownSender,
           strong: !hit.isRead,
           detail: [hit.subject || texts.noSubject, hit.snippet].filter(Boolean).join(" · "),
           meta: (
             <>
-              {hit.hasAttachments && icon(Attachment01Icon, "size-3.5 text-muted-foreground")}
+              {hit.hasAttachments && icon(Attachment01Icon, "size-3.5")}
               <time className="shell-search-meta" dateTime={hit.receivedAt}>
                 {shortDate(hit.receivedAt, locale)}
               </time>
@@ -407,7 +409,7 @@ function SearchBody({
         heading: texts.tasks,
         rows: tasks.map((task) => ({
           value: `task:${task.id}`,
-          icon: icon(task.completed ? CheckmarkCircle02Icon : CircleIcon, "text-muted-foreground"),
+          icon: icon(task.completed ? CheckmarkCircle02Icon : CircleIcon),
           title: task.title,
           detail: [task.number !== null ? `#${task.number}` : "", task.listName].filter(Boolean).join(" · "),
           meta: task.completed ? <span className="shell-search-meta">{texts.done}</span> : undefined,
@@ -426,7 +428,7 @@ function SearchBody({
         heading: texts.lists,
         rows: lists.map((list) => ({
           value: `list:${list.id}`,
-          icon: icon(list.kind === "board" ? DashboardSquare02Icon : TaskDaily01Icon, "text-muted-foreground"),
+          icon: icon(list.kind === "board" ? DashboardSquare02Icon : TaskDaily01Icon),
           title: list.name,
           run: () => onOpen("todo", `/?${new URLSearchParams({ list: list.id })}`),
         })),
@@ -439,7 +441,7 @@ function SearchBody({
         heading: texts.notes,
         rows: notes.map((note) => ({
           value: `note:${note.id}`,
-          icon: icon(Note01Icon, "text-muted-foreground"),
+          icon: icon(Note01Icon),
           title: note.name,
           detail: note.excerpt ?? undefined,
           run: () => onOpen("notes", `/?${new URLSearchParams({ note: note.id })}`),
@@ -453,7 +455,7 @@ function SearchBody({
         heading: <Heading label={texts.events} pending={eventsPending} />,
         rows: found.events.map((event) => ({
           value: `event:${event.accountId}:${event.calendarId}:${event.id}`,
-          icon: icon(Calendar03Icon, "text-muted-foreground"),
+          icon: icon(Calendar03Icon),
           title: event.title || texts.noTitle,
           detail: [eventWhen(event, locale, texts), event.location].filter(Boolean).join(" · "),
           run: () =>
@@ -489,8 +491,8 @@ function SearchBody({
   }, [valuesKey, first])
 
   return (
-    <>
-      <Command loop shouldFilter={false} value={selected} onValueChange={setSelected}>
+    <Command loop shouldFilter={false} value={selected} onValueChange={setSelected} className="shell-search-command">
+      <div className="shell-search-input">
         <CommandInput
           aria-label={texts.label}
           placeholder={texts.placeholder}
@@ -500,56 +502,107 @@ function SearchBody({
           value={query}
           onValueChange={setQuery}
         />
-        <CommandList aria-label={texts.results} className="max-h-[min(480px,58dvh)]!">
-          {!pending && rows.length === 0 && words.length > 0 && <CommandEmpty>{texts.empty}</CommandEmpty>}
-          {groups.map((group) => (
-            <CommandGroup key={group.key} heading={group.heading}>
-              {group.rows.map((row) => (
-                <CommandItem
-                  key={row.value}
-                  value={row.value}
-                  data-checked={row.current || undefined}
-                  className={cn(row.detail && "items-start py-2")}
-                  onSelect={() => choose(row.run)}
-                >
-                  <span className={cn("flex size-4 shrink-0 items-center justify-center", row.detail && "mt-0.5")}>
-                    {row.icon}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-center gap-2">
-                      <span className={cn("spotlight-name min-w-0 flex-1 truncate", row.strong && "font-semibold")}>
-                        {row.title}
-                      </span>
-                      {row.meta}
-                    </span>
-                    {row.detail && <span className="truncate text-muted-foreground">{row.detail}</span>}
-                  </span>
-                  {row.current && <span className="sr-only">{texts.current}</span>}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          ))}
-        </CommandList>
-      </Command>
-      {failed && !pending && <p className="px-3 pt-2 text-xs text-muted-foreground">{texts.someFailed}</p>}
-      <p className="spotlight-help">
-        {words.length > 0 ? (
-          <>
-            <span>{texts.choose}</span>
-            <span>{texts.open}</span>
-            <span>{texts.close}</span>
-          </>
-        ) : (
-          <span>{texts.hint}</span>
+        <span className="shell-search-status" aria-hidden="true">
+          {pending ? <Spinner className="size-4" /> : <kbd className="shell-search-kbd">esc</kbd>}
+        </span>
+      </div>
+      <CommandList aria-label={texts.results} className="shell-search-list">
+        {!pending && rows.length === 0 && words.length > 0 && (
+          <CommandEmpty className="shell-search-empty">
+            <strong>{texts.emptyFor(trimmed)}</strong>
+            <span>{texts.emptyHint}</span>
+          </CommandEmpty>
         )}
-      </p>
-    </>
+        {groups.map((group) => (
+          <CommandGroup key={group.key} heading={group.heading} className="shell-search-group">
+            {group.rows.map((row) => (
+              <CommandItem
+                key={row.value}
+                value={row.value}
+                data-checked={row.current || undefined}
+                data-detail={row.detail ? "" : undefined}
+                className="shell-search-item"
+                onSelect={() => choose(row.run)}
+              >
+                <span className="shell-search-icon">{row.icon}</span>
+                <span className="shell-search-text">
+                  <span className="shell-search-line">
+                    <span className={cn("shell-search-title", row.strong && "is-unread")}>
+                      <Highlight text={row.title} words={words} />
+                    </span>
+                    {row.meta && <span className="shell-search-trail">{row.meta}</span>}
+                  </span>
+                  {row.detail && (
+                    <span className="shell-search-detail">
+                      <Highlight text={row.detail} words={words} />
+                    </span>
+                  )}
+                </span>
+                {row.current && <span className="sr-only">{texts.current}</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+      </CommandList>
+      <footer className="shell-search-foot">
+        <span className={cn("shell-search-foot-note", failed && !pending && "is-warning")}>
+          {failed && !pending ? texts.someFailed : words.length === 0 ? texts.hint : null}
+        </span>
+        <span className="shell-search-keys">
+          <span>
+            <kbd className="shell-search-kbd">↑</kbd>
+            <kbd className="shell-search-kbd">↓</kbd>
+            {texts.choose}
+          </span>
+          <span>
+            <kbd className="shell-search-kbd">↵</kbd>
+            {texts.open}
+          </span>
+          <span>
+            <kbd className="shell-search-kbd">esc</kbd>
+            {texts.close}
+          </span>
+        </span>
+      </footer>
+    </Command>
   )
+}
+
+/** The words typed, marked where they occur in a title or line, accents and case aside. */
+function Highlight({ text, words }: { text: string; words: string[] }) {
+  if (words.length === 0 || !text) return <>{text}</>
+  // The normalized text, and for each of its characters the character it came from.
+  let flat = ""
+  const from: number[] = []
+  for (let index = 0; index < text.length; index++) {
+    const part = normalize(text[index]!)
+    flat += part
+    for (let k = 0; k < part.length; k++) from.push(index)
+  }
+  const marked = new Array<boolean>(text.length).fill(false)
+  for (const word of words) {
+    let at = flat.indexOf(word)
+    while (at !== -1) {
+      for (let k = at; k < at + word.length; k++) marked[from[k]!] = true
+      at = flat.indexOf(word, at + word.length)
+    }
+  }
+  if (!marked.includes(true)) return <>{text}</>
+  const parts: ReactNode[] = []
+  let start = 0
+  for (let index = 1; index <= text.length; index++) {
+    if (index === text.length || marked[index] !== marked[start]) {
+      const piece = text.slice(start, index)
+      parts.push(marked[start] ? <mark key={start}>{piece}</mark> : piece)
+      start = index
+    }
+  }
+  return <>{parts}</>
 }
 
 function Heading({ label, pending }: { label: string; pending: boolean }) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="shell-search-heading">
       {label}
       {pending && <Spinner className="size-3" />}
     </span>

@@ -346,3 +346,307 @@ body {
     display: none;
   }
 }
+
+/* The shell's search (⌘K): a bare field on top, the results, and a foot with the keys.
+   Its own look over the shared spotlight (spotlight.css), which the apps' smaller
+   pickers keep. */
+.shell-search-dialog.list-spotlight {
+  --search-pad: 6px;
+  top: min(14dvh, 120px);
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 2 * min(14dvh, 120px));
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--popover);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--foreground) 9%, transparent),
+    0 1px 0 0 color-mix(in oklch, white 6%, transparent) inset,
+    0 28px 70px -16px rgb(0 0 0 / 0.5),
+    0 10px 24px -10px rgb(0 0 0 / 0.35);
+}
+.shell-search-command {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: 0 !important;
+  background: transparent;
+}
+
+/* The field: no box of its own, the whole width, a line under it. */
+.shell-search-input {
+  position: relative;
+  flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+.shell-search-input [data-slot="command-input-wrapper"] {
+  padding: 0 !important;
+}
+.shell-search-input [data-slot="input-group"] {
+  height: 54px !important;
+  padding: 0 56px 0 8px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.shell-search-input [data-slot="command-input"] {
+  height: 100%;
+  padding-left: 12px !important;
+  font-size: 15px;
+  letter-spacing: -0.005em;
+  color: var(--foreground);
+}
+.shell-search-input [data-slot="command-input"]::placeholder {
+  color: color-mix(in oklch, var(--muted-foreground) 85%, transparent);
+}
+.shell-search-input [data-slot="input-group-addon"] {
+  padding-left: 8px !important;
+  padding-right: 0 !important;
+}
+.shell-search-input [data-slot="input-group-addon"] svg {
+  width: 18px !important;
+  height: 18px !important;
+  opacity: 0.55;
+}
+.shell-search-status {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+/* The results. */
+.shell-search-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(460px, calc(100dvh - 2 * min(14dvh, 120px) - 54px - 38px)) !important;
+  padding: var(--search-pad);
+  scroll-padding-block: 32px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+}
+.shell-search-list:empty {
+  display: none;
+}
+.shell-search-group {
+  padding: 0 !important;
+}
+.shell-search-group + .shell-search-group {
+  margin-top: 6px;
+}
+.shell-search-group [cmdk-group-heading] {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em;
+  color: var(--muted-foreground);
+}
+.shell-search-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shell-search-item {
+  gap: 12px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 13.5px;
+  cursor: pointer;
+  color: var(--foreground);
+  transition: background-color 80ms ease;
+}
+.shell-search-item[data-detail] {
+  min-height: 50px !important;
+  padding-block: 7px !important;
+}
+.shell-search-item[data-selected="true"] {
+  background: color-mix(in oklch, var(--foreground) 8%, transparent) !important;
+}
+/* The tick of what is open now: quieter, and in line with the title. */
+.shell-search-item > svg:last-child {
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--muted-foreground);
+}
+.shell-search-item[data-detail] > svg:last-child {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+
+.shell-search-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+  transition: color 80ms ease;
+}
+.shell-search-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.shell-search-item[data-detail] .shell-search-icon {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+.shell-search-item[data-selected="true"] .shell-search-icon {
+  color: var(--foreground);
+}
+
+.shell-search-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.shell-search-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.shell-search-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-search-title.is-unread {
+  font-weight: 600;
+}
+.shell-search-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.shell-search-trail {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+.shell-search-meta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.shell-search-item mark {
+  border-radius: 2px;
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--foreground) 40%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.shell-search-detail mark {
+  font-weight: 500;
+}
+
+.shell-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 36px 16px !important;
+  text-align: center;
+}
+.shell-search-empty strong {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.shell-search-empty span {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+/* The foot: a note on the left, the keys on the right. */
+.shell-search-foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 38px;
+  padding: 0 14px;
+  border-top: 1px solid color-mix(in oklch, var(--foreground) 8%, transparent);
+  background: color-mix(in oklch, var(--foreground) 2.5%, transparent);
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+.shell-search-foot-note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-search-foot-note.is-warning {
+  color: oklch(0.72 0.14 70);
+}
+.shell-search-keys {
+  display: flex;
+  flex-shrink: 0;
+  gap: 14px;
+}
+.shell-search-keys > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.shell-search-keys > span > kbd:last-of-type {
+  margin-right: 3px;
+}
+.shell-search-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--foreground) 8%, transparent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--muted-foreground);
+}
+@media (max-width: 700px) {
+  .shell-search-dialog.list-spotlight {
+    top: 12px;
+    max-height: calc(100dvh - 24px);
+  }
+  .shell-search-keys,
+  .shell-search-status .shell-search-kbd {
+    display: none;
+  }
+  .shell-search-list {
+    max-height: calc(100dvh - 24px - 54px - 38px) !important;
+  }
+}
