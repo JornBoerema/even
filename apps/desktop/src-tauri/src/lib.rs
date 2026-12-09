@@ -61,15 +61,14 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             }
             NewWindowResponse::Deny
         });
-    // The window buttons sit in the sidebar's corner instead of a title bar, on the line
-    // of the sidebar's icons and brand: 8 (the sidebar's margin) + 16 (its padding) + 10
-    // (an item's). Tauri puts the buttons' top 9 points above y, so 20 from the top.
-    // A narrow window's rail is wide enough for them (see .mac in shell.css).
+    // The window buttons sit in the sidebar's corner instead of a title bar, as far
+    // inside it from the top as from the side (the sidebar floats 8 points in; Tauri
+    // puts the buttons' top 9 points above y).
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(34.0, 29.0));
+        .traffic_light_position(tauri::LogicalPosition::new(20.0, 29.0));
     builder.build()
 }
 

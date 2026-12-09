@@ -38,12 +38,13 @@
 .list-sidebar > :not(.list-navigation) {
   flex-shrink: 0;
 }
-/* The app's brand at the top of the sidebar, the same in every app. */
+/* The app's brand at the top of the sidebar, the same in every app. Its 24px mark is
+   centred on the items' 16px icons below it (10px in, see .list-navigation). */
 .sidebar-brand-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 22px 10px;
+  padding: 0 0 22px 6px;
 }
 .sidebar-brand-row .brand {
   padding: 0;
