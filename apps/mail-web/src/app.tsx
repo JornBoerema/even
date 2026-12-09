@@ -11,7 +11,8 @@ import type { MailThreadView } from "@even/mail-core/types"
 import { linkedSettingsPage, MailSettings } from "@/components/mail-settings"
 import { useDesktopSettings } from "@even/ui/components/desktop-settings"
 import { useInvoices, useParcels, usePreferencesSync, useSenders } from "@/lib/preferences"
-import { MailSpotlight } from "@/components/mail-spotlight"
+import { useMailSearchCommands } from "@/components/mail-search-commands"
+import { useShellSearch } from "@even/ui/components/shell-search"
 import { ShortcutsSpotlight } from "@/components/shortcuts-spotlight"
 import { Sidebar, type MailNavigation, type MailView } from "@/components/sidebar"
 import { useI18n } from "@/i18n"
@@ -123,7 +124,8 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [editingSidebar, setEditingSidebar] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
+  // ⌘K, the search field and / open the shell's one search; mail offers its places in it.
+  const shellSearch = useShellSearch()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const hasActive = list.some((account) => account.status === "active")
   const drafts = useDrafts(hasActive)
@@ -181,13 +183,6 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
       if (key === ",") {
         event.preventDefault()
         openSettings()
-      }
-      if (key === "k") {
-        // In the editor ⌘K makes a link; other dialogs keep their own keys.
-        const inEditor = event.target instanceof HTMLElement && event.target.closest(".ProseMirror")
-        if (inEditor || document.querySelector('[role="dialog"]:not(.list-spotlight), [role="alertdialog"]')) return
-        event.preventDefault()
-        setSearchOpen((current) => !current)
       }
     }
     document.addEventListener("keydown", keydown)
@@ -282,9 +277,11 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
       setEditingSidebar(true)
     },
     onDoneEditingSidebar: () => setEditingSidebar(false),
-    onSearch: () => setSearchOpen(true),
+    onSearch: () => shellSearch?.open(),
     onShortcuts: () => setShortcutsOpen(true),
   }
+
+  useMailSearchCommands(navigation)
 
   return (
     <div className={cn("workspace-shell mail-shell max-lg:grid-cols-[minmax(0,1fr)]!", sidebar.collapsed && "sidebar-collapsed")}>
@@ -319,19 +316,8 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
         onCompose={navigation.onCompose}
-        onSearch={() => setSearchOpen(true)}
+        onSearch={() => shellSearch?.open()}
         onSettings={openSettings}
-      />
-      <MailSpotlight
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        accounts={list}
-        onOpenThread={setOpen}
-        onCompose={navigation.onCompose}
-        onDrafts={navigation.onSelectDrafts}
-        onFolder={navigation.onSelectFolder}
-        onMailbox={navigation.onSelectAccount}
-        onSettings={navigation.onSettings}
       />
     </div>
   )

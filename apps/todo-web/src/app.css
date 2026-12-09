@@ -165,6 +165,16 @@ a.todo-mail:focus-visible {
   text-decoration: line-through;
   text-decoration-color: var(--input);
 }
+/* A task found with the shell's search lights up for a moment. */
+.todo-row.is-found { animation: todo-found 1.8s ease-out; }
+@keyframes todo-found {
+  0%, 40% { background: color-mix(in oklab, var(--primary) 14%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .todo-row.is-found { animation: none; background: color-mix(in oklab, var(--primary) 10%, transparent); }
+}
+
 .todo-row [data-slot="checkbox"] {
   margin-left: 4px;
   width: 18px;

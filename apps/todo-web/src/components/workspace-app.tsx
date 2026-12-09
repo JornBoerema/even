@@ -19,7 +19,7 @@ import {
   Kanban,
 } from "@/components/icons";
 import { BoardView } from "@/components/board/board-view";
-import { ListSpotlight, openSpotlight } from "@/components/list-spotlight";
+import { useSearchCommands } from "@even/ui/components/shell-search";
 import { WorkspaceSettings } from "@/components/settings/workspace-settings";
 import type { WorkspaceSummary } from "@even/todo-core/workspaces";
 import {
@@ -207,6 +207,34 @@ export function WorkspaceApp({
           : connection === "connecting"
             ? t.sync.connecting
             : t.sync.polling;
+  // A task found with the shell's search (`?list=…&todo=<id>`): shown and lit up once.
+  const foundTodo = searchParams.get("todo");
+  useEffect(() => {
+    if (!foundTodo || selected?.id !== selectedId) return;
+    const row = document.getElementById(`task-${foundTodo}`)?.closest<HTMLElement>(".todo-row");
+    if (row) {
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.classList.add("is-found");
+      window.setTimeout(() => row.classList.remove("is-found"), 1800);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("todo");
+    navigate({ search: next.toString() }, { replace: true });
+  }, [foundTodo, selected?.id, selectedId, searchParams, navigate]);
+  // The lists and boards are the places this app offers in the shell's search.
+  useSearchCommands("todo", shareToken ? [] : lists.map((list) => {
+    const board = list.kind === "board";
+    const Icon = board ? Kanban : ListTodo;
+    return {
+      id: list.id,
+      label: list.name,
+      keywords: [board ? bt.sidebar.boards : t.spotlight.tasksKeyword],
+      icon: <Icon />,
+      group: board ? bt.sidebar.boards : t.spotlight.taskLists,
+      current: list.id === selected?.id,
+      run: () => selectList(list.id),
+    };
+  }));
   if (shareToken && unavailable) return <main className="account-content"><Brand /><div className="account-heading"><h1>{t.linkUnavailable.title}</h1><p>{t.linkUnavailable.body}</p></div></main>;
   return (
     <div className={cn("workspace-shell", sidebarCollapsed && "sidebar-collapsed", shareToken && "shared-workspace")}>
@@ -214,11 +242,8 @@ export function WorkspaceApp({
         {t.skipToList}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <ShellSidebarHead fallback={<Brand />} search={{ label: t.spotlight.search, onOpen: openSpotlight }} />
+        <ShellSidebarHead fallback={<Brand />} />
         <div className="list-navigation sidebar-sections">
-          <div className="sidebar-top">
-            <ListSpotlight lists={lists} selectedId={selected?.id} onSelect={selectList} />
-          </div>
           {(["todo", "board"] as const).map((kind) => {
             const sectionLists = lists.filter((list) => (list.kind ?? "todo") === kind);
             const Icon = kind === "board" ? Kanban : ListTodo;

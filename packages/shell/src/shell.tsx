@@ -43,6 +43,7 @@ import {
 } from "@even/ui/components/tooltip"
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
+import { ShellSearch } from "./search"
 
 export type AppId = "mail" | "todo" | "notes" | "plan"
 
@@ -259,6 +260,7 @@ export function EvenShell({
           {/* Even doen's pages are in the settings from the start, not only once it runs. */}
           <TodoSettingsNav />
           <TodoOrganizations>
+            <ShellSearch apps={apps} active={active} onSelectApp={select} onOpen={open}>
             <TooltipProvider delayDuration={300} skipDelayDuration={400}>
               <ShellSidebarProvider
                 foot={<SidebarFoot active={active} texts={texts} web={web} />}
@@ -307,6 +309,7 @@ export function EvenShell({
                 </div>
               </ShellSidebarProvider>
             </TooltipProvider>
+            </ShellSearch>
           </TodoOrganizations>
         </DesktopSettingsProvider>
       </AppSwitcherProvider>

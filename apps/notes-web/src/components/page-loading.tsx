@@ -42,7 +42,7 @@ export function PageLoading({ shared = false }: { shared?: boolean }) {
     >
       {!shared && (
         <aside className="list-sidebar" aria-hidden="true">
-          <ShellSidebarHead fallback={<Brand />} search={{ label: t.workspace.spotlight.search, onOpen: () => {} }} />
+          <ShellSidebarHead fallback={<Brand />} />
           <div className="list-navigation sidebar-sections">
             <div className="sidebar-top" />
             <SidebarSkeletonSection heading={t.workspace.sidebar.notes} rows={5} />

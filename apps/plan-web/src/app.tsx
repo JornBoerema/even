@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Calendar03Icon,
+  CalendarCheckIn01Icon,
+  Calendar01Icon,
+  Calendar02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import type { CalendarEvent } from "@even/mail-core/calendar-types"
 import { Button } from "@even/ui/components/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@even/ui/components/empty"
 import { Spinner } from "@even/ui/components/spinner"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
+import { useSearchCommands } from "@even/ui/components/shell-search"
+import { useLocation, useNavigate } from "react-router"
 import { cn } from "@even/ui/lib/utils"
 import { EventDetails, EventForm, movedInput, type PanelState } from "@/components/event-panel"
 import { EventPopover } from "@/components/event-popover"
@@ -192,6 +202,37 @@ function PlanApp() {
     },
     [actions.update]
   )
+
+  // The shell's search opens an event here (`?date=2026-12-09&event=<key>`): its day
+  // comes into view, and the event's card opens once the day's events are read.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [wanted, setWanted] = useState<string | null>(null)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const day = params.get("date")
+    const key = params.get("event")
+    if (!day && !key) return
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) setDate(startOfDay(new Date(`${day}T00:00`)))
+    setPanel(null)
+    setWanted(key)
+    navigate("/", { replace: true })
+  }, [location.search, navigate])
+  useEffect(() => {
+    if (!wanted || eventsQuery.isFetching || !eventsQuery.data) return
+    const found = eventsQuery.data.events.find((event) => eventKey(event) === wanted)
+    if (found) setPanel({ mode: "view", event: found })
+    setWanted(null)
+  }, [wanted, eventsQuery.isFetching, eventsQuery.data])
+
+  const icon = (svg: typeof Calendar03Icon) => <HugeiconsIcon icon={svg} strokeWidth={2} aria-hidden="true" />
+  useSearchCommands("plan", [
+    { id: "new", label: t.shell.newEvent, icon: icon(Add01Icon), run: newEvent },
+    { id: "today", label: t.shell.today, icon: icon(CalendarCheckIn01Icon), run: () => setDate(startOfDay(new Date())) },
+    { id: "day", label: t.shell.day, icon: icon(Calendar01Icon), current: kind === "day", run: () => setKind("day") },
+    { id: "week", label: t.shell.week, icon: icon(Calendar02Icon), current: kind === "week", run: () => setKind("week") },
+    { id: "month", label: t.shell.month, icon: icon(Calendar03Icon), current: kind === "month", run: () => setKind("month") },
+  ])
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {

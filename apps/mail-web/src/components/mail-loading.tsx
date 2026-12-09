@@ -63,7 +63,7 @@ export function MailLoading() {
     >
       <aside className="list-sidebar mail-sidebar max-lg:hidden!" aria-hidden="true">
         <div className="sidebar-full">
-          <ShellSidebarHead fallback={<Brand />} search={{ label: t.spotlight.trigger, onOpen: () => {} }} />
+          <ShellSidebarHead fallback={<Brand />} />
           <div className="list-navigation sidebar-sections">
             <div className="sidebar-top">
               <div className="mb-3">

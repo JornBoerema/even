@@ -15,7 +15,7 @@ import {
   Share,
   Trash2,
 } from "@/components/icons";
-import { ListSpotlight, openSpotlight } from "@/components/list-spotlight";
+import { useSearchCommands } from "@even/ui/components/shell-search";
 import { WorkspaceSettings } from "@/components/settings/workspace-settings";
 import type { WorkspaceSummary } from "@even/todo-core/workspaces";
 import type { WorkspaceData, TodoList } from "@even/todo-core/workspace";
@@ -148,6 +148,16 @@ export function WorkspaceApp({
           : connection === "connecting"
             ? t.sync.connecting
             : t.sync.polling;
+  // The notes are the places this app offers in the shell's search.
+  useSearchCommands("notes", shareToken ? [] : notes.map((note) => ({
+    id: note.id,
+    label: note.name,
+    keywords: [(note.note?.markdown ?? "").slice(0, 2000)],
+    icon: <Note />,
+    group: t.spotlight.notes,
+    current: note.id === selected?.id,
+    run: () => selectNote(note.id),
+  })));
   if (shareToken && unavailable) return <main className="account-content"><Brand /><div className="account-heading"><h1>{t.linkUnavailable.title}</h1><p>{t.linkUnavailable.body}</p></div></main>;
   return (
     <div className={cn("workspace-shell", sidebarCollapsed && "sidebar-collapsed", shareToken && "shared-workspace")}>
@@ -155,11 +165,8 @@ export function WorkspaceApp({
         {t.skipToNote}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <ShellSidebarHead fallback={<Brand />} search={{ label: t.spotlight.search, onOpen: openSpotlight }} />
+        <ShellSidebarHead fallback={<Brand />} />
         <div className="list-navigation sidebar-sections">
-          <div className="sidebar-top">
-            <ListSpotlight notes={notes} selectedId={selected?.id} onSelect={selectNote} />
-          </div>
           <section className="sidebar-list-section" aria-labelledby="sidebar-notes">
             <div className="sidebar-heading">
               <h2 id="sidebar-notes">{t.sidebar.notes}</h2>

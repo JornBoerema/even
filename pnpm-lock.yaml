@@ -873,6 +873,9 @@ importers:
       '@even/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@even/mail-core':
+        specifier: workspace:*
+        version: link:../mail-core
       '@even/mail-web':
         specifier: workspace:*
         version: link:../../apps/mail-web

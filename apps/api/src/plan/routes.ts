@@ -4,7 +4,9 @@ import { z } from "zod"
 import { CALENDAR_REPEATS, MAX_RANGE_DAYS } from "@even/mail-core/calendar-types"
 import { isTimeZone } from "@even/mail-core/calendar-time"
 import { isRateLimited, ProviderError, ReauthRequiredError } from "@even/mail-core/provider"
-import { isMailProvider } from "@even/mail-core/types"
+import { MAX_SEARCH_LENGTH, isMailProvider, searchWords } from "@even/mail-core/types"
+import { MAX_EVERYTHING_HITS, type EventSearch } from "@even/mail-core/search-types"
+import type { CalendarEvent } from "@even/mail-core/calendar-types"
 import { msg } from "../i18n"
 import { canUse, requireAppAccess } from "../lib/access"
 import { activeOrganization } from "../lib/organization"
@@ -98,6 +100,70 @@ planRoutes.get("/events", requireSession, async (c) => {
     return c.json({ error: msg(c, "invalidRequest") }, 400)
   const hidden = new Set(c.req.queries("hidden") ?? [])
   return c.json(await listEvents(await viewerOf(c), from, to, zone, hidden), 200, noStore)
+})
+
+/**
+ * The shell's search over the calendars: the providers have no search of their own
+ * that works alike, so this reads a stretch around today (a month back, half a year
+ * ahead) and matches it here. One read serves the typing that follows for a minute.
+ */
+const SEARCH_BACK_DAYS = 31
+const SEARCH_AHEAD_DAYS = 183
+const SEARCH_CACHE_MS = 60_000
+const searched = new Map<string, { until: number; events: Promise<CalendarEvent[]> }>()
+
+function eventsToSearch(viewer: MailViewer, zone: string) {
+  const key = `${viewer.userId}:${viewer.organizationId}:${zone}`
+  const now = Date.now()
+  for (const [old, entry] of searched) if (entry.until < now) searched.delete(old)
+  const cached = searched.get(key)
+  if (cached) return cached.events
+  const events = listEvents(
+    viewer,
+    new Date(now - SEARCH_BACK_DAYS * DAY_MS),
+    new Date(now + SEARCH_AHEAD_DAYS * DAY_MS),
+    zone,
+    new Set()
+  ).then((result) => result.events)
+  searched.set(key, { until: now + SEARCH_CACHE_MS, events })
+  events.catch(() => searched.delete(key))
+  return events
+}
+
+// ?q=…&tz=Europe/Amsterdam
+planRoutes.get("/search", requireSession, async (c) => {
+  const query = c.req.query("q")?.trim() ?? ""
+  const zone = c.req.query("tz") ?? "UTC"
+  if (!query || query.length > MAX_SEARCH_LENGTH || !isTimeZone(zone)) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const words = searchWords(query)
+  try {
+    const events = await eventsToSearch(await viewerOf(c), zone)
+    const text = (event: CalendarEvent) =>
+      [event.title, event.location ?? "", ...event.attendees.map((person) => `${person.name ?? ""} ${person.email}`)]
+        .join(" ")
+        .toLocaleLowerCase()
+    const now = new Date().toISOString()
+    const seen = new Set<string>()
+    const found = events
+      .filter((event) => words.length > 0 && words.every((word) => text(event).includes(word)))
+      // A repeating event once: its next time.
+      .sort((a, b) => {
+        const aComing = a.end >= now
+        const bComing = b.end >= now
+        if (aComing !== bComing) return aComing ? -1 : 1
+        return aComing ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start)
+      })
+      .filter((event) => {
+        const key = `${event.accountId}:${event.calendarId}:${event.recurring ? event.title : event.id}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .slice(0, MAX_EVERYTHING_HITS)
+    return c.json({ events: found } satisfies EventSearch, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
 })
 
 planRoutes.post("/events", requireTrustedOrigin, requireSession, async (c) => {

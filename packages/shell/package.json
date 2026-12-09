@@ -18,6 +18,7 @@
   "dependencies": {
     "@even/auth": "workspace:*",
     "@even/i18n": "workspace:*",
+    "@even/mail-core": "workspace:*",
     "@even/mail-web": "workspace:*",
     "@even/notes-web": "workspace:*",
     "@even/plan-web": "workspace:*",

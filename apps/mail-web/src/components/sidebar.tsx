@@ -347,7 +347,6 @@ export function Sidebar({
   onSelectFolder,
   onCompose,
   onSettings,
-  onSearch,
   onShortcuts,
   onCustomizeSidebar,
   editingSidebar,
@@ -385,7 +384,7 @@ export function Sidebar({
       aria-label={t.shell.sidebar}
     >
       <div className="sidebar-full" inert={sidebar.collapsed}>
-        <ShellSidebarHead fallback={<Brand />} search={{ label: t.spotlight.trigger, onOpen: onSearch }}>
+        <ShellSidebarHead fallback={<Brand />}>
           {/* The desktop app keeps the sidebar open. */}
           {!desktop && (
             <IconTip label={t.shell.collapse} shortcut="⌘B">

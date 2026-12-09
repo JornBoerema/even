@@ -12,6 +12,7 @@ import { SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { EvenBrand } from "@even/ui/components/even-brand"
+import { useShellSearch } from "@even/ui/components/shell-search"
 import {
   Tooltip,
   TooltipContent,
@@ -21,21 +22,19 @@ import { cn } from "@even/ui/lib/utils"
 
 /**
  * The head of an app's sidebar. Inside the Even shell every app shows the same:
- * a search field (the app's own ⌘K search; the Even brand for an app without
- * one), and below it the apps as a row of icons, the open one with its name. On
- * its own (a shared page) an app shows `fallback`, its own brand.
- * `children` sit at the end of the first row.
+ * the shell's search field (one search over every app, ⌘K), and below it the
+ * apps as a row of icons, the open one with its name. On its own (a shared page)
+ * an app shows `fallback`, its own brand. `children` sit at the end of the first row.
  */
 export function ShellSidebarHead({
   fallback,
-  search,
   children,
 }: {
   fallback: ReactNode
-  search?: { label: string; onOpen: () => void }
   children?: ReactNode
 }) {
   const switcher = useAppSwitcher()
+  const search = useShellSearch()
   if (!switcher)
     return (
       <div className="sidebar-brand-row">
@@ -58,7 +57,7 @@ export function ShellSidebarHead({
             type="button"
             className="shell-search"
             aria-keyshortcuts="Meta+K Control+K"
-            onClick={search.onOpen}
+            onClick={search.open}
           >
             <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
             <span>{search.label}</span>
