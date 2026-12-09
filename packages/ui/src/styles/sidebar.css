@@ -108,41 +108,45 @@
   outline-offset: 1px;
 }
 /* The open app: a pill with its name. Switching folds the old name away and the new
-   one out, so the icons between them slide along. `--since` (see ShellSidebarHead)
-   starts each row at the same point of the move. */
+   one out at the same pace, each by its own width (a grid column from 0fr to 1fr), so
+   the row keeps its length and the icons between them slide straight to their place.
+   `--since` (see ShellSidebarHead) starts each row at the same point of the move. */
+.shell-app {
+  --move: 260ms cubic-bezier(0.45, 0, 0.25, 1) var(--since, -1s) both;
+  gap: 0;
+}
 .shell-app.is-selected {
-  min-width: 0;
-  flex-shrink: 1;
   padding: 0 10px 0 8px;
   background: var(--sidebar-accent);
   color: var(--sidebar-foreground);
-  animation: shell-pill-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
+  animation: shell-pill-in var(--move);
 }
 .shell-app.is-selected > svg {
   color: var(--primary);
 }
 .shell-app.was-selected:not(:hover) {
-  animation: shell-pill-out 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
+  animation: shell-pill-out var(--move);
 }
-/* The space before the name is its own, not a gap: it folds away with it. */
-.shell-app {
-  gap: 0;
-}
-.shell-app > span {
+.shell-app-label {
   display: none;
+  grid-template-columns: 1fr;
+}
+/* The space before the name is the name's own, so it folds away with it. */
+.shell-app-label > span {
+  min-width: 0;
   overflow: hidden;
+  padding-left: 6px;
   white-space: nowrap;
 }
-.shell-app.is-selected > span,
-.shell-app.was-selected > span {
-  display: block;
-  max-width: 80px;
-  margin-left: 6px;
-  text-overflow: ellipsis;
-  animation: shell-label-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--since, -1s) both;
+.shell-app.is-selected > .shell-app-label {
+  display: grid;
+  animation: shell-label-in var(--move);
 }
-.shell-app.was-selected > span {
-  animation-name: shell-label-out;
+.shell-app.was-selected > .shell-app-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  animation: shell-label-out var(--move);
 }
 @keyframes shell-pill-in {
   from {
@@ -160,26 +164,19 @@
 }
 @keyframes shell-label-in {
   from {
-    max-width: 0;
-    margin-left: 0;
+    grid-template-columns: 0fr;
     opacity: 0;
   }
 }
 @keyframes shell-label-out {
   from {
-    max-width: 80px;
-    margin-left: 6px;
+    grid-template-columns: 1fr;
     opacity: 1;
-  }
-  to {
-    max-width: 0;
-    margin-left: 0;
-    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .shell-app,
-  .shell-app > span {
+  .shell-app-label {
     animation-duration: 0s !important;
   }
 }

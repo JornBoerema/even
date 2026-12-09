@@ -79,7 +79,9 @@ export function ShellSidebarHead({
                     aria-hidden="true"
                   />
                   {/* Always there, so the name can fold away as well as out. */}
-                  <span aria-hidden="true">{app.label ?? app.name}</span>
+                  <span className="shell-app-label" aria-hidden="true">
+                    <span>{app.label ?? app.name}</span>
+                  </span>
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={6}>

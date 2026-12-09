@@ -286,7 +286,22 @@ body {
 .desktop-pane[hidden] {
   display: none;
 }
+/* Switching apps: the sidebar's frame, head and foot are the same in every app and stay
+   put; what differs (its places, and the app beside it) fades in. */
+.desktop-pane .list-sidebar .list-navigation,
+.desktop-pane .workspace-shell > :not(.list-sidebar, .skip-link) {
+  animation: pane-in 200ms ease-out;
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .desktop-pane .list-navigation,
+  .desktop-pane .workspace-shell > * {
+    animation: none !important;
+  }
   .app-rail-button,
   .app-rail-button::before {
     transition: none;
