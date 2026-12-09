@@ -29,7 +29,7 @@ body {
   /* On macOS the window buttons sit over the sidebar's corner: the brand starts below them. */
   .mac .list-sidebar:not(.mail-sidebar),
   .mac .sidebar-full {
-    padding-top: 46px;
+    padding-top: 54px;
   }
 }
 @media (max-width: 1023px) {
@@ -75,7 +75,7 @@ body {
 }
 /* On macOS the window buttons sit across its top. */
 .mac .app-rail {
-  padding-top: 52px;
+  padding-top: 60px;
 }
 .app-rail-apps {
   display: flex;
