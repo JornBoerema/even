@@ -13,6 +13,7 @@ import { Root } from "./app"
 import "./mail.css"
 
 export { setMailStorage, type MailStorage } from "./lib/cache"
+export { setFileSaver, type FileSaver, type SavedFile } from "./lib/downloads"
 
 /** Mail lost its session; the shell starts again at signing in. */
 function SignedOut() {

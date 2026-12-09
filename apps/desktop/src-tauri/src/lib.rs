@@ -1,3 +1,4 @@
+mod downloads;
 mod mail_cache;
 mod sign_in;
 mod updates;
@@ -91,6 +92,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::UpdateState::default())
+        .manage(downloads::Downloads::default())
         .invoke_handler(tauri::generate_handler![
             updates::ready_update,
             updates::check_for_update,
@@ -102,7 +104,9 @@ pub fn run() {
             mail_cache::mail_cache_remove,
             mail_cache::mail_cache_thread,
             mail_cache::mail_cache_put_thread,
-            mail_cache::mail_cache_clear
+            mail_cache::mail_cache_clear,
+            downloads::save_download,
+            downloads::open_download
         ])
         .setup(|app| {
             // Before the window, so the mail's first reads find it.

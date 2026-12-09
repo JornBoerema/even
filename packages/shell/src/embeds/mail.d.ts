@@ -12,3 +12,8 @@ export type MailStorage = {
   clear(): Promise<void>
 }
 export declare function setMailStorage(storage: MailStorage): void
+
+/** Mirrors FileSaver in apps/mail-web/src/lib/downloads.ts. */
+export type SavedFile = { open?: () => void }
+export type FileSaver = (name: string, blob: Blob) => Promise<SavedFile>
+export declare function setFileSaver(saver: FileSaver): void

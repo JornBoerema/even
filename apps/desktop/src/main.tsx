@@ -8,12 +8,14 @@ import "@even/ui/spotlight.css"
 import "@even/shell/shell.css"
 import { Desktop } from "./desktop"
 import { keepMailOnDisk } from "./mail-storage"
+import { saveDownloadsToDisk } from "./downloads"
 
 // Links in e-mails, hand-offs to the browser and signing in all go to the Even web app.
 setWebOrigin(import.meta.env.VITE_WEB_URL)
 
 // Before the mail mounts: it reads its cache from the app's database from the start.
 keepMailOnDisk()
+saveDownloadsToDisk()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
-import { toast } from "sonner"
+import { useQuery } from "@tanstack/react-query"
 import {
   ArchiveIcon,
   SpamIcon,
   StarIcon,
   ArrowLeft02Icon,
-  Attachment01Icon,
   MailOpen01Icon,
   MailReply01Icon,
   MailReplyAll01Icon,
@@ -28,7 +26,6 @@ import {
   type MailAccountView,
   type MailAddress,
   type MailFolder,
-  type MailAttachmentInfo,
   type MailThreadAction,
   type MailThreadMessage,
   type MailThreadView,
@@ -47,12 +44,12 @@ import { ReplySuggestions } from "@/components/reply-suggestions"
 import { MessageTranslation, TranslateButton } from "@/components/message-translation"
 import { readReplyDraft, type ReplyMode } from "@/lib/reply-drafts"
 import { useI18n } from "@/i18n"
-import { apiBlob } from "@/lib/api"
+import { AttachmentList, fetchAttachment } from "@/components/attachments"
 import { buildEmailDocument, hasOwnBackground, hasRemoteImages, sanitizeEmail, withoutQuote } from "@/lib/email-html"
 import { useTheme } from "@even/ui/lib/theme"
 import { useScrollFade } from "@even/ui/hooks/use-scroll-fade"
 import { useHotkeys } from "@/lib/hotkeys"
-import { canReportSpam, conversationUrl, moveActions, STARRED, threadQuery, useStoredThread, useThreadAction } from "@/lib/mail"
+import { canReportSpam, moveActions, STARRED, threadQuery, useStoredThread, useThreadAction } from "@/lib/mail"
 import { DANGER, isDestructive, MOVE_ICONS, MOVE_KEYS, moveLabel } from "@/lib/thread-actions"
 import { useAlwaysShowImages } from "@/lib/preferences"
 import { IconTip } from "@/components/icon-tip"
@@ -64,12 +61,6 @@ const label = (address: MailAddress) => address.name ?? address.email
 
 /** From this many messages a thread folds away the ones in the middle. */
 const LONG_THREAD = 5
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024
-    ? `${Math.ceil(bytes / 1024)} KB`
-    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
 
 /**
  * Scripts cannot run here: the sandbox omits allow-scripts. allow-same-origin is
@@ -125,13 +116,6 @@ const SAFE_INLINE = /^image\/(png|jpe?g|gif|webp)$/i
 const MAX_INLINE_BYTES = 2 * 1024 * 1024
 const MAX_INLINE_IMAGES = 20
 
-const fetchAttachment = (threadId: string, messageId: string, attachmentId: string) =>
-  apiBlob(conversationUrl(threadId, "/attachment"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messageId, attachmentId }),
-  })
-
 function toDataUrl(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -180,55 +164,6 @@ function useBodyWithInlineImages(threadId: string, message: SanitizedMessage) {
         html
       ),
     [images.data, html]
-  )
-}
-
-function AttachmentChip({
-  threadId,
-  messageId,
-  attachment,
-}: {
-  threadId: string
-  messageId: string
-  attachment: MailAttachmentInfo
-}) {
-  const t = useI18n().t.conversation
-  const download = useMutation({
-    mutationFn: () => fetchAttachment(threadId, messageId, attachment.id),
-    onSuccess: (blob) => {
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement("a")
-      link.href = url
-      link.download = attachment.name
-      link.click()
-      URL.revokeObjectURL(url)
-    },
-    onError: () => toast.error(t.downloadFailed),
-  })
-  const content = (
-    <>
-      {download.isPending ? (
-        <Spinner className="size-3.5" />
-      ) : (
-        <HugeiconsIcon icon={Attachment01Icon} strokeWidth={1.75} aria-hidden="true" className="size-3.5 shrink-0" />
-      )}
-      <span className="truncate">{attachment.name}</span>
-      <span className="shrink-0">{formatSize(attachment.size)}</span>
-    </>
-  )
-  const chip = "flex h-7 max-w-64 items-center gap-1.5 rounded-md border px-2 text-xs text-muted-foreground"
-  if (!attachment.id) return <span className={chip}>{content}</span>
-  return (
-    <button
-      type="button"
-      className={cn(chip, "transition-colors hover:bg-accent hover:text-foreground")}
-      aria-label={t.download(attachment.name)}
-      title={t.download(attachment.name)}
-      disabled={download.isPending}
-      onClick={() => download.mutate()}
-    >
-      {content}
-    </button>
   )
 }
 
@@ -289,13 +224,7 @@ function MessageBody({
         <p className="text-muted-foreground">{t.noBody}</p>
       )}
       {message.attachments.length > 0 && (
-        <ul aria-label={t.attachments} className="flex flex-wrap gap-1.5">
-          {message.attachments.map((attachment, index) => (
-            <li key={`${attachment.name}-${index}`}>
-              <AttachmentChip threadId={threadId} messageId={message.id} attachment={attachment} />
-            </li>
-          ))}
-        </ul>
+        <AttachmentList threadId={threadId} messageId={message.id} attachments={message.attachments} />
       )}
     </>
   )
