@@ -15,6 +15,7 @@ import {
   PinIcon,
   PinOffIcon,
   MoreHorizontalIcon,
+  Image01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
@@ -237,12 +238,15 @@ function Message({
   latest,
   quoted,
   account,
+  onShowImages,
 }: {
   threadId: string
   message: SanitizedMessage
   allowImages: boolean
   latest: boolean
   quoted: boolean
+  /** Set while this message holds back remote images. */
+  onShowImages?: () => void
   /** The mailbox it came to: an unsubscribe message goes out from there. */
   account: MailAccountView | undefined
 }) {
@@ -282,12 +286,26 @@ function Message({
       </button>
       {expanded && (
         <>
-          {(message.to.length + message.cc.length > 0 || message.unsubscribe || translatable) && (
-            <div className="-mt-3 flex items-baseline gap-3">
+          {(message.to.length + message.cc.length > 0 || message.unsubscribe || translatable || onShowImages) && (
+            <div className="-mt-3 flex items-center gap-1">
               <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {message.to.length > 0 && `${t.to}: ${message.to.map(label).join(", ")}`}
                 {message.cc.length > 0 && ` · ${t.cc}: ${message.cc.map(label).join(", ")}`}
               </p>
+              {onShowImages && (
+                <IconTip label={t.imagesBlocked}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="shrink-0 text-muted-foreground"
+                    onClick={onShowImages}
+                  >
+                    <HugeiconsIcon icon={Image01Icon} strokeWidth={1.75} data-icon="inline-start" aria-hidden="true" />
+                    {t.showImages}
+                  </Button>
+                </IconTip>
+              )}
               {translatable && <TranslateButton on={translated} onChange={setTranslated} />}
               {message.unsubscribe && (
                 <UnsubscribeButton
@@ -444,10 +462,13 @@ export function ConversationPage({
       latest={message === last}
       quoted={message !== messages[0]}
       account={account}
+      onShowImages={
+        !allowImages && message.cleanHtml && hasRemoteImages(message.cleanHtml)
+          ? () => setShowImagesOnce(true)
+          : undefined
+      }
     />
   )
-  const blockedImages =
-    !allowImages && messages.some((message) => message.cleanHtml && hasRemoteImages(message.cleanHtml))
   const replyActions = [
     { mode: "all", text: t.replyAll, icon: MailReplyAll01Icon, shortcut: "A" },
     { mode: "forward", text: t.forward, icon: MailSend01Icon, shortcut: "F" },
@@ -517,7 +538,7 @@ export function ConversationPage({
       {/* Fades only at the top: the reply bar sticks to the bottom inside this scroller. */}
       <div ref={scroller} className="scroll-fade fade-top-only @container relative min-h-0 flex-1 overflow-y-auto">
         <div className={cn(readingColumn, "flex min-h-full flex-col px-4 pt-2 md:px-8")}>
-          <h2 className="mb-2 text-lg font-semibold tracking-tight break-words">
+          <h2 className="mb-3 text-xl font-semibold tracking-tight text-balance break-words">
             {messages[0]?.subject || summary.subject}
           </h2>
           <ShipmentCard threadId={id} thread={summary} />
@@ -536,14 +557,6 @@ export function ConversationPage({
             </div>
           )}
           {thread.isError && <p className="py-4 text-sm text-destructive">{t.loadFailed}</p>}
-          {blockedImages && (
-            <div className="mt-3 flex items-center justify-between gap-4 rounded-lg bg-muted px-3 py-1.5 text-xs text-muted-foreground">
-              <p>{t.imagesBlocked}</p>
-              <Button size="xs" variant="ghost" className="text-foreground" onClick={() => setShowImagesOnce(true)}>
-                {t.showImages}
-              </Button>
-            </div>
-          )}
           {/* Newest first, each apart from the next. A long thread shows the two
               newest and the one that started it; those between wait behind a
               count, as in Gmail. */}

@@ -12,6 +12,8 @@ import { conversationUrl } from "@/lib/mail"
 import { useFindCodes, useSummaries } from "@/lib/preferences"
 
 const CARD = "mb-3 rounded-lg border bg-muted/40 px-4 py-3"
+/** A summary reads as a lead-in under the subject, not as one more card. */
+const QUIET = "mb-3 flex gap-2.5 text-sm"
 
 function CodeCard({ code }: { code: string }) {
   const t = useI18n().t.conversation
@@ -76,22 +78,26 @@ export function MailSummaryCard({ threadId }: { threadId: string }) {
   if (summary.isPending && !summaries) return null
   if (summary.isPending)
     return (
-      <div className={CARD} aria-hidden="true">
-        <Skeleton className="mb-2 h-3 w-24" />
-        <Skeleton className="mb-1.5 h-3.5 w-full" />
-        <Skeleton className="h-3.5 w-3/4" />
+      <div className={QUIET} aria-hidden="true">
+        <Skeleton className="mt-0.5 size-4 shrink-0 rounded-full" />
+        <div className="flex flex-1 flex-col gap-1.5 pt-0.5">
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-3/4" />
+        </div>
       </div>
     )
   // Without a summary the conversation reads as before; a failure isn't worth a warning.
   if (summary.isError || summary.data.kind === "none") return null
   if (summary.data.kind === "code") return <CodeCard code={summary.data.code} />
   return (
-    <section className={CARD} aria-label={t.summary}>
-      <p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <HugeiconsIcon icon={SparklesIcon} strokeWidth={1.75} aria-hidden="true" className="size-3.5" />
-        {t.summary}
-      </p>
-      <p className="text-sm text-pretty">{summary.data.summary}</p>
+    <section className={QUIET} aria-label={t.summary}>
+      <HugeiconsIcon
+        icon={SparklesIcon}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <p className="leading-relaxed text-pretty text-muted-foreground">{summary.data.summary}</p>
     </section>
   )
 }
