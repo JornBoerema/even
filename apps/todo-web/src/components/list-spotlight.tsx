@@ -5,6 +5,10 @@ import { ListTodo, Kanban } from "@/components/icons";
 import type { TodoList } from "@even/todo-core/workspace";
 import { useI18n } from "@/i18n";
 
+/** Opens the spotlight from elsewhere: the search field at the top of the sidebar. */
+const OPEN_SPOTLIGHT = "even:open-spotlight";
+export const openSpotlight = () => window.dispatchEvent(new Event(OPEN_SPOTLIGHT));
+
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
 export function ListSpotlight({ lists, selectedId, onSelect }: {
   lists: TodoList[]; selectedId?: string; onSelect: (id: string) => void;
@@ -25,6 +29,14 @@ export function ListSpotlight({ lists, selectedId, onSelect }: {
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
   }, [open]);
+  useEffect(() => {
+    const show = () => {
+      previousFocus.current = document.activeElement as HTMLElement;
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_SPOTLIGHT, show);
+    return () => window.removeEventListener(OPEN_SPOTLIGHT, show);
+  }, []);
   function choose(id: string) {
     navigating.current = true;
     setOpen(false);

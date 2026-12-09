@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
+import { SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { EvenBrand } from "@even/ui/components/even-brand"
@@ -20,15 +21,18 @@ import { cn } from "@even/ui/lib/utils"
 
 /**
  * The head of an app's sidebar. Inside the Even shell every app shows the same:
- * the Even brand, and below it the apps as a row of icons, the open one with its
- * name. On its own (a shared page) an app shows `fallback`, its own brand.
- * `children` sit at the end of the brand row.
+ * a search field (the app's own ⌘K search; the Even brand for an app without
+ * one), and below it the apps as a row of icons, the open one with its name. On
+ * its own (a shared page) an app shows `fallback`, its own brand.
+ * `children` sit at the end of the first row.
  */
 export function ShellSidebarHead({
   fallback,
+  search,
   children,
 }: {
   fallback: ReactNode
+  search?: { label: string; onOpen: () => void }
   children?: ReactNode
 }) {
   const switcher = useAppSwitcher()
@@ -49,7 +53,20 @@ export function ShellSidebarHead({
   return (
     <>
       <div className="sidebar-brand-row">
-        <EvenBrand />
+        {search ? (
+          <button
+            type="button"
+            className="shell-search"
+            aria-keyshortcuts="Meta+K Control+K"
+            onClick={search.onOpen}
+          >
+            <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
+            <span>{search.label}</span>
+            <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
+          </button>
+        ) : (
+          <EvenBrand />
+        )}
         {children}
       </div>
       <nav
@@ -99,6 +116,9 @@ export function ShellSidebarHead({
     </>
   )
 }
+
+const isMac =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Slots = { add: (element: HTMLElement) => () => void }
 

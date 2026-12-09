@@ -49,6 +49,55 @@
 .sidebar-brand-row .brand {
   padding: 0;
 }
+/* Inside the Even shell the search takes the brand's place: a field that opens the
+   app's own search. Its edge lines up with the items' highlight below it. */
+.shell-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-align: left;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.shell-search > svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.shell-search > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-search > kbd {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.shell-search:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+}
+.shell-search:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
 /* Inside the Even shell (see ShellSidebarHead): the apps in a row under the brand, the
    open one with its name; and a foot the shell fills (the organization, the settings).
    A narrow window has the shell's rail for both. */
@@ -59,6 +108,10 @@
 @media (min-width: 1024px) {
   .sidebar-brand-row:has(+ .shell-apps) {
     padding-bottom: 12px;
+  }
+  .sidebar-brand-row:has(> .shell-search) {
+    gap: 6px;
+    padding-left: 0;
   }
   .shell-apps {
     display: flex;

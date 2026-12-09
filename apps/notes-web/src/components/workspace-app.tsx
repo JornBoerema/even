@@ -15,7 +15,7 @@ import {
   Share,
   Trash2,
 } from "@/components/icons";
-import { ListSpotlight } from "@/components/list-spotlight";
+import { ListSpotlight, openSpotlight } from "@/components/list-spotlight";
 import { WorkspaceSettings } from "@/components/settings/workspace-settings";
 import type { WorkspaceSummary } from "@even/todo-core/workspaces";
 import type { WorkspaceData, TodoList } from "@even/todo-core/workspace";
@@ -155,7 +155,7 @@ export function WorkspaceApp({
         {t.skipToNote}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <ShellSidebarHead fallback={<Brand />} />
+        <ShellSidebarHead fallback={<Brand />} search={{ label: t.spotlight.search, onOpen: openSpotlight }} />
         <div className="list-navigation sidebar-sections">
           <div className="sidebar-top">
             <ListSpotlight notes={notes} selectedId={selected?.id} onSelect={selectNote} />
