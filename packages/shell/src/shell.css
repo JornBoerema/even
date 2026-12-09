@@ -377,56 +377,50 @@ body {
 
 /* The field: no box of its own, the whole width, a line under it. */
 .shell-search-input {
-  position: relative;
+  display: flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px;
   border-bottom: 1px solid color-mix(in oklch, var(--foreground) 8%, transparent);
 }
-.shell-search-input [data-slot="command-input-wrapper"] {
-  padding: 0 !important;
+.shell-search-glass {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
 }
-.shell-search-input [data-slot="input-group"] {
-  height: 54px !important;
-  padding: 0 56px 0 8px;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.shell-search-input [data-slot="command-input"] {
+.shell-search-input input {
+  flex: 1;
+  min-width: 0;
   height: 100%;
-  padding-left: 12px !important;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
   font-size: 15px;
   letter-spacing: -0.005em;
   color: var(--foreground);
+  caret-color: var(--foreground);
 }
-.shell-search-input [data-slot="command-input"]::placeholder {
-  color: color-mix(in oklch, var(--muted-foreground) 85%, transparent);
-}
-.shell-search-input [data-slot="input-group-addon"] {
-  padding-left: 8px !important;
-  padding-right: 0 !important;
-}
-.shell-search-input [data-slot="input-group-addon"] svg {
-  width: 18px !important;
-  height: 18px !important;
-  opacity: 0.55;
+.shell-search-input input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.8;
 }
 .shell-search-status {
-  position: absolute;
-  top: 50%;
-  right: 16px;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  translate: 0 -50%;
   color: var(--muted-foreground);
-  pointer-events: none;
 }
 
 /* The results. */
 .shell-search-list {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: min(460px, calc(100dvh - 2 * min(14dvh, 120px) - 54px - 38px)) !important;
+  max-height: min(460px, calc(100dvh - 2 * min(14dvh, 120px) - 56px - 38px)) !important;
   padding: var(--search-pad);
   scroll-padding-block: 32px 8px;
   scrollbar-width: thin;
@@ -647,6 +641,6 @@ body {
     display: none;
   }
   .shell-search-list {
-    max-height: calc(100dvh - 24px - 54px - 38px) !important;
+    max-height: calc(100dvh - 24px - 56px - 38px) !important;
   }
 }

@@ -87,6 +87,11 @@ function CommandInput({
   )
 }
 
+/** cmdk's own field, without the box around it: for a palette that lays out its field itself. */
+function CommandBareInput(props: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  return <CommandPrimitive.Input data-slot="command-input" {...props} />
+}
+
 function CommandList({
   className,
   ...props
@@ -185,6 +190,7 @@ export {
   Command,
   CommandDialog,
   CommandInput,
+  CommandBareInput,
   CommandList,
   CommandEmpty,
   CommandGroup,

@@ -7,6 +7,7 @@ import {
   DashboardSquare02Icon,
   Mail01Icon,
   Note01Icon,
+  Search01Icon,
   TaskDaily01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
@@ -20,7 +21,7 @@ import {
   Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
+  CommandBareInput,
   CommandItem,
   CommandList,
 } from "@even/ui/components/command"
@@ -493,7 +494,8 @@ function SearchBody({
   return (
     <Command loop shouldFilter={false} value={selected} onValueChange={setSelected} className="shell-search-command">
       <div className="shell-search-input">
-        <CommandInput
+        <HugeiconsIcon icon={Search01Icon} strokeWidth={2} aria-hidden="true" className="shell-search-glass" />
+        <CommandBareInput
           aria-label={texts.label}
           placeholder={texts.placeholder}
           autoComplete="off"
