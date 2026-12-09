@@ -18,7 +18,7 @@ import {
   Xls01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@even/ui/components/dialog"
+import { Dialog, DialogContent, DialogTitle } from "@even/ui/components/dialog"
 import { Button } from "@even/ui/components/button"
 import { Spinner } from "@even/ui/components/spinner"
 import { cn } from "@even/ui/lib/utils"
@@ -298,31 +298,54 @@ function PreviewBody({
   )
 }
 
+/** Quiet icons with a tip, as in the toolbar above a conversation. */
+function HeaderAction({
+  icon,
+  label,
+  shortcut,
+  disabled,
+  onClick,
+}: {
+  icon: IconSvgElement
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  onClick?: () => void
+}) {
+  return (
+    <IconTip label={label} shortcut={shortcut} side="bottom">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <HugeiconsIcon icon={icon} strokeWidth={1.75} aria-hidden="true" />
+      </Button>
+    </IconTip>
+  )
+}
+
 function ZoomControls({ zoom, onZoom }: { zoom: number; onZoom: (zoom: number) => void }) {
   const t = useI18n().t.conversation
   const index = ZOOMS.indexOf(zoom)
   return (
-    <div className="flex items-center rounded-lg bg-secondary p-0.5">
-      <IconTip label={t.zoomOut}>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.zoomOut} disabled={index <= 0} onClick={() => onZoom(ZOOMS[index - 1] ?? zoom)}>
-          <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" />
-        </Button>
-      </IconTip>
-      <IconTip label={t.resetZoom}>
+    <div className="flex items-center">
+      <HeaderAction icon={MinusSignIcon} label={t.zoomOut} shortcut="⌘−" disabled={index <= 0} onClick={() => onZoom(ZOOMS[index - 1] ?? zoom)} />
+      <IconTip label={t.resetZoom} shortcut="⌘0" side="bottom">
         <button
           type="button"
-          className="h-6 min-w-11 rounded-md px-1 text-xs text-muted-foreground tabular-nums transition-colors hover:bg-background/60 hover:text-foreground"
+          className="h-7 w-12 rounded-md text-center text-xs text-muted-foreground tabular-nums transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
           aria-label={t.resetZoom}
           onClick={() => onZoom(1)}
         >
           {Math.round(zoom * 100)}%
         </button>
       </IconTip>
-      <IconTip label={t.zoomIn}>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.zoomIn} disabled={index >= ZOOMS.length - 1} onClick={() => onZoom(ZOOMS[index + 1] ?? zoom)}>
-          <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} aria-hidden="true" />
-        </Button>
-      </IconTip>
+      <HeaderAction icon={PlusSignIcon} label={t.zoomIn} shortcut="⌘+" disabled={index >= ZOOMS.length - 1} onClick={() => onZoom(ZOOMS[index + 1] ?? zoom)} />
     </div>
   )
 }
@@ -384,16 +407,16 @@ function AttachmentPreview({
                   {[typeLabel(attachment), formatSize(attachment.size), pages ? t.pages(pages) : null].filter(Boolean).join(" · ")}
                 </span>
               </div>
-              {zoomable && <ZoomControls zoom={zoom} onZoom={setZoom} />}
-              <Button type="button" variant="secondary" size="sm" onClick={() => onDownload(current)}>
-                <HugeiconsIcon icon={Download04Icon} strokeWidth={1.75} aria-hidden="true" />
-                {t.downloadShort}
-              </Button>
-              <DialogClose asChild>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={t.closePreview}>
-                  <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
-                </Button>
-              </DialogClose>
+              <div className="flex items-center gap-0.5">
+                {zoomable && (
+                  <>
+                    <ZoomControls zoom={zoom} onZoom={setZoom} />
+                    <span aria-hidden="true" className="mx-1.5 h-4 w-px bg-border" />
+                  </>
+                )}
+                <HeaderAction icon={Download04Icon} label={t.downloadShort} onClick={() => onDownload(current)} />
+                <HeaderAction icon={Cancel01Icon} label={t.closePreview} shortcut="Esc" onClick={onClose} />
+              </div>
             </header>
             <div className="flex min-h-0 flex-1 bg-muted/50">
               <PreviewBody reference={current} preview={preview} zoom={zoom} onPages={setPages} />
