@@ -29,7 +29,7 @@ body {
   /* On macOS the window buttons sit over the sidebar's corner: the brand starts below them. */
   .mac .list-sidebar:not(.mail-sidebar),
   .mac .sidebar-full {
-    padding-top: 54px;
+    padding-top: 42px;
   }
 }
 @media (max-width: 1023px) {
