@@ -1383,7 +1383,7 @@ impl Shell {
                             )
                             .into(),
                         ),
-                        link("source", t("View", "Bekijken"), "https://github.com/JornBoerema/jornboerema"),
+                        link("source", t("View", "Bekijken"), "https://github.com/JornBoerema/even"),
                     )
                     .into_any_element(),
                 ],

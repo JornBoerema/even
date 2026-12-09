@@ -20,7 +20,7 @@ export const env = {
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean),
   /** The repo the admin dashboard reports on, and a read-only token so GitHub doesn't rate-limit it. */
-  githubRepo: process.env.GITHUB_REPO ?? "JornBoerema/jornboerema",
+  githubRepo: process.env.GITHUB_REPO ?? "JornBoerema/even",
   githubToken: process.env.GITHUB_TOKEN ?? "",
   trustedOrigins: trustedOrigins(),
   realtimeEnabled: realtimeEnabled(),

@@ -20,7 +20,7 @@ use gpui_kit::{Context, Task};
 use serde::Deserialize;
 
 /// Where the newest version is described. `EVEN_UPDATE_URL` names another place.
-const MANIFEST_URL: &str = "https://github.com/JornBoerema/jornboerema/releases/download/even-native-updates/latest.json";
+const MANIFEST_URL: &str = "https://github.com/JornBoerema/even/releases/download/even-native-updates/latest.json";
 
 /// The minisign public key downloads are signed with, as Tauri's `pubkey`:
 /// the key file in base64. Empty: updates stay off until a key is set, since

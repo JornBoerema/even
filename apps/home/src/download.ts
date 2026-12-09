@@ -3,7 +3,7 @@
 // English or Dutch. The page brings its own texts and installers; elements with
 // data-i18n="key" get the text for that key.
 
-const REPO = "JornBoerema/jornboerema"
+const REPO = "JornBoerema/even"
 
 export type Platform = "mac" | "mac-intel" | "windows"
 export type Language = "en" | "nl"

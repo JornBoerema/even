@@ -113,7 +113,7 @@ export function UpdateRow() {
 const LINKS = {
   download: "https://jornboerema.nl/download",
   privacy: "https://jornboerema.nl/privacy",
-  source: "https://github.com/JornBoerema/jornboerema",
+  source: "https://github.com/JornBoerema/even",
 }
 
 function LinkButton({ href, children }: { href: string; children: string }) {
