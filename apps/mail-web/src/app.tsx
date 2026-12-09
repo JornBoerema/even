@@ -116,7 +116,13 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
   const [settingsOpen, setSettingsOpen] = useState(returnedFromProvider)
   // In the desktop app one window holds every app's settings.
   const desktopSettings = useDesktopSettings("mail")
-  const openSettings = () => (desktopSettings ? desktopSettings.open() : setSettingsOpen(true))
+  // The page to open at, or the first one.
+  const [settingsPage, setSettingsPage] = useState<string | undefined>()
+  const openSettings = (page?: string) => {
+    if (desktopSettings) return desktopSettings.open(page)
+    setSettingsPage(page)
+    setSettingsOpen(true)
+  }
   // Back from connecting a mailbox or a service: the shared settings open at its page, as the app's own would.
   useEffect(() => {
     if (desktopSettings && returnedFromProvider()) desktopSettings.open(linkedSettingsPage())
@@ -268,7 +274,8 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
         setComposeHidden(false)
       } else startCompose(null)
     },
-    onSettings: openSettings,
+    onSettings: () => openSettings(),
+    onAddMailbox: () => openSettings("mailboxes"),
     editingSidebar,
     // Arranged in place: the settings make way, and a collapsed sidebar opens for it.
     onCustomizeSidebar: () => {
@@ -310,6 +317,7 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
       <MailSettings
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
+        page={settingsPage}
         user={user}
       />
       <ShortcutsSpotlight
@@ -317,7 +325,7 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
         onOpenChange={setShortcutsOpen}
         onCompose={navigation.onCompose}
         onSearch={() => shellSearch?.open()}
-        onSettings={openSettings}
+        onSettings={() => openSettings()}
       />
     </div>
   )

@@ -95,6 +95,8 @@ export type MailNavigation = {
   onSelectFolder: (folder: MailFolder) => void
   onCompose: () => void
   onSettings: () => void
+  /** Settings, open at the mailboxes page. */
+  onAddMailbox: () => void
   onSearch: () => void
   onShortcuts: () => void
 }
@@ -347,6 +349,7 @@ export function Sidebar({
   onSelectFolder,
   onCompose,
   onSettings,
+  onAddMailbox,
   onShortcuts,
   onCustomizeSidebar,
   editingSidebar,
@@ -437,7 +440,7 @@ export function Sidebar({
                 size="icon-sm"
                 className="sidebar-add"
                 aria-label={t.inbox.connect}
-                onClick={onSettings}
+                onClick={onAddMailbox}
               >
                 <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
               </Button>

@@ -286,11 +286,14 @@ export function linkedSettingsPage() {
 export function MailSettings({
   open,
   onOpenChange,
+  page: initialPage,
   user,
   sharedOnly = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The page to open at; otherwise the one a link asks for, or the first. */
+  page?: string
   user: { name: string; email: string }
   /**
    * Only the pages every app shares (account, appearance, about): for someone who
@@ -302,10 +305,10 @@ export function MailSettings({
   const strings = useI18n().t
   const t = strings.shell
   const [page, setPage] = useState(linkedSettingsPage)
-  // Every time the settings open, they start at the first page.
+  // Every time the settings open, they start at the page asked for, or the first.
   useEffect(() => {
-    if (open) setPage(linkedSettingsPage())
-  }, [open])
+    if (open) setPage(initialPage ?? linkedSettingsPage())
+  }, [open, initialPage])
   const about = useAboutPage()
   const desktop = useDesktopSettings("mail")
   // As in Even doen: the account first, then what belongs to this app.

@@ -963,7 +963,7 @@ export function InboxPage({
   const draftRows = (drafts.data?.drafts ?? []).filter((draft) => inMailbox(draft.accountId))
   const snoozedRows = (snoozes.data?.snoozed ?? []).filter((item) => inMailbox(item.thread.accountId))
   const scheduledRows = (scheduled.data?.scheduled ?? []).filter((item) => inMailbox(item.accountId))
-  const { accounts, accountId, onCompose, onSettings } = navigation
+  const { accounts, accountId, onCompose, onAddMailbox } = navigation
   const senders = useSenderList(accountId, showSenders)
   const tidy = useTidy(accountId)
   // Archive and trash ask first, from the list or the sender pane.
@@ -1539,7 +1539,7 @@ export function InboxPage({
                     <EmptyDescription>{t.noMailboxesBody}</EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
-                    <Button onClick={onSettings}>{t.connect}</Button>
+                    <Button onClick={onAddMailbox}>{t.connect}</Button>
                   </EmptyContent>
                 </Empty>
               ) : (
