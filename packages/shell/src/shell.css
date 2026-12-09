@@ -16,6 +16,10 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
+/* On macOS the window buttons stand 34 points in (see lib.rs): the rail makes room for them. */
+.desktop-app.mac {
+  --rail-width: 96px;
+}
 .desktop-stage {
   position: relative;
   min-width: 0;

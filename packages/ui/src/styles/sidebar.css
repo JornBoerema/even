@@ -56,10 +56,8 @@
   display: none;
 }
 @media (min-width: 1024px) {
-  /* Lines up with the row of apps and the window buttons, not with the icons inside it. */
   .sidebar-brand-row:has(+ .shell-apps) {
     padding-bottom: 12px;
-    padding-left: 0;
   }
   .shell-apps {
     display: flex;
