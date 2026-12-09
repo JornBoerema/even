@@ -21,6 +21,8 @@ export class ConnectionNotFoundError extends Error {}
 export class AdministrationNotFoundError extends Error {}
 
 const PROVIDER = "moneybird"
+/** A connect flow started in the iPhone app; only ever a state row, never a connection. */
+const IOS_PROVIDER = "moneybird:ios"
 const STATE_TTL_MS = 10 * 60 * 1000
 const EXPIRY_MARGIN_MS = 60 * 1000
 
@@ -34,13 +36,13 @@ export const moneybirdRedirectUri = () => `${env.apiUrl}/api/connections/moneybi
 const tokenContext = (userId: string, kind: "access" | "refresh") => `connection:${kind}:${userId}:${PROVIDER}`
 
 /** Starts connecting Moneybird and returns where to send the browser. */
-export async function startMoneybirdConnect(userId: string) {
+export async function startMoneybirdConnect(userId: string, ios = false) {
   if (!moneybirdConfigured()) throw new MoneybirdNotConfiguredError()
   const state = randomBytes(32).toString("base64url")
   const db = getDb()
   await db.connectionOauthState.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   await db.connectionOauthState.create({
-    data: { id: hashState(state), userId, provider: PROVIDER, expiresAt: new Date(Date.now() + STATE_TTL_MS) },
+    data: { id: hashState(state), userId, provider: ios ? IOS_PROVIDER : PROVIDER, expiresAt: new Date(Date.now() + STATE_TTL_MS) },
   })
   return authorizationUrl({ state, redirectUri: moneybirdRedirectUri() })
 }
@@ -55,12 +57,18 @@ function sealed(userId: string, tokens: MoneybirdTokens, key: Buffer) {
   }
 }
 
+/** Whether this flow was started in the iPhone app, which finishes it itself. */
+export async function moneybirdConnectFromIos(state: string) {
+  const pending = await getDb().connectionOauthState.findUnique({ where: { id: hashState(state) }, select: { provider: true } })
+  return pending?.provider === IOS_PROVIDER
+}
+
 /** Finishes connecting. The state works once, for the user who started it. */
 export async function finishMoneybirdConnect(userId: string, state: string, code: string) {
   const db = getDb()
   const id = hashState(state)
   const { count } = await db.connectionOauthState.deleteMany({
-    where: { id, userId, provider: PROVIDER, expiresAt: { gt: new Date() } },
+    where: { id, userId, provider: { in: [PROVIDER, IOS_PROVIDER] }, expiresAt: { gt: new Date() } },
   })
   if (count !== 1) throw new ConnectionExpiredError()
 

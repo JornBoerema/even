@@ -4,6 +4,8 @@ import Foundation
 /// launch with `EVEN_DEMO=1`. Nothing is asked of the API in this mode.
 enum Demo {
     static let enabled = ProcessInfo.processInfo.environment["EVEN_DEMO"] == "1"
+    /// The screen `scripts/shot.sh` asked for (`EVEN_SHOW`).
+    static let show = enabled ? ProcessInfo.processInfo.environment["EVEN_SHOW"] ?? "" : ""
 
     static let user = SessionUser(id: "demo", email: "sam@example.com", name: "Sam de Vries")
 
@@ -86,6 +88,27 @@ enum Demo {
         TodoList(id: "l2", name: "Later", workspaceId: "w1", workspaceName: "Privé"),
         TodoList(id: "l3", name: "Klanten", workspaceId: "w2", workspaceName: "Studio"),
     ]
+
+    static let signatures = [MailSignature(id: "s1", name: "Werk", html: "<p>Groet,<br><strong>Sam de Vries</strong><br>Studio Voorbeeld</p>")]
+
+    static let organizations = [
+        Organization(id: "o1", name: "Sam de Vries", role: "owner", memberCount: 1, personal: true),
+        Organization(id: "o2", name: "Studio Voorbeeld", role: "admin", memberCount: 4, personal: false),
+    ]
+
+    static let people = OrgPeople(
+        members: [
+            OrgMember(id: "m1", userId: "demo", name: "Sam de Vries", email: "sam@example.com", role: "owner"),
+            OrgMember(id: "m2", userId: "u2", name: "Noor Jansen", email: "noor@example.com", role: "admin"),
+            OrgMember(id: "m3", userId: "u3", name: "Lars Visser", email: "lars@example.com", role: "member"),
+        ],
+        invitations: [OrgInvitation(id: "i1", email: "marit@example.com", role: "member", expiresAt: Date().addingTimeInterval(5 * 86_400))]
+    )
+
+    static let billing = Billing(
+        enabled: true, prices: .init(currency: "eur", monthly: 2500, yearly: 24000), trialDays: 14, trialAvailable: false,
+        subscription: .init(status: "trialing", interval: "month", seats: 1, periodEnd: Date().addingTimeInterval(9 * 86_400), trialEnd: Date().addingTimeInterval(9 * 86_400), endsAtPeriodEnd: false)
+    )
 
     static let summary = MailSummary(kind: "summary", code: nil, summary: "Vraagt of het voorstel past en wil het daarna in de agenda zetten. Verwacht een kort antwoord.")
 }

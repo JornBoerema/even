@@ -128,10 +128,13 @@ export async function listeningUsers(accountId: string) {
 /**
  * Where a connect flow may send the browser back to, besides the mail app.
  * "plan" is Even plannen, which also asks for the mailbox's calendars.
+ * "ios" is the iPhone app: its browser sheet has no session of ours, so the
+ * provider's answer is handed to the app, which finishes with its own token.
  */
-export type ConnectReturn = "welcome" | "plan"
+export type ConnectReturn = "welcome" | "plan" | "ios"
 
-const isConnectReturn = (value: unknown): value is ConnectReturn => value === "welcome" || value === "plan"
+const isConnectReturn = (value: unknown): value is ConnectReturn =>
+  value === "welcome" || value === "plan" || value === "ios"
 
 /** Starts a connect flow and returns the provider URL to send the browser to. */
 export async function startConnect(viewer: MailViewer, providerId: MailProviderId, returnTo?: ConnectReturn) {

@@ -32,7 +32,7 @@ struct ConversationView: View {
 
     private var place: Place { navigator.shownPlace }
     private var account: MailAccount? { store.account(thread.accountId) }
-    private var allowImages: Bool { store.preferences.remoteImages != false || showImagesOnce }
+    private var allowImages: Bool { store.preferences.remoteImages == true || showImagesOnce }
     private var latest: MailMessage? { detail?.messages.last }
 
     private var imagesBlocked: Bool {

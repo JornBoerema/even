@@ -8,14 +8,14 @@ struct MailAccount: Codable, Identifiable, Hashable {
     let email: String
     let displayName: String?
     let status: String
-    let color: Int
+    var color: Int
     var signatures: SignatureChoice?
     /// Whether new mail here notifies; absent from an older API, where every mailbox did.
     var notify: Bool?
 
     struct SignatureChoice: Codable, Hashable {
-        let newId: String?
-        let replyId: String?
+        var newId: String?
+        var replyId: String?
     }
 
     var isActive: Bool { status == "active" }
@@ -98,6 +98,8 @@ struct SyncResult: Codable {
     let busy: Bool
     let rateLimited: Bool
     let changed: Int
+    /// Messages kept so far, while a first sync is still under way.
+    var stored: Int?
 }
 
 struct SearchHit: Codable {
@@ -176,8 +178,8 @@ struct SavedDraft: Codable {
 /// A signature the user wrote, as editor HTML.
 struct MailSignature: Codable, Identifiable, Hashable {
     let id: String
-    let name: String
-    let html: String
+    var name: String
+    var html: String
 }
 
 /// An image the body shows inline, which refers to it as `cid:<contentId>`.
@@ -201,6 +203,8 @@ struct UnreadSummary: Codable {
 struct Access: Codable {
     let access: Bool
     let requested: Bool
+    /// No access because the organization has no plan, rather than no invitation.
+    var needsPlan: Bool?
 }
 
 struct MailPreferences: Codable {
@@ -218,10 +222,10 @@ struct MailPreferences: Codable {
     /// The places in the order the user gave them on the web.
     var sidebar: Sidebar?
 
-    struct Sidebar: Codable {
-        let main: [String]
-        let more: [String]
-        let hidden: [String]
+    struct Sidebar: Codable, Equatable {
+        var main: [String]
+        var more: [String]
+        var hidden: [String]
     }
 }
 
@@ -357,7 +361,7 @@ struct MoneybirdAdministration: Codable, Identifiable, Hashable {
 struct Connection: Codable {
     let provider: String
     let status: String
-    let defaultTarget: MoneybirdAdministration?
+    var defaultTarget: MoneybirdAdministration?
     let administrations: [MoneybirdAdministration]
 }
 
@@ -424,8 +428,13 @@ struct Contact: Codable, Hashable {
 
 struct SessionUser: Codable, Equatable {
     let id: String
-    let email: String
-    let name: String?
+    var email: String
+    var name: String?
+    var emailVerified: Bool?
+    var twoFactorEnabled: Bool?
+
+    /// What to call them: the name they gave, or their address.
+    var label: String { name?.isEmpty == false ? name! : email }
 }
 
 enum ThreadAction: String {
@@ -435,6 +444,9 @@ enum ThreadAction: String {
 /// The places of the sidebar that the phone shows (`packages/mail-core/src/sidebar.ts`).
 enum Place: String, CaseIterable, Identifiable {
     case inbox, starred, parcels, invoices, snoozed, drafts, scheduled, sent, senders, archive, spam, trash
+
+    static let defaultMain: [Place] = [.inbox, .starred, .parcels, .invoices, .snoozed, .drafts, .scheduled, .sent, .senders]
+    static let defaultMore: [Place] = [.archive, .spam, .trash]
 
     /// Places that are lists of something other than conversations.
     var isSpecial: Bool { [.parcels, .invoices, .scheduled, .senders].contains(self) }

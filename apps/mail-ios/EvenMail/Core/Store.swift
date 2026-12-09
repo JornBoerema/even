@@ -50,7 +50,14 @@ final class MailStore {
     var scheduledCount = 0
     var syncing = false
     var syncFailed = false
+    /// Messages fetched so far while a new mailbox's first sync runs.
+    var syncStored: Int?
     var toast: Toast?
+    /// Whether Moneybird can be connected on this server at all.
+    var connectable: [String] = []
+    /// Conversations ticked in the list, to act on together.
+    var selected: Set<String> = []
+    var selecting = false
 
     private var details: [String: ThreadDetail] = [:]
     private var summaries: [String: MailSummary] = [:]
@@ -72,11 +79,13 @@ final class MailStore {
 
     func start() async {
         if Demo.enabled {
-            access = Access(access: true, requested: false)
+            access = Access(access: Demo.show != "paywall", requested: false, needsPlan: true)
             accounts = Demo.accounts
             accountsLoaded = true
             lists[key(.inbox)] = ThreadList(threads: Demo.threads, loaded: true)
             unreadCount = Demo.threads.filter { !$0.isRead }.count
+            signatures = Demo.signatures
+            connectable = ["moneybird"]
             return
         }
         await checkAccess()
@@ -104,7 +113,7 @@ final class MailStore {
     }
 
     private struct Accounts: Decodable { let accounts: [MailAccount] }
-    private struct Preferences: Decodable { let preferences: MailPreferences }
+    private struct Preferences: Decodable { let preferences: MailPreferences? }
     private struct Signatures: Decodable { let signatures: [MailSignature] }
 
     /// The signature a mailbox adds to new mail or to replies, if it has one.
@@ -143,12 +152,28 @@ final class MailStore {
     }
 
     private func loadPreferences() async {
-        if let answer: Preferences = try? await API.get("/api/mail/preferences") { preferences = answer.preferences }
+        if let answer: Preferences = try? await API.get("/api/mail/preferences"), let saved = answer.preferences { preferences = saved }
         if let answer: Signatures = try? await API.get("/api/mail/signatures") { signatures = answer.signatures }
-        if let answer: Connections = try? await API.get("/api/connections") { connections = answer.connections }
+        await loadConnections()
     }
 
-    private struct Connections: Decodable { let connections: [Connection] }
+    func loadConnections() async {
+        guard !Demo.enabled else { return }
+        if let answer: Connections = try? await API.get("/api/connections") {
+            connections = answer.connections
+            connectable = answer.available ?? []
+        }
+    }
+
+    func loadSignatures() async {
+        guard !Demo.enabled else { return }
+        if let answer: Signatures = try? await API.get("/api/mail/signatures") { signatures = answer.signatures }
+    }
+
+    private struct Connections: Decodable {
+        let connections: [Connection]
+        let available: [String]?
+    }
     private struct Threads: Decodable { let threads: [MailThread] }
     private struct ScheduledList: Decodable { let scheduled: [ScheduledMail] }
 
@@ -157,21 +182,32 @@ final class MailStore {
 
     /// The places of the sidebar: in the order set on the web, without the
     /// hidden ones and the features that are turned off.
-    var places: [Place] {
-        let layout = preferences.sidebar
-        var order = ((layout?.main ?? []) + (layout?.more ?? [])).compactMap(Place.init(rawValue:))
-        let hidden = Set((layout?.hidden ?? []).compactMap(Place.init(rawValue:)))
-        for place in Place.allCases where !order.contains(place) && !hidden.contains(place) { order.append(place) }
-        if layout == nil { order = Place.allCases }
-        return order.filter { place in
-            switch place {
-            case .parcels: preferences.parcels != false
-            case .invoices: preferences.invoices != false
-            case .senders: preferences.senders != false
-            default: true
-            }
+    var places: [Place] { mainPlaces + morePlaces }
+
+    /// The layout as the sidebar editor shows it, complete: every place once.
+    var layout: MailPreferences.Sidebar {
+        let saved = preferences.sidebar ?? .init(main: Place.defaultMain.map(\.rawValue), more: Place.defaultMore.map(\.rawValue), hidden: [])
+        var seen: Set<String> = []
+        func clean(_ list: [String]) -> [String] { list.filter { Place(rawValue: $0) != nil && seen.insert($0).inserted } }
+        var layout = MailPreferences.Sidebar(main: clean(saved.main), more: clean(saved.more), hidden: clean(saved.hidden))
+        for place in Place.allCases where !seen.contains(place.rawValue) {
+            if Place.defaultMore.contains(place) { layout.more.append(place.rawValue) } else { layout.main.append(place.rawValue) }
+        }
+        return layout
+    }
+
+    private func enabled(_ place: Place) -> Bool {
+        switch place {
+        case .parcels: preferences.parcels != false
+        case .invoices: preferences.invoices != false
+        case .senders: preferences.senders != false
+        default: true
         }
     }
+
+    var mainPlaces: [Place] { layout.main.compactMap(Place.init(rawValue:)).filter(enabled) }
+    /// The places kept a little out of the way, under "More".
+    var morePlaces: [Place] { layout.more.compactMap(Place.init(rawValue:)).filter(enabled) }
 
     // MARK: Pins
 
@@ -307,11 +343,13 @@ final class MailStore {
         var failed = false
         await withTaskGroup(of: Bool.self) { group in
             for account in accounts where account.isActive {
-                group.addTask {
+                group.addTask { [weak self] in
                     // Each call does what fits in one run; `done` says it caught up.
-                    for _ in 0..<20 {
+                    // A new mailbox takes many rounds: its mail shows as it comes in.
+                    for _ in 0..<200 {
                         guard let result: SyncResult = try? await API.post("/api/mail/accounts/\(account.id)/sync") else { return false }
                         if result.done || result.rateLimited { return true }
+                        await self?.progressed(result)
                         if result.busy { try? await Task.sleep(nanoseconds: 3_000_000_000) }
                     }
                     return true
@@ -320,7 +358,17 @@ final class MailStore {
             for await ok in group where !ok { failed = true }
         }
         syncing = false
+        syncStored = nil
         syncFailed = failed && !API.blocksWrites
+    }
+
+    /// A round of a longer sync brought something: the list shows it.
+    private func progressed(_ result: SyncResult) async {
+        if let stored = result.stored { syncStored = stored }
+        if result.changed > 0 || result.busy {
+            await load(shownPlace)
+            if shownPlace != .inbox { await load(.inbox) }
+        }
     }
 
     /// Without a live connection the phone looks again now and then while open.
@@ -618,6 +666,202 @@ final class MailStore {
     }
 
     func forget(detail id: String) { details[id] = nil }
+
+    // MARK: Selecting several
+
+    func toggle(_ thread: MailThread) {
+        if selected.contains(thread.id) { selected.remove(thread.id) } else { selected.insert(thread.id) }
+    }
+
+    func stopSelecting() {
+        selecting = false
+        selected = []
+    }
+
+    // MARK: Mailboxes
+
+    private struct ConnectStart: Encodable { let returnTo = "ios" }
+    private struct ConnectURL: Decodable { let url: String }
+    private struct ConnectFinish: Encodable {
+        let state: String
+        let code: String
+    }
+
+    private var flow: WebFlow?
+
+    /// Connects (or reconnects) a mailbox: the provider's own page in a browser
+    /// sheet, finished here. Answers whether a mailbox was connected; a refusal
+    /// comes back as the error to show.
+    func connect(_ provider: MailProvider) async throws -> Bool {
+        let start: ConnectURL = try await API.post("/api/mail/connect/\(provider.rawValue)", ConnectStart())
+        guard let url = URL(string: start.url) else { throw APIError(message: connectErrorText("failed"), status: 0) }
+        let flow = WebFlow()
+        self.flow = flow
+        defer { self.flow = nil }
+        guard let answer = try await flow.run(url) else { return false }
+        if let code = answer["error"] { throw APIError(message: connectErrorText(code), status: 0, code: code) }
+        guard let state = answer["state"], let code = answer["code"] else { throw APIError(message: connectErrorText("failed"), status: 0) }
+        do {
+            try await API.run("/api/mail/connect/\(provider.rawValue)/finish", ConnectFinish(state: state, code: code))
+        } catch let failure as APIError {
+            throw APIError(message: connectErrorText(failure.code ?? "failed"), status: failure.status, code: failure.code)
+        }
+        await loadAccounts()
+        Task {
+            await sync()
+            await load(.inbox)
+            await refreshCounts()
+        }
+        return true
+    }
+
+    func connectMoneybird() async throws -> Bool {
+        let start: ConnectURL = try await API.post("/api/connections/moneybird/connect", ConnectStart())
+        guard let url = URL(string: start.url) else { throw APIError(message: connectErrorText("failed"), status: 0) }
+        let flow = WebFlow()
+        self.flow = flow
+        defer { self.flow = nil }
+        guard let answer = try await flow.run(url) else { return false }
+        guard answer["error"] == nil, let state = answer["state"], let code = answer["code"] else {
+            throw APIError(message: t("Moneybird wasn't connected.", "Moneybird is niet gekoppeld."), status: 0)
+        }
+        try await API.run("/api/connections/moneybird/finish", ConnectFinish(state: state, code: code))
+        await loadConnections()
+        return true
+    }
+
+    private struct AdministrationChoice: Encodable { let administrationId: String? }
+
+    func setMoneybirdDefault(_ id: String?) async {
+        do {
+            // An explicit null means: ask each time.
+            var request = API.request("/api/connections/moneybird", method: "PATCH")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data((id.map { "{\"administrationId\":\"\($0)\"}" } ?? "{\"administrationId\":null}").utf8)
+            _ = try await API.send(request)
+        } catch { show(error) }
+        await loadConnections()
+    }
+
+    func disconnectMoneybird() async {
+        do { try await API.run("/api/connections/moneybird", method: "DELETE") } catch { show(error) }
+        await loadConnections()
+    }
+
+    func disconnect(_ account: MailAccount) async {
+        do {
+            try await API.run("/api/mail/accounts/\(account.id)", method: "DELETE")
+            if accountFilter == account.id { accountFilter = "" }
+            lists = [:]
+            await loadAccounts()
+            await load(shownPlace)
+            await refreshCounts()
+        } catch { show(error) }
+    }
+
+    private struct ColorChange: Encodable { let color: Int }
+
+    func setColor(_ account: MailAccount, _ color: Int) {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        accounts[index].color = color
+        guard !Demo.enabled else { return }
+        Task {
+            do { try await API.run("/api/mail/accounts/\(account.id)", ColorChange(color: color), method: "PATCH") } catch { show(error) }
+        }
+    }
+
+    /// Which signature a mailbox adds to new mail and to replies. Both keys go
+    /// along, so "none" is said out loud.
+    func setSignatures(_ account: MailAccount, new: String?, reply: String?) {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        accounts[index].signatures = .init(newId: new, replyId: reply)
+        guard !Demo.enabled else { return }
+        Task {
+            do {
+                func value(_ id: String?) -> String { id.map { "\"\($0)\"" } ?? "null" }
+                var request = API.request("/api/mail/accounts/\(account.id)", method: "PATCH")
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = Data("{\"signatureNewId\":\(value(new)),\"signatureReplyId\":\(value(reply))}".utf8)
+                _ = try await API.send(request)
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Signatures
+
+    private struct SignatureBody: Encodable {
+        let name: String
+        let html: String
+    }
+
+    func saveSignature(id: String?, name: String, html: String) async throws -> MailSignature {
+        if Demo.enabled { return MailSignature(id: id ?? UUID().uuidString, name: name, html: html) }
+        if let id {
+            try await API.run("/api/mail/signatures/\(id)", SignatureBody(name: name, html: html), method: "PATCH")
+            await loadSignatures()
+            return MailSignature(id: id, name: name, html: html)
+        }
+        let made: MailSignature = try await API.post("/api/mail/signatures", SignatureBody(name: name, html: html))
+        await loadSignatures()
+        return made
+    }
+
+    func deleteSignature(_ signature: MailSignature) async {
+        signatures.removeAll { $0.id == signature.id }
+        guard !Demo.enabled else { return }
+        do { try await API.run("/api/mail/signatures/\(signature.id)", method: "DELETE") } catch { show(error) }
+        await loadSignatures()
+        await loadAccounts()
+    }
+
+    // MARK: Preferences
+
+    /// Saves what changed, the screen first (`lib/preferences.ts`).
+    func save(_ change: (inout MailPreferences) -> Void) {
+        let before = preferences
+        change(&preferences)
+        guard !Demo.enabled else { return }
+        let now = preferences
+        Task {
+            do {
+                let answer: Preferences = try await API.post("/api/mail/preferences", now, method: "PATCH")
+                // Something newer may have been chosen meanwhile; only the server's
+                // tidied sidebar is worth taking over.
+                if preferences.sidebar == now.sidebar, let saved = answer.preferences { preferences.sidebar = saved.sidebar }
+            } catch {
+                preferences = before
+                show(error)
+            }
+        }
+    }
+
+    // MARK: Emptying the trash
+
+    private struct Emptied: Decodable {
+        let deleted: Int
+        let done: Bool
+    }
+
+    /// Only Outlook can delete for good (`components/empty-trash.tsx`).
+    var emptiableAccounts: [MailAccount] {
+        accounts.filter { $0.isActive && $0.canDeleteForever && (accountFilter.isEmpty || $0.id == accountFilter) }
+    }
+
+    func emptyTrash() async {
+        var total = 0
+        do {
+            for account in emptiableAccounts {
+                for _ in 0..<100 {
+                    let round: Emptied = try await API.post("/api/mail/accounts/\(account.id)/trash/empty")
+                    total += round.deleted
+                    if round.done { break }
+                }
+            }
+            present(Toast(message: t("Trash emptied", "Prullenbak geleegd")))
+        } catch { show(error) }
+        lists[key(.trash)] = nil
+        await load(.trash)
+    }
 
     // MARK: Toasts
 

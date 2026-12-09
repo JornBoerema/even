@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A place's conversations (`pages/inbox.tsx`): pull to refresh, swipe to act.
+/// A place's conversations (`pages/inbox.tsx`): pull to refresh, swipe to act,
+/// tick several to act on them together.
 struct ThreadListView: View {
     let place: Place
 
@@ -11,6 +12,8 @@ struct ThreadListView: View {
     @State private var results: [MailThread]?
     @State private var searching = false
     @State private var searchError: String?
+    @State private var confirmEmpty = false
+    @State private var emptying = false
 
     private var list: ThreadList { store.list(place) }
     /// Pinned conversations lead the inbox; the rest follows without them.
@@ -23,6 +26,7 @@ struct ThreadListView: View {
     private var compact: Bool { sizeClass == .compact }
     /// The dot that names the mailbox only helps when several share the list.
     private var showsMailbox: Bool { store.accountFilter.isEmpty && store.accounts.count > 1 }
+    private var chosen: [MailThread] { rows.filter { store.selected.contains($0.id) } }
 
     var body: some View {
         @Bindable var navigator = navigator
@@ -31,26 +35,33 @@ struct ThreadListView: View {
                 Notice(icon: "cloud-alert", text: t("Could not fetch new mail. Pull down to try again.", "Nieuwe mail ophalen lukte niet. Trek omlaag om het opnieuw te proberen."))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+            }
+            if place == .inbox, results == nil, store.syncing, let stored = store.syncStored, !rows.isEmpty {
+                Notice(icon: "cloud-check", text: t("Fetching older mail in the background: \(stored) so far.", "Oudere mail wordt op de achtergrond opgehaald: \(stored) tot nu toe."))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
             }
             ForEach(rows) { thread in
                 ThreadRow(
                     thread: thread,
                     mailbox: showsMailbox ? store.account(thread.accountId) : nil,
                     until: list.until[thread.id],
-                    pinned: pinned.contains { $0.id == thread.id }
+                    pinned: pinned.contains { $0.id == thread.id },
+                    ticked: store.selecting ? store.selected.contains(thread.id) : nil
                 )
                 .tag(thread.id)
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                 .listRowBackground(
                     RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                        .fill(navigator.selection == thread.id && !compact ? Theme.accent : .clear)
+                        .fill(highlighted(thread) ? Theme.accent : .clear)
                         .padding(.horizontal, 8)
                 )
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(thread) }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(thread) }
-                .contextMenu { menu(thread) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) { if !store.selecting { trailing(thread) } }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) { if !store.selecting { leading(thread) } }
+                .contextMenu { if !store.selecting { menu(thread) } }
             }
             if results == nil, list.cursor != nil {
                 HStack { Spacer(); ProgressView(); Spacer() }
@@ -58,13 +69,19 @@ struct ThreadListView: View {
                     .listRowBackground(Color.clear)
                     .task { await store.loadMore(place) }
             }
+            // Room for the button that floats over the list's end.
+            Color.clear.frame(height: 64).listRowSeparator(.hidden).listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .overlay { emptiness }
-        .navigationTitle(place.title)
-        .navigationBarTitleDisplayMode(.large)
+        .overlay(alignment: .bottomTrailing) { if !store.selecting { ComposeButton() } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if store.selecting { selectionBar } }
+        .navigationTitle(store.selecting ? selectionTitle : place.title)
+        .navigationBarTitleDisplayMode(store.selecting ? .inline : .large)
+        .navigationBarBackButtonHidden(store.selecting)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: t("Search all mail", "Zoek in alle mail"))
         .onSubmit(of: .search) { Task { await search() } }
         .onChange(of: query) { _, text in
@@ -74,20 +91,130 @@ struct ThreadListView: View {
             }
         }
         .refreshable { await store.refresh(place) }
-        .toolbar {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Spacer()
-                Button { navigator.compose = ComposeRequest(mode: .new) } label: { Icon("pencil-edit-02", size: 22) }
-                    .accessibilityLabel(t("New message", "Nieuw bericht"))
-            }
-        }
+        .toolbar { toolbar }
         .task(id: "\(place.rawValue)|\(store.accountFilter)") {
             store.showing(place)
+            store.stopSelecting()
             query = ""
             results = nil
             await store.load(place)
         }
         .onChange(of: navigator.selection) { _, id in open(id) }
+        .onDisappear { if compact, navigator.opened == nil { store.stopSelecting() } }
+        .confirmationDialog(t("Empty the trash?", "Prullenbak legen?"), isPresented: $confirmEmpty, titleVisibility: .visible) {
+            Button(t("Delete everything for good", "Alles definitief verwijderen"), role: .destructive) {
+                Task {
+                    emptying = true
+                    await store.emptyTrash()
+                    emptying = false
+                }
+            }
+            Button(t("Cancel", "Annuleren"), role: .cancel) {}
+        } message: {
+            Text(t("Everything in the trash of your Outlook mailboxes is deleted, at Outlook too. This can't be undone.", "Alles in de prullenbak van je Outlook-mailboxen wordt verwijderd, ook bij Outlook. Dit kan niet ongedaan worden gemaakt."))
+        }
+    }
+
+    private func highlighted(_ thread: MailThread) -> Bool {
+        store.selecting ? store.selected.contains(thread.id) : navigator.selection == thread.id && !compact
+    }
+
+    private var selectionTitle: String {
+        store.selected.isEmpty ? t("Select", "Selecteren") : t("\(store.selected.count) selected", "\(store.selected.count) geselecteerd")
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if store.selecting {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(store.selected.count == rows.count ? t("None", "Geen") : t("All", "Alles")) {
+                    store.selected = store.selected.count == rows.count ? [] : Set(rows.filter { $0.draftId == nil }.map(\.id))
+                }
+                .font(.inter(16))
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(t("Done", "Klaar")) { withAnimation(.snappy(duration: 0.2)) { store.stopSelecting() } }.font(.inter(16, .medium))
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if place != .drafts, !rows.isEmpty {
+                        Button { withAnimation(.snappy(duration: 0.2)) { store.selecting = true } } label: {
+                            Label { Text(t("Select", "Selecteren")) } icon: { Image("hi-checkmark-square-02") }
+                        }
+                    }
+                    if store.accounts.count > 1 {
+                        Menu {
+                            Button { filter("") } label: { mark(t("All mailboxes", "Alle mailboxen"), store.accountFilter.isEmpty) }
+                            ForEach(store.accounts) { account in
+                                Button { filter(account.id) } label: { mark(account.email, store.accountFilter == account.id) }
+                            }
+                        } label: {
+                            Label { Text(t("Mailbox", "Mailbox")) } icon: { Image("hi-layers-01") }
+                        }
+                    }
+                    if place == .trash, !store.emptiableAccounts.isEmpty, !rows.isEmpty {
+                        Button(role: .destructive) { confirmEmpty = true } label: {
+                            Label { Text(t("Empty the trash", "Prullenbak legen")) } icon: { Image("hi-delete-04") }
+                        }
+                    }
+                } label: {
+                    if emptying { ProgressView() } else { Icon("more-horizontal", size: 22) }
+                }
+                .accessibilityLabel(t("More", "Meer"))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mark(_ title: String, _ on: Bool) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+
+    private func filter(_ id: String) {
+        guard store.accountFilter != id else { return }
+        store.accountFilter = id
+    }
+
+    /// What can be done to everything ticked, where the compose button was.
+    private var selectionBar: some View {
+        let threads = chosen
+        let canDelete = !threads.isEmpty && threads.allSatisfy { store.account($0.accountId)?.canDeleteForever ?? false }
+        let allRead = threads.allSatisfy(\.isRead)
+        let allStarred = threads.allSatisfy(\.isStarred)
+        return HStack(spacing: 0) {
+            ForEach(place.moveActions(canDelete: canDelete), id: \.self) { action in
+                barButton(action, threads)
+            }
+            barButton(allRead ? .unread : .read, threads)
+            barButton(allStarred ? .unstar : .star, threads)
+            if place.canReportSpam { barButton(.spam, threads) }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+        .background(.bar)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func barButton(_ action: ThreadAction, _ threads: [MailThread]) -> some View {
+        Button {
+            store.act(action, on: threads, in: place)
+            withAnimation(.snappy(duration: 0.2)) { store.stopSelecting() }
+        } label: {
+            VStack(spacing: 3) {
+                Icon(action.icon, size: 21)
+                Text(action.short(in: place)).font(.inter(10.5, .medium, relativeTo: .caption2)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(action == .trash || action == .delete || action == .spam ? Theme.destructive : Theme.foreground)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(threads.isEmpty)
+        .opacity(threads.isEmpty ? 0.35 : 1)
+        .accessibilityLabel(action.label(in: place))
     }
 
     @ViewBuilder
@@ -100,7 +227,10 @@ struct ThreadListView: View {
             }
         } else if !list.loaded {
             if let error = list.error {
-                EmptyState(icon: "cloud-alert", title: t("Could not load mail", "Mail laden lukte niet"), text: error)
+                EmptyState(icon: "cloud-alert", title: t("Could not load mail", "Mail laden lukte niet"), text: error) {
+                    OutlineButton(title: t("Try again", "Opnieuw proberen"), icon: "refresh") { Task { await store.load(place) } }
+                        .frame(maxWidth: 220)
+                }
             } else {
                 ProgressView()
             }
@@ -108,13 +238,18 @@ struct ThreadListView: View {
             EmptyState(
                 icon: "mail-01",
                 title: t("No mailboxes yet", "Nog geen mailboxen"),
-                text: t("Connect a Gmail or Outlook mailbox on app.jornboerema.nl to see your mail here.", "Koppel een Gmail- of Outlook-mailbox op app.jornboerema.nl om je mail hier te zien.")
+                text: t("Connect your Gmail or Outlook mailbox to see your mail here.", "Koppel je Gmail- of Outlook-mailbox om je mail hier te zien.")
             ) {
-                OutlineButton(title: t("Open Even mailen on the web", "Open Even mailen op het web"), icon: "arrow-up-right-01") {
-                    UIApplication.shared.open(URL(string: "https://app.jornboerema.nl/mail/?settings=mailboxes")!)
-                }
-                .frame(maxWidth: 300)
+                PrimaryButton(title: t("Connect a mailbox", "Mailbox koppelen"), icon: "add-01") { navigator.openSettings(.mailboxes) }
+                    .frame(maxWidth: 260)
             }
+        } else if rows.isEmpty, place == .inbox, store.syncing {
+            EmptyState(
+                icon: "cloud-check",
+                title: t("Fetching your mail", "Je mail wordt opgehaald"),
+                text: store.syncStored.map { t("\($0) messages so far. The newest show first.", "\($0) berichten tot nu toe. De nieuwste komen eerst.") }
+                    ?? t("This takes a moment the first time.", "Dit duurt de eerste keer even.")
+            ) { ProgressView() }
         } else if rows.isEmpty {
             EmptyState(icon: place.icon, title: place == .drafts ? t("No drafts", "Geen concepten") : t("No messages", "Geen berichten"), text: emptyText)
         }
@@ -131,6 +266,12 @@ struct ThreadListView: View {
 
     private func open(_ id: String?) {
         guard let id, let thread = rows.first(where: { $0.id == id }) else { return }
+        if store.selecting {
+            // A tap ticks; nothing opens while choosing.
+            navigator.selection = nil
+            if thread.draftId == nil { store.toggle(thread) }
+            return
+        }
         if let draftId = thread.draftId {
             navigator.selection = nil
             navigator.compose = ComposeRequest(mode: .draft(accountId: thread.accountId, draftId: draftId))
@@ -181,6 +322,14 @@ struct ThreadListView: View {
     @ViewBuilder
     private func menu(_ thread: MailThread) -> some View {
         if thread.draftId == nil {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    store.selecting = true
+                    store.selected = [thread.id]
+                }
+            } label: {
+                Label { Text(t("Select", "Selecteren")) } icon: { Image("hi-checkmark-square-02") }
+            }
             Button { act(thread.isRead ? .unread : .read, thread) } label: { ActionLabel(action: thread.isRead ? .unread : .read, place: place) }
             Button { act(thread.isStarred ? .unstar : .star, thread) } label: { ActionLabel(action: thread.isStarred ? .unstar : .star, place: place) }
             // Only conversations synced to the inbox can be pinned.
@@ -246,6 +395,43 @@ extension ThreadAction {
     }
 }
 
+extension ThreadAction {
+    /// One word, under an icon in the bar that acts on a selection.
+    func short(in place: Place) -> String {
+        switch self {
+        case .read: t("Read", "Gelezen")
+        case .unread: t("Unread", "Ongelezen")
+        case .archive: t("Archive", "Archief")
+        case .trash: t("Trash", "Weg")
+        case .star: t("Star", "Ster")
+        case .unstar: t("No star", "Geen ster")
+        case .inbox: place == .spam ? t("Not spam", "Geen spam") : t("Inbox", "Inbox")
+        case .spam: t("Spam", "Spam")
+        case .delete: t("Delete", "Wissen")
+        }
+    }
+}
+
+/// The round button that floats over a list: a new message.
+struct ComposeButton: View {
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        Button { navigator.compose = ComposeRequest(mode: .new) } label: {
+            Icon("pencil-edit-02", size: 24)
+                .foregroundStyle(Theme.primaryForeground)
+                .frame(width: 58, height: 58)
+                .background(Theme.primary, in: Circle())
+                .shadow(color: Theme.primary.opacity(0.35), radius: 12, y: 6)
+                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+        }
+        .buttonStyle(PressStyle())
+        .padding(.trailing, 18)
+        .padding(.bottom, 14)
+        .accessibilityLabel(t("New message", "Nieuw bericht"))
+    }
+}
+
 struct ActionLabel: View {
     let action: ThreadAction
     let place: Place
@@ -273,9 +459,9 @@ struct Notice: View {
     }
 }
 
-/// One conversation (`ThreadRow` in `pages/inbox.tsx`): who and when on the
-/// first line, subject and the start of the text below; unread mail is bold
-/// with a dot in the gutter.
+/// One conversation (`ThreadRow` in `pages/inbox.tsx`): who and when, the
+/// subject, then the start of the text, each on its own line. Unread mail is
+/// heavier and has a dot in the gutter; read mail steps back without fading out.
 struct ThreadRow: View {
     let thread: MailThread
     /// Only set when several mailboxes share the list.
@@ -284,63 +470,88 @@ struct ThreadRow: View {
     var until: Date?
     /// Pinned to the top of the inbox.
     var pinned = false
+    /// Whether it is ticked, while several are being chosen; nil otherwise.
+    var ticked: Bool?
 
     private var unread: Bool { !thread.isRead }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            Circle()
-                .fill(unread ? Theme.accentText : .clear)
-                .frame(width: 7, height: 7)
-                .frame(width: 24, height: 22)
-            VStack(alignment: .leading, spacing: 3) {
+            gutter
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     (Text(thread.who)
                         .font(.inter(16, unread ? .semibold : .regular))
-                        .foregroundStyle(unread ? Theme.foreground : Theme.mutedForeground)
+                        .foregroundStyle(Theme.foreground)
                         + Text(thread.messageCount > 1 ? "  \(thread.messageCount)" : "")
                         .font(.inter(13, relativeTo: .footnote))
                         .foregroundStyle(Theme.mutedForeground))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if pinned {
-                        Icon("pin", size: 14).foregroundStyle(Theme.accentText)
+                        Icon("pin", size: 13).foregroundStyle(Theme.accentText)
                             .accessibilityLabel(t("Pinned", "Vastgepind"))
                     }
                     if thread.isStarred {
-                        Icon("star-filled", size: 14).foregroundStyle(Theme.starred)
+                        Icon("star-filled", size: 13).foregroundStyle(Theme.starred)
                             .accessibilityLabel(t("Starred", "Met ster"))
                     }
                     if thread.hasAttachments {
-                        Icon("attachment-01", size: 14).foregroundStyle(Theme.mutedForeground)
+                        Icon("attachment-01", size: 13).foregroundStyle(Theme.mutedForeground)
                             .accessibilityLabel(t("Has attachment", "Heeft bijlage"))
                     }
                     Text(until.map { formatMoment($0) } ?? shortDate(thread.receivedAt))
-                        .font(.inter(12.5, relativeTo: .caption))
+                        .font(.inter(13, unread ? .medium : .regular, relativeTo: .footnote))
                         .monospacedDigit()
-                        .foregroundStyle(until == nil ? Theme.mutedForeground : Theme.accentText)
+                        .foregroundStyle(until != nil || unread ? Theme.accentText : Theme.mutedForeground)
                         .layoutPriority(1)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    (Text(thread.title)
-                        .font(.inter(14.5, unread ? .medium : .regular, relativeTo: .subheadline))
-                        .foregroundStyle(unread ? Theme.foreground : Theme.mutedForeground)
-                        + Text(thread.snippet.isEmpty ? "" : " · \(thread.snippet)")
-                        .font(.inter(14.5, relativeTo: .subheadline))
-                        .foregroundStyle(Theme.mutedForeground))
-                        .lineLimit(2)
+                HStack(spacing: 8) {
+                    Text(thread.title)
+                        .font(.inter(15, unread ? .medium : .regular, relativeTo: .subheadline))
+                        .foregroundStyle(unread ? Theme.foreground : Theme.foreground.opacity(0.78))
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let mailbox {
-                        AccountDot(color: mailbox.color)
+                        AccountDot(color: mailbox.color, size: 7)
                             .accessibilityLabel(mailbox.email)
                     }
                 }
+                if !thread.snippet.isEmpty {
+                    Text(thread.snippet)
+                        .font(.inter(14.5, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.mutedForeground)
+                        .lineLimit(1)
+                }
             }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 11)
         .padding(.trailing, 12)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(unread ? t("Unread", "Ongelezen") + ": " : "")\(thread.who), \(thread.title)")
+        .accessibilityAddTraits(ticked == true ? .isSelected : [])
+    }
+
+    /// The unread dot, or the tick while choosing.
+    @ViewBuilder
+    private var gutter: some View {
+        if let ticked {
+            ZStack {
+                Circle().strokeBorder(ticked ? .clear : Theme.mutedForeground.opacity(0.5), lineWidth: 1.5)
+                if ticked {
+                    Circle().fill(Theme.primary)
+                    Icon("tick-02", size: 13).foregroundStyle(Theme.primaryForeground)
+                }
+            }
+            .frame(width: 22, height: 22)
+            .frame(width: 38, height: 22)
+            .transition(.scale(scale: 0.6).combined(with: .opacity))
+        } else {
+            Circle()
+                .fill(unread ? Theme.accentText : .clear)
+                .frame(width: 8, height: 8)
+                .frame(width: 24, height: 22)
+        }
     }
 }

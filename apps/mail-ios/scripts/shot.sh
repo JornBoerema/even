@@ -13,7 +13,7 @@ xcrun simctl bootstatus "$device" >/dev/null
 xcrun simctl install "$device" "$(find build/Build/Products -name EvenMail.app | head -1)"
 xcrun simctl terminate "$device" nl.jornboerema.even.mail 2>/dev/null || true
 SIMCTL_CHILD_EVEN_DEMO=1 SIMCTL_CHILD_EVEN_LANG=${3:-nl} SIMCTL_CHILD_EVEN_THEME=${4:-light} \
-  SIMCTL_CHILD_EVEN_SHOW=${EVEN_SHOW:-} xcrun simctl launch "$device" nl.jornboerema.even.mail >/dev/null
+  SIMCTL_CHILD_EVEN_SHOW=${EVEN_SHOW:-} SIMCTL_CHILD_EVEN_STEP=${EVEN_STEP:-} xcrun simctl launch "$device" nl.jornboerema.even.mail >/dev/null
 sleep "${EVEN_WAIT:-5}"
 xcrun simctl io "$device" screenshot "$out" >/dev/null 2>&1
 echo "$out"

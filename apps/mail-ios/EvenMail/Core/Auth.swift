@@ -58,9 +58,19 @@ final class Session {
     var state: State = .loading
     var signingIn = false
     var error: String?
+    /// New accounts walk through the first-run steps once (`user.onboardedAt`).
+    var onboarded = true
+    /// The organization the account last looked at, on any device.
+    var activeOrganizationId: String?
+    /// This session's own token, to tell this device apart in the list of devices.
+    var token: String?
+    /// Which other ways of signing in the account site offers.
+    var providers: [String] = []
 
     private var flow: BrowserSignIn?
     private var observer: NSObjectProtocol?
+    /// A password sign-in waiting for its second step: the cookie that names it.
+    private var twoFactorCookie: String?
 
     init() {
         observer = NotificationCenter.default.addObserver(forName: .signedOut, object: nil, queue: .main) { [weak self] _ in
@@ -68,14 +78,52 @@ final class Session {
         }
     }
 
+    var user: SessionUser? {
+        if case .signedIn(let user) = state { return user }
+        return nil
+    }
+
     private struct Current: Decodable {
-        let user: SessionUser
+        let user: User
+        let session: Info?
+
+        struct Info: Decodable {
+            let token: String?
+            let activeOrganizationId: String?
+        }
+
+        struct User: Decodable {
+            let id: String
+            let email: String
+            let name: String?
+            let emailVerified: Bool?
+            let twoFactorEnabled: Bool?
+            /// Absent from an older API, where nobody had first-run steps.
+            let onboarded: Bool
+
+            enum Keys: String, CodingKey { case id, email, name, emailVerified, twoFactorEnabled, onboardedAt }
+
+            init(from decoder: Decoder) throws {
+                let values = try decoder.container(keyedBy: Keys.self)
+                id = try values.decode(String.self, forKey: .id)
+                email = try values.decode(String.self, forKey: .email)
+                name = try values.decodeIfPresent(String.self, forKey: .name)
+                emailVerified = try values.decodeIfPresent(Bool.self, forKey: .emailVerified)
+                twoFactorEnabled = try values.decodeIfPresent(Bool.self, forKey: .twoFactorEnabled)
+                onboarded = !values.contains(.onboardedAt) || (try? values.decodeNil(forKey: .onboardedAt)) == false
+            }
+
+            var plain: SessionUser {
+                SessionUser(id: id, email: email, name: name, emailVerified: emailVerified, twoFactorEnabled: twoFactorEnabled)
+            }
+        }
     }
 
     /// Asks the API who the stored token belongs to.
     func restore() async {
         if Demo.enabled {
-            state = .signedIn(Demo.user)
+            onboarded = Demo.show != "welcome"
+            state = Demo.show == "signin" ? .signedOut : .signedIn(Demo.user)
             return
         }
         guard Keychain.token != nil else {
@@ -83,9 +131,7 @@ final class Session {
             return
         }
         do {
-            // Better Auth answers `null` for a session it no longer knows.
-            let current: Current? = try await API.get("/api/auth/get-session")
-            if let current { state = .signedIn(current.user) } else { forget() }
+            try await read()
         } catch let failure as APIError where failure.status == 401 || failure.status == 403 {
             forget()
         } catch {
@@ -95,7 +141,148 @@ final class Session {
         }
     }
 
-    /// Signs in through the account site in the browser, as the desktop app does.
+    /// Reads the account again, after something about it changed.
+    func refresh() async {
+        guard !Demo.enabled else { return }
+        try? await read()
+    }
+
+    private func read() async throws {
+        // Better Auth answers `null` for a session it no longer knows.
+        let current: Current? = try await API.get("/api/auth/get-session")
+        guard let current else { return forget() }
+        onboarded = current.user.onboarded
+        activeOrganizationId = current.session?.activeOrganizationId
+        token = current.session?.token
+        state = .signedIn(current.user.plain)
+    }
+
+    func finishedOnboarding() { onboarded = true }
+
+    private struct Providers: Decodable { let providers: [String] }
+
+    func loadProviders() async {
+        guard !Demo.enabled, providers.isEmpty else { return }
+        if let answer: Providers = try? await API.get("/api/auth/sign-in/providers") { providers = answer.providers }
+    }
+
+    // MARK: Signing in with a password
+
+    enum Step: Equatable {
+        case done
+        /// The account asks for a code from an authenticator app.
+        case twoFactor
+        /// The address still has to be confirmed; a new mail is on its way.
+        case verify
+    }
+
+    private struct Credentials: Encodable {
+        let email: String
+        let password: String
+    }
+
+    private struct SignedIn: Decodable {
+        let twoFactorRedirect: Bool?
+    }
+
+    func signIn(email: String, password: String) async -> Step? {
+        await attempt {
+            let request = API.request("/api/auth/sign-in/email", method: "POST", body: Credentials(email: email, password: password), token: nil)
+            do {
+                let (data, response) = try await API.send(request)
+                if (try? JSONDecoder().decode(SignedIn.self, from: data))?.twoFactorRedirect == true {
+                    // The second step is tied to this first one by a cookie only.
+                    let cookies = HTTPCookie.cookies(withResponseHeaderFields: response.allHeaderFields as? [String: String] ?? [:], for: API.baseURL)
+                    self.twoFactorCookie = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+                    return .twoFactor
+                }
+                try await self.accept(response)
+                return .done
+            } catch let failure as APIError where failure.code == "EMAIL_NOT_VERIFIED" {
+                return .verify
+            } catch let failure as APIError where failure.code == "INVALID_EMAIL_OR_PASSWORD" {
+                throw APIError(message: t("That e-mail address or password isn't right.", "Dat e-mailadres of wachtwoord klopt niet."), status: 401)
+            }
+        }
+    }
+
+    private struct Code: Encodable { let code: String }
+
+    func verifyTwoFactor(code: String, backup: Bool) async -> Step? {
+        await attempt {
+            var request = API.request("/api/auth/two-factor/\(backup ? "verify-backup-code" : "verify-totp")", method: "POST", body: Code(code: code), token: nil)
+            if let cookie = self.twoFactorCookie { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
+            do {
+                let (_, response) = try await API.send(request)
+                try await self.accept(response)
+                self.twoFactorCookie = nil
+                return .done
+            } catch let failure as APIError where failure.code == "INVALID_CODE" || failure.code == "INVALID_BACKUP_CODE" {
+                throw APIError(message: t("That code isn't right.", "Die code klopt niet."), status: 400)
+            }
+        }
+    }
+
+    private struct NewAccount: Encodable {
+        let name: String
+        let email: String
+        let password: String
+        let callbackURL: String
+    }
+
+    /// Makes an account. Nobody is signed in yet: the address is confirmed first.
+    func signUp(name: String, email: String, password: String) async -> Step? {
+        await attempt {
+            let body = NewAccount(name: name, email: email, password: password, callbackURL: "\(API.authURL.absoluteString)/login")
+            do {
+                try await API.run("/api/auth/sign-up/email", body)
+            } catch let failure as APIError where failure.code == "USER_ALREADY_EXISTS" || failure.code == "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" {
+                throw APIError(message: t("There's already an account with that address. Sign in instead.", "Er is al een account met dat adres. Log in."), status: 422)
+            }
+            return .verify
+        }
+    }
+
+    private struct Reset: Encodable {
+        let email: String
+        let redirectTo: String
+    }
+
+    /// Mails a link that sets a new password on the account site.
+    func requestReset(email: String) async -> Bool {
+        await attempt {
+            try await API.run("/api/auth/request-password-reset", Reset(email: email, redirectTo: "\(API.authURL.absoluteString)/reset-password"))
+            return .done
+        } != nil
+    }
+
+    private func attempt(_ work: @escaping () async throws -> Step) async -> Step? {
+        guard !signingIn else { return nil }
+        signingIn = true
+        error = nil
+        defer { signingIn = false }
+        do { return try await work() } catch {
+            self.error = errorText(error)
+            return nil
+        }
+    }
+
+    /// Keeps the token an answer carries and reads who it belongs to.
+    private func accept(_ response: HTTPURLResponse) async throws {
+        guard let token = response.value(forHTTPHeaderField: "set-auth-token"), !token.isEmpty else {
+            throw APIError(message: t("Signing in failed. Try again.", "Inloggen is mislukt. Probeer het opnieuw."), status: 0)
+        }
+        Keychain.store(token)
+        try await read()
+    }
+
+    /// An answer that replaced the session (a new password does) carries the new token.
+    func keepToken(from response: HTTPURLResponse) {
+        if let token = response.value(forHTTPHeaderField: "set-auth-token"), !token.isEmpty { Keychain.store(token) }
+    }
+
+    /// Signs in through the account site in the browser, as the desktop app does:
+    /// for Google, Microsoft, Apple and passkeys, which live there.
     func signIn() async {
         guard !signingIn else { return }
         signingIn = true
@@ -104,8 +291,8 @@ final class Session {
         do {
             let flow = BrowserSignIn()
             self.flow = flow
-            let user = try await flow.run()
-            state = .signedIn(user)
+            _ = try await flow.run()
+            try await read()
         } catch is CancellationError {
             // Closed the browser: nothing to say.
         } catch {
@@ -120,8 +307,13 @@ final class Session {
         forget()
     }
 
-    private func forget() {
+    /// The account is gone, or signed out elsewhere.
+    func forget() {
         Keychain.store(nil)
+        API.organizationId = nil
+        activeOrganizationId = nil
+        token = nil
+        onboarded = true
         state = .signedOut
     }
 }

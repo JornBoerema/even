@@ -58,13 +58,7 @@ private struct PlaceChrome: ViewModifier {
             .background(Theme.background)
             .navigationTitle(place.title)
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Spacer()
-                    Button { navigator.compose = ComposeRequest(mode: .new) } label: { Icon("pencil-edit-02", size: 22) }
-                        .accessibilityLabel(t("New message", "Nieuw bericht"))
-                }
-            }
+            .overlay(alignment: .bottomTrailing) { ComposeButton() }
             .onAppear { store.showing(place) }
     }
 }

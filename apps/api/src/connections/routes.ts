@@ -12,6 +12,7 @@ import {
   disconnectMoneybird,
   finishMoneybirdConnect,
   listConnections,
+  moneybirdConnectFromIos,
   setDefaultAdministration,
   startMoneybirdConnect,
 } from "./connections-server"
@@ -44,7 +45,8 @@ connectionRoutes.get("/", requireSession, async (c) =>
 
 connectionRoutes.post("/moneybird/connect", requireTrustedOrigin, requireSession, async (c) => {
   try {
-    return c.json({ url: await startMoneybirdConnect(c.get("session").user.id) }, 200, noStore)
+    const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown } | null
+    return c.json({ url: await startMoneybirdConnect(c.get("session").user.id, body?.returnTo === "ios") }, 200, noStore)
   } catch (error) {
     return failed(c, error)
   }
@@ -57,6 +59,12 @@ connectionRoutes.get("/moneybird/callback", async (c) => {
   const fail = (code: ConnectionErrorCode) => back(`connection_error=${code}`)
   const state = c.req.query("state")
   const code = c.req.query("code")
+  // Started in the iPhone app: its browser sheet has no session of ours, so the
+  // app gets Moneybird's answer and finishes it with its own token, below.
+  if (state && (await moneybirdConnectFromIos(state))) {
+    if (c.req.query("error") || !code) return c.redirect("evenmail://moneybird?error=denied")
+    return c.redirect(`evenmail://moneybird?state=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`)
+  }
   if (c.req.query("error")) return fail("denied")
   if (!state || !code) return fail("failed")
   const session = await getAuth().api.getSession({ headers: c.req.raw.headers })
@@ -69,6 +77,21 @@ connectionRoutes.get("/moneybird/callback", async (c) => {
     if (error instanceof MoneybirdNotConfiguredError) return fail("not_configured")
     console.error("Moneybird connect failed", error instanceof Error ? error.message : "unknown")
     return fail("failed")
+  }
+})
+
+const finishBody = z.object({ state: z.string().min(1).max(500), code: z.string().min(1).max(4000) })
+
+connectionRoutes.post("/moneybird/finish", requireTrustedOrigin, requireSession, async (c) => {
+  const body = finishBody.safeParse(await c.req.json().catch(() => null))
+  if (!body.success) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  if (!(await moneybirdConnectFromIos(body.data.state))) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    await finishMoneybirdConnect(c.get("session").user.id, body.data.state, body.data.code)
+    return c.json({ ok: true }, 200, noStore)
+  } catch (error) {
+    if (error instanceof ConnectionExpiredError) return c.json({ error: msg(c, "invalidRequest") }, 400)
+    return failed(c, error)
   }
 })
 

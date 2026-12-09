@@ -1,0 +1,625 @@
+import SwiftUI
+
+/// Everything the desktop app's settings window holds
+/// (`apps/mail-web/src/components/mail-settings.tsx`), as pages on a phone:
+/// the account, the organization, mail and this device.
+struct SettingsView: View {
+    /// A page to open at once, such as the mailboxes from an empty inbox.
+    var start: Start?
+
+    enum Start: Hashable { case mailboxes, organization }
+
+    @Environment(MailStore.self) private var store
+    @Environment(Session.self) private var session
+    @Environment(Orgs.self) private var orgs
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmSignOut = false
+    @State private var path: [Start] = []
+
+    private var user: SessionUser { session.user ?? store.user }
+    private var hasMail: Bool { store.access?.access == true }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            GroupedScreen {
+                Card {
+                    NavigationLink { AccountPage() } label: {
+                        HStack(spacing: 14) {
+                            ContactAvatar(name: user.name, email: user.email, size: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(user.label).font(.inter(17, .medium)).foregroundStyle(Theme.foreground)
+                                Text(user.email).font(.inter(13.5, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground)
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Chevron()
+                        }
+                        .padding(16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowPressStyle())
+                }
+
+                Card(t("Organization", "Organisatie")) {
+                    if let active = orgs.active {
+                        NavigationLink(value: Start.organization) {
+                            Row(title: active.name, detail: active.personal ? t("Personal", "Persoonlijk") : membersText(active.memberCount)) {
+                                Chevron()
+                            }
+                        }
+                        .buttonStyle(RowPressStyle())
+                    }
+                    LinkRow(icon: "user-group", title: t("All organizations", "Alle organisaties"), value: "\(orgs.all.count)") { OrganizationsPage() }
+                }
+
+                if hasMail {
+                    Card(t("Mail", "Mail")) {
+                        NavigationLink(value: Start.mailboxes) {
+                            Row(icon: "mail-01", title: t("Mailboxes", "Mailboxen")) {
+                                if store.accounts.contains(where: { !$0.isActive }) { Icon("alert-02", size: 16).foregroundStyle(Theme.destructive) }
+                                Text("\(store.accounts.count)").font(.inter(15, relativeTo: .subheadline)).foregroundStyle(Theme.mutedForeground)
+                                Chevron()
+                            }
+                        }
+                        .buttonStyle(RowPressStyle())
+                        LinkRow(icon: "signature", title: t("Signatures", "Handtekeningen")) { SignaturesPage() }
+                        LinkRow(icon: "notification-03", title: t("Notifications", "Meldingen")) { NotificationsPage() }
+                        LinkRow(icon: "sparkles", title: t("Smart help", "Slimme hulp")) { AIPage() }
+                        LinkRow(icon: "puzzle", title: t("Features", "Functies")) { FeaturesPage() }
+                        LinkRow(icon: "sidebar-left-01", title: t("Sidebar", "Zijbalk")) { SidebarPage() }
+                        LinkRow(icon: "plug-01", title: t("Connections", "Koppelingen")) { ConnectionsPage() }
+                        LinkRow(icon: "security-check", title: t("Privacy", "Privacy")) { PrivacyPage() }
+                    }
+                }
+
+                Card(t("This device", "Dit apparaat")) {
+                    LinkRow(icon: "paint-board", title: t("Appearance", "Weergave")) { AppearancePage() }
+                    if !hasMail { LinkRow(icon: "notification-03", title: t("Notifications", "Meldingen")) { NotificationsPage() } }
+                }
+
+                VStack(spacing: 14) {
+                    OutlineButton(title: t("Sign out", "Uitloggen"), icon: "logout-01") { confirmSignOut = true }
+                    Text("Even mailen \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                        .font(.inter(12, relativeTo: .caption))
+                        .foregroundStyle(Theme.mutedForeground)
+                }
+            }
+            .page(t("Settings", "Instellingen"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(t("Done", "Klaar")) { dismiss() }.font(.inter(16, .medium))
+                }
+            }
+            .navigationDestination(for: Start.self) { page in
+                switch page {
+                case .mailboxes: MailboxesPage()
+                case .organization: if let active = orgs.active { OrganizationPage(organization: active) }
+                }
+            }
+            .confirmationDialog(t("Sign out of Even mailen?", "Uitloggen bij Even mailen?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button(t("Sign out", "Uitloggen"), role: .destructive) {
+                    Task {
+                        await store.flush()
+                        await session.signOut()
+                    }
+                }
+                Button(t("Cancel", "Annuleren"), role: .cancel) {}
+            }
+        }
+        .overlay(alignment: .bottom) { ToastView().environment(store) }
+        .preferredColorScheme(Prefs.shared.appearance.colorScheme)
+        .onAppear { if let start, path.isEmpty { path = [start] } }
+    }
+}
+
+func membersText(_ count: Int) -> String {
+    count == 1 ? t("1 person", "1 persoon") : t("\(count) people", "\(count) mensen")
+}
+
+// MARK: Mailboxes
+
+/// The connected mailboxes and a way to add one (`pages/accounts.tsx`).
+struct MailboxesPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        GroupedScreen {
+            if !store.accounts.isEmpty {
+                Card(footer: t("Mail stays at Gmail or Outlook. Disconnecting removes it from Even only.", "Mail blijft bij Gmail of Outlook. Ontkoppelen haalt het alleen uit Even weg.")) {
+                    ForEach(store.accounts) { account in
+                        NavigationLink { MailboxPage(id: account.id) } label: {
+                            HStack(spacing: 12) {
+                                AccountDot(color: account.color, size: 12).frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(account.email).font(.inter(16)).foregroundStyle(Theme.foreground).lineLimit(1)
+                                    Text(account.isActive ? (account.provider == "gmail" ? "Gmail" : "Outlook") : t("Needs reconnecting", "Opnieuw koppelen nodig"))
+                                        .font(.inter(13, relativeTo: .footnote))
+                                        .foregroundStyle(account.isActive ? Theme.mutedForeground : Theme.destructive)
+                                }
+                                Spacer(minLength: 8)
+                                Chevron()
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 60)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowPressStyle())
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.accounts.isEmpty ? t("Connect a mailbox", "Koppel een mailbox") : t("Add another", "Nog een toevoegen"))
+                    .font(.inter(13, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .padding(.horizontal, 6)
+                ConnectMailbox { store.present(Toast(message: t("Mailbox connected", "Mailbox gekoppeld"))) }
+            }
+        }
+        .page(t("Mailboxes", "Mailboxen"))
+        .task { await store.loadAccounts() }
+    }
+}
+
+/// One mailbox: its colour, its notifications, its signatures, and leaving.
+struct MailboxPage: View {
+    let id: String
+
+    @Environment(MailStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmRemove = false
+    @State private var busy = false
+
+    var body: some View {
+        GroupedScreen {
+            if let account = store.account(id) {
+                if !account.isActive {
+                    Card(footer: t("Even lost its access, for instance after a password change. Connect it again with the same address.", "Even heeft geen toegang meer, bijvoorbeeld na een nieuw wachtwoord. Koppel opnieuw met hetzelfde adres.")) {
+                        ActionRow(icon: "refresh", title: t("Connect again", "Opnieuw koppelen"), busy: busy) { Task { await reconnect(account) } }
+                    }
+                }
+                Card(t("Colour", "Kleur"), footer: t("The dot that tells your mailboxes apart in a shared list.", "Het bolletje waaraan je je mailboxen herkent in een gedeelde lijst.")) {
+                    HStack(spacing: 0) {
+                        ForEach(Theme.accountColors.indices, id: \.self) { index in
+                            Button { store.setColor(account, index) } label: {
+                                Circle()
+                                    .fill(Theme.accountColor(index))
+                                    .frame(width: 26, height: 26)
+                                    .overlay { if account.color == index { Icon("tick-02", size: 15).foregroundStyle(.white) } }
+                                    .frame(maxWidth: .infinity, minHeight: 56)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(t("Colour \(index + 1)", "Kleur \(index + 1)"))
+                            .accessibilityAddTraits(account.color == index ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+                Card {
+                    ToggleRow(
+                        icon: "notification-03", title: t("Notifications", "Meldingen"),
+                        detail: t("For new mail here, on all your devices.", "Voor nieuwe mail hier, op al je apparaten."),
+                        isOn: Binding(get: { account.notify ?? true }, set: { store.setNotify(account, $0) })
+                    )
+                }
+                Card(t("Signature", "Handtekening")) {
+                    picker(t("New messages", "Nieuwe berichten"), selected: account.signatures?.newId) {
+                        store.setSignatures(account, new: $0, reply: account.signatures?.replyId)
+                    }
+                    picker(t("Replies and forwards", "Antwoorden en doorsturen"), selected: account.signatures?.replyId) {
+                        store.setSignatures(account, new: account.signatures?.newId, reply: $0)
+                    }
+                }
+                Card {
+                    ActionRow(icon: "delete-02", title: t("Disconnect this mailbox", "Deze mailbox ontkoppelen"), destructive: true) { confirmRemove = true }
+                }
+                .confirmationDialog(t("Disconnect \(account.email)?", "\(account.email) ontkoppelen?"), isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button(t("Disconnect", "Ontkoppelen"), role: .destructive) {
+                        Task {
+                            await store.disconnect(account)
+                            dismiss()
+                        }
+                    }
+                    Button(t("Cancel", "Annuleren"), role: .cancel) {}
+                } message: {
+                    Text(t("Its mail leaves Even. Nothing changes at Gmail or Outlook.", "De mail verdwijnt uit Even. Bij Gmail of Outlook verandert er niets."))
+                }
+            }
+        }
+        .page(store.account(id)?.email ?? "")
+    }
+
+    private func picker(_ title: String, selected: String?, pick: @escaping (String?) -> Void) -> some View {
+        Menu {
+            Button { pick(nil) } label: { if selected == nil { Label(t("None", "Geen"), systemImage: "checkmark") } else { Text(t("None", "Geen")) } }
+            ForEach(store.signatures) { signature in
+                Button { pick(signature.id) } label: {
+                    if selected == signature.id { Label(signature.name, systemImage: "checkmark") } else { Text(signature.name) }
+                }
+            }
+        } label: {
+            Row(title: title) {
+                Text(store.signatures.first { $0.id == selected }?.name ?? t("None", "Geen"))
+                    .font(.inter(15, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .lineLimit(1)
+                Icon("unfold-more", size: 16).foregroundStyle(Theme.mutedForeground)
+            }
+        }
+        .buttonStyle(RowPressStyle())
+    }
+
+    private func reconnect(_ account: MailAccount) async {
+        guard let provider = MailProvider(rawValue: account.provider) else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if try await store.connect(provider) { store.present(Toast(message: t("Connected again", "Opnieuw gekoppeld"))) }
+        } catch { store.show(error) }
+    }
+}
+
+// MARK: Signatures
+
+struct SignaturesPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        GroupedScreen {
+            if store.signatures.isEmpty {
+                EmptyState(icon: "signature", title: t("No signatures yet", "Nog geen handtekeningen"), text: t("Write one and pick per mailbox where it goes.", "Schrijf er een en kies per mailbox waar die onder komt."))
+                    .frame(minHeight: 240)
+            } else {
+                Card(footer: t("Per mailbox you choose which one goes under new mail and under replies.", "Per mailbox kies je welke onder nieuwe mail en onder antwoorden komt.")) {
+                    ForEach(store.signatures) { signature in
+                        LinkRow(title: signature.name, detail: plain(signature.html)) { SignaturePage(signature: signature) }
+                    }
+                }
+            }
+        }
+        .page(t("Signatures", "Handtekeningen"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { SignaturePage(signature: nil) } label: { Icon("add-01", size: 22) }
+                    .accessibilityLabel(t("New signature", "Nieuwe handtekening"))
+            }
+        }
+        .task { await store.loadSignatures() }
+    }
+
+    private func plain(_ html: String) -> String? {
+        let text = html
+            .replacingOccurrences(of: #"<(br|/p|/div)[^>]*>"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+            .trimmed
+        return text.isEmpty ? nil : String(text.prefix(80))
+    }
+}
+
+struct SignaturePage: View {
+    let signature: MailSignature?
+
+    @Environment(MailStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var html: String
+    @State private var busy = false
+    @State private var confirmDelete = false
+
+    init(signature: MailSignature?) {
+        self.signature = signature
+        _name = State(initialValue: signature?.name ?? "")
+        _html = State(initialValue: signature?.html ?? "")
+    }
+
+    var body: some View {
+        GroupedScreen {
+            Field(label: t("Name", "Naam"), text: $name, prompt: t("Work", "Werk"), capitalization: .sentences, submit: .done)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(t("Signature", "Handtekening")).font(.inter(14, .medium, relativeTo: .subheadline)).foregroundStyle(Theme.foreground)
+                RichEditor(html: $html)
+            }
+            if let signature {
+                Card {
+                    ActionRow(icon: "delete-02", title: t("Delete this signature", "Deze handtekening verwijderen"), destructive: true) { confirmDelete = true }
+                }
+                .confirmationDialog(t("Delete “\(signature.name)”?", "“\(signature.name)” verwijderen?"), isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button(t("Delete", "Verwijderen"), role: .destructive) {
+                        Task {
+                            await store.deleteSignature(signature)
+                            dismiss()
+                        }
+                    }
+                    Button(t("Cancel", "Annuleren"), role: .cancel) {}
+                }
+            }
+        }
+        .page(signature == nil ? t("New signature", "Nieuwe handtekening") : t("Signature", "Handtekening"))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if busy { ProgressView() } else {
+                    Button(t("Save", "Bewaren")) { Task { await save() } }
+                        .font(.inter(16, .medium))
+                        .disabled(name.trimmed.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await store.saveSignature(id: signature?.id, name: name.trimmed, html: html)
+            dismiss()
+        } catch { store.show(error) }
+    }
+}
+
+// MARK: Preferences
+
+private extension MailStore {
+    /// A switch on one of the saved preferences.
+    func preference(_ key: WritableKeyPath<MailPreferences, Bool?>, standard: Bool = true) -> Binding<Bool> {
+        Binding(get: { self.preferences[keyPath: key] ?? standard }, set: { value in self.save { $0[keyPath: key] = value } })
+    }
+}
+
+struct NotificationsPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        @Bindable var prefs = Prefs.shared
+        GroupedScreen {
+            Card(footer: !Push.shared.allowed && prefs.notifications
+                ? t("Notifications are off for Even mailen in the phone's settings.", "Meldingen staan uit voor Even mailen in de instellingen van je telefoon.")
+                : !Push.shared.serverReady ? t("Notifications aren't set up on the server yet.", "Meldingen zijn op de server nog niet ingesteld.") : nil) {
+                ToggleRow(title: t("New mail", "Nieuwe mail"), detail: t("A notification when mail arrives in your inbox.", "Een melding zodra er mail in je inbox komt."), isOn: $prefs.notifications)
+                    .onChange(of: prefs.notifications) { _, on in
+                        Task {
+                            if on { await Push.shared.start() } else { await Push.shared.stop() }
+                            await Push.shared.refresh()
+                        }
+                    }
+                if !Push.shared.allowed, prefs.notifications {
+                    ActionRow(title: t("Open the phone's settings", "Open de instellingen van je telefoon"), external: true) {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+            if prefs.notifications, !store.accounts.isEmpty {
+                Card(t("Per mailbox", "Per mailbox"), footer: t("Applies to all your devices.", "Geldt op al je apparaten.")) {
+                    ForEach(store.accounts) { account in
+                        Toggle(isOn: Binding(get: { account.notify ?? true }, set: { store.setNotify(account, $0) })) {
+                            HStack(spacing: 12) {
+                                AccountDot(color: account.color, size: 10).frame(width: 24)
+                                Text(account.email).font(.inter(16)).foregroundStyle(Theme.foreground).lineLimit(1)
+                            }
+                        }
+                        .tint(Theme.primary)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
+                    }
+                }
+            }
+        }
+        .page(t("Notifications", "Meldingen"))
+        .task { await Push.shared.refresh() }
+    }
+}
+
+struct AIPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        GroupedScreen {
+            Card(footer: t("Mail is read by a language model only for what you switch on here, and never kept there.", "Mail wordt alleen door een taalmodel gelezen voor wat je hier aanzet, en wordt daar nooit bewaard.")) {
+                ToggleRow(title: t("Summaries", "Samenvattingen"), detail: t("A few lines above a long conversation.", "Een paar regels boven een lang gesprek."), isOn: store.preference(\.summaries))
+                ToggleRow(title: t("Suggested replies", "Voorgestelde antwoorden"), detail: t("Three replies to start from.", "Drie antwoorden om mee te beginnen."), isOn: store.preference(\.replySuggestions))
+                ToggleRow(title: t("Writing with AI", "Schrijven met AI"), detail: t("Say what you want to say; Even writes it.", "Zeg wat je wilt zeggen; Even schrijft het."), isOn: store.preference(\.aiWriting))
+                ToggleRow(title: t("Sign-in codes", "Inlogcodes"), detail: t("A code from a mail, ready to copy.", "Een code uit een mail, klaar om te kopiëren."), isOn: store.preference(\.codes))
+            }
+        }
+        .page(t("Smart help", "Slimme hulp"))
+    }
+}
+
+struct FeaturesPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        GroupedScreen {
+            Card(footer: t("Switching parcels, invoices or pins off also throws away what was found for them.", "Pakketjes, facturen of pins uitzetten gooit ook weg wat daarvoor gevonden is.")) {
+                ToggleRow(icon: "package", title: t("Parcels", "Pakketjes"), detail: t("Shipping mail with track & trace in one place.", "Verzendmail met track & trace op één plek."), isOn: store.preference(\.parcels))
+                ToggleRow(icon: "invoice-02", title: t("Invoices", "Facturen"), detail: t("What is still to pay, and what is paid.", "Wat nog betaald moet worden, en wat betaald is."), isOn: store.preference(\.invoices))
+                ToggleRow(icon: "pin", title: t("Pins", "Vastpinnen"), detail: t("Keep a conversation at the top of the inbox.", "Houd een gesprek bovenaan de inbox."), isOn: store.preference(\.pins))
+                ToggleRow(icon: "task-add-01", title: t("Tasks", "Taken"), detail: t("Make a task in Even doen from a conversation.", "Maak van een gesprek een taak in Even doen."), isOn: store.preference(\.todos))
+                ToggleRow(icon: "clean", title: t("Tidy up", "Opruimen"), detail: t("Everything from one sender at once.", "Alles van één afzender in één keer."), isOn: store.preference(\.senders))
+                ToggleRow(icon: "filter-mail-remove", title: t("Unsubscribe", "Uitschrijven"), detail: t("A button on newsletters to leave the list.", "Een knop op nieuwsbrieven om je uit te schrijven."), isOn: store.preference(\.unsubscribe))
+            }
+        }
+        .page(t("Features", "Functies"))
+    }
+}
+
+struct PrivacyPage: View {
+    @Environment(MailStore.self) private var store
+
+    var body: some View {
+        GroupedScreen {
+            Card(footer: t("Pictures in mail tell the sender you opened it. Off, you choose per message.", "Afbeeldingen in mail vertellen de afzender dat je die hebt geopend. Uit kies je het per bericht.")) {
+                ToggleRow(title: t("Always show pictures", "Afbeeldingen altijd tonen"), isOn: store.preference(\.remoteImages, standard: false))
+            }
+            Card {
+                ActionRow(title: t("Privacy statement", "Privacyverklaring"), external: true) { UIApplication.shared.open(WebLinks.privacy) }
+                ActionRow(title: t("Terms", "Voorwaarden"), external: true) { UIApplication.shared.open(WebLinks.terms) }
+            }
+        }
+        .page(t("Privacy", "Privacy"))
+    }
+}
+
+struct AppearancePage: View {
+    var body: some View {
+        @Bindable var prefs = Prefs.shared
+        GroupedScreen {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(t("Theme", "Thema")).font(.inter(13, .medium, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground).padding(.horizontal, 6)
+                Segmented(selection: $prefs.appearance, options: [
+                    (.system, t("System", "Systeem")), (.light, t("Light", "Licht")), (.dark, t("Dark", "Donker")),
+                ])
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(t("Language", "Taal")).font(.inter(13, .medium, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground).padding(.horizontal, 6)
+                Segmented(selection: $prefs.language, options: [
+                    (.system, t("System", "Systeem")), (.en, "English"), (.nl, "Nederlands"),
+                ])
+            }
+        }
+        .page(t("Appearance", "Weergave"))
+    }
+}
+
+// MARK: Sidebar
+
+/// Which places show, in which order (`components/sidebar-editor.tsx`).
+struct SidebarPage: View {
+    @Environment(MailStore.self) private var store
+
+    private enum Part: CaseIterable { case main, more, hidden }
+
+    var body: some View {
+        let layout = store.layout
+        List {
+            section(.main, t("Shown", "Zichtbaar"), layout.main)
+            section(.more, t("Under More", "Onder Meer"), layout.more)
+            section(.hidden, t("Hidden", "Verborgen"), layout.hidden)
+            if store.preferences.sidebar != nil {
+                Section {
+                    Button(t("Back to the standard order", "Terug naar de standaardvolgorde")) { store.save { $0.sidebar = nil } }
+                        .font(.inter(16))
+                        .foregroundStyle(Theme.accentText)
+                }
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .background(Theme.sidebar.ignoresSafeArea())
+        .page(t("Sidebar", "Zijbalk"))
+    }
+
+    private func section(_ part: Part, _ title: String, _ items: [String]) -> some View {
+        Section {
+            ForEach(items, id: \.self) { item in
+                if let place = Place(rawValue: item) {
+                    HStack(spacing: 12) {
+                        Icon(place.icon, size: 20).foregroundStyle(Theme.mutedForeground)
+                        Text(place.title).font(.inter(16)).foregroundStyle(Theme.foreground)
+                        Spacer()
+                        if place != .inbox {
+                            Menu {
+                                if part != .main { Button(t("Show", "Tonen")) { move(item, to: .main) } }
+                                if part != .more { Button(t("Under More", "Onder Meer")) { move(item, to: .more) } }
+                                if part != .hidden { Button(t("Hide", "Verbergen")) { move(item, to: .hidden) } }
+                            } label: {
+                                Icon("more-horizontal", size: 20).foregroundStyle(Theme.mutedForeground).frame(width: 40, height: 36)
+                            }
+                        }
+                    }
+                }
+            }
+            .onMove { from, to in
+                var layout = store.layout
+                switch part {
+                case .main: layout.main.move(fromOffsets: from, toOffset: to)
+                case .more: layout.more.move(fromOffsets: from, toOffset: to)
+                case .hidden: layout.hidden.move(fromOffsets: from, toOffset: to)
+                }
+                store.save { $0.sidebar = layout }
+            }
+        } header: {
+            Text(title).font(.inter(13, .medium, relativeTo: .footnote))
+        }
+    }
+
+    private func move(_ item: String, to part: Part) {
+        var layout = store.layout
+        layout.main.removeAll { $0 == item }
+        layout.more.removeAll { $0 == item }
+        layout.hidden.removeAll { $0 == item }
+        switch part {
+        case .main: layout.main.append(item)
+        case .more: layout.more.append(item)
+        case .hidden: layout.hidden.append(item)
+        }
+        withAnimation { store.save { $0.sidebar = layout } }
+    }
+}
+
+// MARK: Connections
+
+/// Services mail hands things to; Moneybird for now (`connections-settings.tsx`).
+struct ConnectionsPage: View {
+    @Environment(MailStore.self) private var store
+    @State private var busy = false
+    @State private var confirmRemove = false
+
+    private var moneybird: Connection? { store.connections.first { $0.provider == "moneybird" } }
+
+    var body: some View {
+        GroupedScreen {
+            if let moneybird {
+                Card("Moneybird", footer: t("An invoice in your mail goes to Moneybird's inbox with one tap.", "Een factuur in je mail gaat met één tik naar de inbox van Moneybird.")) {
+                    if moneybird.status != "active" {
+                        ActionRow(icon: "refresh", title: t("Connect again", "Opnieuw koppelen"), busy: busy) { Task { await connect() } }
+                    } else {
+                        Row(icon: "checkmark-circle-02", iconColor: Color(oklch(0.62, 0.17, 155)), title: t("Connected", "Gekoppeld"))
+                        if moneybird.administrations.count > 1 {
+                            Menu {
+                                Button(t("Ask each time", "Elke keer vragen")) { Task { await store.setMoneybirdDefault(nil) } }
+                                ForEach(moneybird.administrations) { administration in
+                                    Button(administration.name) { Task { await store.setMoneybirdDefault(administration.id) } }
+                                }
+                            } label: {
+                                Row(title: t("Administration", "Administratie")) {
+                                    Text(moneybird.defaultTarget?.name ?? t("Ask each time", "Elke keer vragen"))
+                                        .font(.inter(15, relativeTo: .subheadline)).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+                                    Icon("unfold-more", size: 16).foregroundStyle(Theme.mutedForeground)
+                                }
+                            }
+                            .buttonStyle(RowPressStyle())
+                        } else if let only = moneybird.administrations.first {
+                            Row(title: t("Administration", "Administratie")) {
+                                Text(only.name).font(.inter(15, relativeTo: .subheadline)).foregroundStyle(Theme.mutedForeground)
+                            }
+                        }
+                    }
+                    ActionRow(icon: "delete-02", title: t("Disconnect", "Ontkoppelen"), destructive: true) { confirmRemove = true }
+                }
+                .confirmationDialog(t("Disconnect Moneybird?", "Moneybird ontkoppelen?"), isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button(t("Disconnect", "Ontkoppelen"), role: .destructive) { Task { await store.disconnectMoneybird() } }
+                    Button(t("Cancel", "Annuleren"), role: .cancel) {}
+                }
+            } else if store.connectable.contains("moneybird") {
+                Card("Moneybird", footer: t("An invoice in your mail goes to Moneybird's inbox with one tap.", "Een factuur in je mail gaat met één tik naar de inbox van Moneybird.")) {
+                    ActionRow(icon: "plug-01", title: t("Connect Moneybird", "Moneybird koppelen"), busy: busy) { Task { await connect() } }
+                }
+            } else {
+                EmptyState(icon: "plug-01", title: t("Nothing to connect", "Niets te koppelen"), text: t("Connections show up here once they're available.", "Koppelingen komen hier te staan zodra ze beschikbaar zijn."))
+                    .frame(minHeight: 260)
+            }
+        }
+        .page(t("Connections", "Koppelingen"))
+        .task { await store.loadConnections() }
+    }
+
+    private func connect() async {
+        guard !Demo.enabled else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if try await store.connectMoneybird() { store.present(Toast(message: t("Moneybird connected", "Moneybird gekoppeld"))) }
+        } catch { store.show(error) }
+    }
+}

@@ -21,6 +21,7 @@ struct ConversationExtras: View {
         VStack(spacing: 8) {
             if let shipment { ShipmentCard(shipment: shipment) }
             if let invoice { InvoiceCard(invoice: invoice, thread: thread, messages: messages) }
+            if shipment != nil || invoice != nil, !thread.id.hasPrefix("remote:") { report }
             ForEach(todos) { todo in
                 Button {
                     if let url = URL(string: todo.url) { UIApplication.shared.open(url) }
@@ -50,6 +51,42 @@ struct ConversationExtras: View {
         // A task just made from this conversation shows at once.
         .onChange(of: navigator.todo == nil) { _, closed in
             if closed { Task { await loadTodos() } }
+        }
+    }
+
+    private struct Report: Encodable {
+        let kind: String
+        let reason: String
+    }
+
+    /// Says a parcel or invoice was read wrong, so it goes from the lists
+    /// (`components/report-recognition.tsx`).
+    private var report: some View {
+        let kind = invoice != nil ? "invoice" : "parcel"
+        return Menu {
+            Button(kind == "invoice" ? t("This isn't an invoice", "Dit is geen factuur") : t("This isn't a parcel", "Dit is geen pakketje")) { send(kind, "not_one") }
+            if kind == "invoice" { Button(t("The amount is wrong", "Het bedrag klopt niet")) { send(kind, "amount") } }
+            Button(t("The status is wrong", "De status klopt niet")) { send(kind, "status") }
+            Button(t("Something else", "Iets anders")) { send(kind, "other") }
+        } label: {
+            HStack(spacing: 5) {
+                Icon("flag-02", size: 14)
+                Text(t("Not right?", "Klopt dit niet?")).font(.inter(13, .medium, relativeTo: .footnote))
+            }
+            .foregroundStyle(Theme.mutedForeground)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func send(_ kind: String, _ reason: String) {
+        Task {
+            do {
+                try await API.run("/api/mail/threads/\(thread.id.queryEncoded)/recognition/report", Report(kind: kind, reason: reason))
+                store.present(Toast(message: t("Thanks, noted", "Dank, genoteerd")))
+                await load()
+            } catch { store.show(error) }
         }
     }
 

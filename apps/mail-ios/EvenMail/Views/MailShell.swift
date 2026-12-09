@@ -30,6 +30,13 @@ final class Navigator {
     var compose: ComposeRequest?
     var snoozing: SnoozeRequest?
     var settings = false
+    /// The settings page to open on, when one was asked for.
+    var settingsStart: SettingsView.Start?
+
+    func openSettings(_ start: SettingsView.Start? = nil) {
+        settingsStart = start
+        settings = true
+    }
     /// A conversation opened from a place that isn't a list of conversations,
     /// shown on top of it.
     var reading: MailThread?
@@ -69,11 +76,12 @@ struct MailRoot: View {
     }
 
     var body: some View {
+        @Bindable var navigator = navigator
         Group {
             if let access = store.access {
                 if !access.access {
-                    AccessView(requested: access.requested)
-                } else if Demo.enabled, ProcessInfo.processInfo.environment["EVEN_SHOW"] == "places" {
+                    NoAccessView(access: access)
+                } else if Demo.show == "places" {
                     // For `scripts/shot.sh` on a phone, where the sidebar is a screen of its own.
                     NavigationStack { SidebarView() }
                 } else {
@@ -92,7 +100,10 @@ struct MailRoot: View {
         }
         .environment(store)
         .environment(navigator)
-        .overlay(alignment: .bottom) { ToastView() .environment(store) }
+        .overlay(alignment: .bottom) { ToastView().environment(store) }
+        .sheet(isPresented: $navigator.settings) {
+            SettingsView(start: navigator.settingsStart).environment(store)
+        }
         .task { await store.start() }
         .onChange(of: scenePhase) { _, phase in
             Task { await store.setActive(phase == .active) }
@@ -132,9 +143,6 @@ struct MailShell: View {
                 .environment(store)
                 .environment(navigator)
                 .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $navigator.settings) {
-            SettingsView().environment(store)
         }
         .sheet(item: $navigator.todo) { thread in
             TodoSheet(thread: thread).environment(store).presentationDetents([.medium, .large])
@@ -198,6 +206,11 @@ extension MailShell {
         case "ai": navigator.compose = ComposeRequest(mode: .reply(thread: thread, message: message, all: false), prefill: "ai")
         case "snooze": navigator.snoozing = SnoozeRequest(thread: thread)
         case "settings": navigator.settings = true
+        case "mailboxes": navigator.openSettings(.mailboxes)
+        case "organization": navigator.openSettings(.organization)
+        case "select":
+            store.selecting = true
+            store.selected = [Demo.threads[0].id, Demo.threads[2].id]
         case "parcels": navigator.place = .parcels
         case "invoices": navigator.place = .invoices
         case "senders": navigator.place = .senders
@@ -209,12 +222,13 @@ extension MailShell {
     }
 }
 
-/// The places and mailboxes (`components/sidebar.tsx`, `packages/ui/src/styles/sidebar.css`).
-/// Every row is a `list-link`: the icon in one column, the words in the next,
-/// a count at the end, so places, mailboxes and the account line up.
+/// The organization, the places and the mailboxes (`components/sidebar.tsx`,
+/// `packages/ui/src/styles/sidebar.css`). Every row is a `list-link`: the icon
+/// in one column, the words in the next, a count at the end.
 struct SidebarView: View {
     @Environment(MailStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(Orgs.self) private var orgs
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Where a row's content starts, and the room its rounded background keeps from the edge.
@@ -224,53 +238,37 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var navigator = navigator
         List(selection: $navigator.place) {
-            HStack(spacing: 10) {
-                Image("Brand").resizable().frame(width: 28, height: 28)
-                Text("Even mailen")
-                    .font(.inter(21, .semibold, relativeTo: .title3))
-                    .tracking(-0.6)
-                    .foregroundStyle(Theme.foreground)
-            }
-            .padding(.leading, 12)
-            .padding(.top, sizeClass == .compact ? 14 : 2)
-            .padding(.bottom, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .sidebarRow(insets: Self.rowInsets)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            OrganizationPicker()
+                .padding(.top, sizeClass == .compact ? 8 : 0)
+                .padding(.bottom, 12)
+                .sidebarRow(insets: Self.rowInsets)
 
             Button { navigator.compose = ComposeRequest(mode: .new) } label: {
-                SidebarRow(selected: false) {
-                    Icon("pencil-edit-02", size: 20).foregroundStyle(Theme.mutedForeground)
-                } label: {
-                    Text(t("New message", "Nieuw bericht"))
+                HStack(spacing: 10) {
+                    Icon("pencil-edit-02", size: 19)
+                    Text(t("New message", "Nieuw bericht")).font(.inter(16, .medium))
+                    Spacer(minLength: 0)
                 }
+                .foregroundStyle(Theme.foreground)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.border))
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .sidebarRow(insets: Self.rowInsets)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
-            ForEach(store.places) { place in
-                let selected = navigator.place == place
-                SidebarRow(selected: selected, count: count(place)) {
-                    Icon(place.icon, size: 20).foregroundStyle(selected ? Theme.accentText : Theme.mutedForeground)
-                } label: {
-                    Text(place.title)
-                }
-                .tag(place)
-                .sidebarRow(insets: Self.rowInsets)
+            ForEach(store.mainPlaces) { place in row(place) }
+
+            if !store.morePlaces.isEmpty {
+                header(t("More", "Meer"))
+                ForEach(store.morePlaces) { place in row(place) }
             }
 
             if store.accounts.count > 1 {
-                Text(t("Mailboxes", "Mailboxen"))
-                    .font(.inter(13, relativeTo: .footnote))
-                    .foregroundStyle(Theme.mutedForeground)
-                    .padding(.leading, 12)
-                    .padding(.top, 22)
-                    .padding(.bottom, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .sidebarRow(insets: Self.rowInsets)
-                    .accessibilityAddTraits(.isHeader)
+                header(t("Mailboxes", "Mailboxen"))
                 mailbox(id: "", label: t("All mailboxes", "Alle mailboxen"), color: nil)
                 ForEach(store.accounts) { account in
                     mailbox(id: account.id, label: account.email, color: account.color, needsReconnect: !account.isActive)
@@ -281,7 +279,8 @@ struct SidebarView: View {
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .background(Theme.sidebar)
-        .navigationTitle("")
+        // The title is what the list's back button says on a phone.
+        .navigationTitle(t("Menu", "Menu"))
         .navigationBarTitleDisplayMode(.inline)
         // On a phone the sidebar is a screen of its own and needs no bar; on a
         // tablet the bar holds the button that folds the sidebar away.
@@ -289,20 +288,39 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { account }
     }
 
+    private func row(_ place: Place) -> some View {
+        let selected = navigator.place == place
+        return SidebarRow(selected: selected, count: count(place)) {
+            Icon(place.icon, size: 20).foregroundStyle(selected ? Theme.accentText : Theme.mutedForeground)
+        } label: {
+            Text(place.title)
+        }
+        .tag(place)
+        .sidebarRow(insets: Self.rowInsets)
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(.inter(13, relativeTo: .footnote))
+            .foregroundStyle(Theme.mutedForeground)
+            .padding(.leading, 12)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sidebarRow(insets: Self.rowInsets)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     /// The signed-in user, at the foot as on the web; opens the settings.
     private var account: some View {
-        Button { navigator.settings = true } label: {
+        Button { navigator.openSettings() } label: {
             HStack(spacing: 12) {
-                Text(String((store.user.name ?? store.user.email).trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                    .font(.inter(14, .semibold, relativeTo: .subheadline))
-                    .foregroundStyle(Theme.primaryForeground)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.primary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                ContactAvatar(name: store.user.name, email: store.user.email, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(store.user.name ?? store.user.email)
+                    Text(store.user.label)
                         .font(.inter(15, .medium, relativeTo: .subheadline))
                         .foregroundStyle(Theme.foreground)
-                    if store.user.name != nil {
+                    if store.user.name?.isEmpty == false {
                         Text(store.user.email)
                             .font(.inter(12.5, relativeTo: .caption))
                             .foregroundStyle(Theme.mutedForeground)
@@ -360,6 +378,52 @@ struct SidebarView: View {
     }
 }
 
+/// Which organization's mail is showing, and the way to another
+/// (`OrganizationPicker` in the web's app rail).
+struct OrganizationPicker: View {
+    @Environment(Orgs.self) private var orgs
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        Menu {
+            Section(t("Organizations", "Organisaties")) {
+                ForEach(orgs.all) { organization in
+                    Button { orgs.choose(organization) } label: {
+                        if organization.id == orgs.activeId { Label(organization.name, systemImage: "checkmark") } else { Text(organization.name) }
+                    }
+                }
+            }
+            Button { navigator.openSettings(.organization) } label: { Label(t("Manage organization", "Organisatie beheren"), systemImage: "gearshape") }
+        } label: {
+            HStack(spacing: 10) {
+                if let active = orgs.active {
+                    OrgMark(name: active.name, size: 30)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(active.name)
+                            .font(.inter(17, .semibold, relativeTo: .headline))
+                            .tracking(-0.3)
+                            .foregroundStyle(Theme.foreground)
+                            .lineLimit(1)
+                        Text("Even mailen")
+                            .font(.inter(12.5, relativeTo: .caption))
+                            .foregroundStyle(Theme.mutedForeground)
+                    }
+                } else {
+                    Image("Brand").resizable().frame(width: 30, height: 30)
+                    Text("Even mailen").font(.inter(19, .semibold, relativeTo: .title3)).tracking(-0.5).foregroundStyle(Theme.foreground)
+                }
+                Spacer(minLength: 4)
+                Icon("unfold-more", size: 18).foregroundStyle(Theme.mutedForeground)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("Organization: \(orgs.active?.name ?? ""). Switch", "Organisatie: \(orgs.active?.name ?? ""). Wisselen"))
+    }
+}
+
 /// One line of the sidebar: icon column, words, and a count or mark at the end.
 private struct SidebarRow<Leading: View, Label: View>: View {
     let selected: Bool
@@ -400,28 +464,107 @@ private extension View {
     }
 }
 
-/// Even mailen is invite-only for now (`components/access-gate.tsx`).
-struct AccessView: View {
+/// No mail for this organization: it has no plan yet (`components/paywall.tsx`),
+/// or Even mailen is still by invitation (`components/access-gate.tsx`).
+/// Choosing a plan and paying happen on the web, never in this app.
+struct NoAccessView: View {
+    let access: Access
+
     @Environment(MailStore.self) private var store
     @Environment(Session.self) private var session
-    let requested: Bool
+    @Environment(Orgs.self) private var orgs
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var billing: Billing?
+    @State private var checking = false
+
+    private var needsPlan: Bool { access.needsPlan == true }
+    private var manages: Bool { orgs.active?.manages ?? true }
 
     var body: some View {
-        EmptyState(
-            icon: requested ? "checkmark-circle-02" : "mail-lock-01",
-            title: requested ? t("Request sent", "Aanvraag verstuurd") : t("Even mailen is invite-only", "Even mailen is op uitnodiging"),
-            text: requested
-                ? t("You'll get an e-mail as soon as you're let in.", "Je krijgt een e-mail zodra je toegang hebt.")
-                : t("\(store.user.email) has no access yet. Ask for it and you'll hear back by e-mail.", "\(store.user.email) heeft nog geen toegang. Vraag het aan en je hoort het per e-mail.")
-        ) {
-            VStack(spacing: 10) {
-                if !requested {
-                    PrimaryButton(title: t("Request access", "Toegang aanvragen")) { Task { await store.requestAccess() } }
+        VStack(spacing: 0) {
+            HStack {
+                OrganizationPicker().frame(maxWidth: 280)
+                Spacer()
+                Button { navigator.openSettings() } label: {
+                    Icon("settings-01", size: 22).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                OutlineButton(title: t("Sign out", "Uitloggen")) { Task { await session.signOut() } }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("Settings", "Instellingen"))
             }
-            .frame(maxWidth: 260)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            Spacer(minLength: 16)
+            VStack(alignment: .leading, spacing: 0) {
+                Icon(needsPlan ? "mail-01" : access.requested ? "checkmark-circle-02" : "mail-lock-01", size: 26)
+                    .foregroundStyle(Theme.accentText)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.muted, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.bottom, 22)
+                Text(title)
+                    .font(.inter(26, .semibold, relativeTo: .title))
+                    .tracking(-0.5)
+                    .foregroundStyle(Theme.foreground)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(text)
+                    .font(.inter(16))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                    .padding(.bottom, 26)
+                VStack(spacing: 10) {
+                    if needsPlan {
+                        if manages {
+                            PrimaryButton(title: t("Open Even on the web", "Open Even op het web"), icon: "arrow-up-right-01") { UIApplication.shared.open(WebLinks.billing) }
+                        }
+                        OutlineButton(title: t("Check again", "Opnieuw controleren"), icon: "refresh", busy: checking) { Task { await check() } }
+                    } else if !access.requested {
+                        PrimaryButton(title: t("Request access", "Toegang aanvragen")) { Task { await store.requestAccess() } }
+                    }
+                    LinkButton(title: t("Sign out", "Uitloggen")) { Task { await session.signOut() } }
+                }
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: 460, alignment: .leading)
+            Spacer(minLength: 16)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
+        .task { if let active = orgs.active { billing = await orgs.billing(active) } }
+        // Back from the browser, where a plan may just have been chosen.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, needsPlan { Task { await check() } }
+        }
+    }
+
+    private var title: String {
+        if needsPlan {
+            return orgs.active?.personal == false
+                ? t("\(orgs.active?.name ?? "") has no plan yet", "\(orgs.active?.name ?? "") heeft nog geen abonnement")
+                : t("Even mailen needs Even Pro", "Even mailen vraagt om Even Pro")
+        }
+        return access.requested ? t("Request sent", "Aanvraag verstuurd") : t("Even mailen is invite-only", "Even mailen is op uitnodiging")
+    }
+
+    private var text: String {
+        if needsPlan {
+            if !manages { return t("Ask an owner or admin of this organization to choose a plan. Your own organization may have one: switch at the top.", "Vraag een eigenaar of beheerder van deze organisatie om een abonnement te kiezen. Je eigen organisatie heeft er misschien een: wissel bovenaan.") }
+            let trial = billing?.trialAvailable != false
+                ? t("The first \(billing?.trialDays ?? 14) days are free. ", "De eerste \(billing?.trialDays ?? 14) dagen zijn gratis. ")
+                : ""
+            return trial + t("A plan is chosen on the web; this app doesn't take payments. Come back here once it's set.", "Een abonnement kies je op het web; in deze app kun je niet betalen. Kom hier terug zodra het geregeld is.")
+        }
+        return access.requested
+            ? t("You'll get an e-mail as soon as you're let in.", "Je krijgt een e-mail zodra je toegang hebt.")
+            : t("\(store.user.email) has no access yet. Ask for it and you'll hear back by e-mail.", "\(store.user.email) heeft nog geen toegang. Vraag het aan en je hoort het per e-mail.")
+    }
+
+    private func check() async {
+        guard !checking, !Demo.enabled else { return }
+        checking = true
+        defer { checking = false }
+        await store.start()
     }
 }
 

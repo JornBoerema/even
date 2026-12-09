@@ -331,7 +331,7 @@ mailRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, asyn
     return c.json({ error: msg(c, "gmailInviteOnly"), gmailInvite: true }, 403)
   // The first-run steps ask to come back to them; anything else goes to the mail app.
   const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown } | null
-  const returnTo = body?.returnTo === "welcome" ? "welcome" : undefined
+  const returnTo = body?.returnTo === "welcome" ? "welcome" : body?.returnTo === "ios" ? "ios" : undefined
   try {
     return c.json({ url: await startConnect(await viewerOf(c), provider, returnTo) }, 200, noStore)
   } catch (error) {
@@ -348,6 +348,9 @@ mailRoutes.get("/outlook/admin-consent", requireSession, (c) => {
     return failure(c, error)
   }
 })
+
+/** Where the iPhone app's browser sheet ends: a scheme only the app's own sheet listens to. */
+const IOS_CONNECT = "evenmail://connect"
 
 /** Microsoft's way of saying "only your admin may approve this app". */
 const NEEDS_ADMIN = /AADSTS(90094|900941|65001|650052|50105)|admin/i
@@ -382,13 +385,20 @@ mailRoutes.get("/callback/:provider", async (c) => {
   if (provider === "outlook" && (c.req.query("admin_consent") || state === "admin"))
     return adminConsentPage(c, /^true$/i.test(c.req.query("admin_consent") ?? "") && !c.req.query("error"))
   const returnTo = state ? await connectReturn(state) : null
+  const ios = returnTo === "ios"
   const back = returnTo ? `${env.appWebUrl}/${returnTo}` : env.mailWebUrl
-  const fail = (code: ConnectErrorCode) => c.redirect(`${back}/?error=${code}`)
+  const fail = (code: ConnectErrorCode) => c.redirect(ios ? `${IOS_CONNECT}?error=${code}` : `${back}/?error=${code}`)
   if (c.req.query("error"))
     return fail(
       provider === "outlook" && NEEDS_ADMIN.test(c.req.query("error_description") ?? "") ? "admin_consent" : "denied"
     )
   if (!isMailProvider(provider) || !state || !code) return fail("failed")
+  // The iPhone app's browser sheet carries no session of ours. Nothing is traded
+  // here: the app gets the provider's answer and finishes it signed in, below.
+  if (ios)
+    return c.redirect(
+      `${IOS_CONNECT}?provider=${provider}&state=${encodeURIComponent(state)}&code=${encodeURIComponent(code)}`
+    )
 
   const session = await getAuth().api.getSession({ headers: c.req.raw.headers })
   if (!session) return fail("session")
@@ -409,6 +419,34 @@ mailRoutes.get("/callback/:provider", async (c) => {
     if (error instanceof MissingScopeError) return fail("missing_scope")
     report("Mail connect failed", error)
     return fail("failed")
+  }
+})
+
+const finishBody = z.object({ state: z.string().min(1).max(500), code: z.string().min(1).max(4000) })
+
+// The iPhone app's half of the callback above: the same finish, for whoever the
+// app's own token says is signed in. The state still only works for its starter.
+mailRoutes.post("/connect/:provider/finish", requireTrustedOrigin, requireSession, async (c) => {
+  const provider = c.req.param("provider")
+  const body = finishBody.safeParse(await c.req.json().catch(() => null))
+  if (!isMailProvider(provider) || !body.success) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const user = c.get("session").user
+  const refuse = (code: ConnectErrorCode, status: 400 | 403 | 502) => c.json({ error: msg(c, "invalidRequest"), code }, status)
+  if (provider === "gmail" && !(await canUse(user, "gmail"))) return refuse("denied", 403)
+  if ((await connectReturn(body.data.state)) !== "ios") return refuse("expired", 400)
+  try {
+    const { account, alreadySynced } = await finishConnect(user.id, provider, body.data.state, body.data.code, () =>
+      ensurePersonalOrganization(user.id)
+    )
+    defer(() => ensureWatch(account))
+    if (!alreadySynced) defer(() => startBackfill(account.id))
+    defer(() => notifyMailChanged(user.id))
+    return c.json({ ok: true, accountId: account.id }, 200, noStore)
+  } catch (error) {
+    if (error instanceof ConnectExpiredError) return refuse("expired", 400)
+    if (error instanceof MissingScopeError) return refuse("missing_scope", 400)
+    report("Mail connect failed", error)
+    return refuse("failed", 502)
   }
 })
 

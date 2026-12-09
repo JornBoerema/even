@@ -3,6 +3,13 @@ import Foundation
 struct APIError: LocalizedError {
     let message: String
     let status: Int
+    /// Better Auth's own name for what went wrong, such as `INVALID_PASSWORD`.
+    var code: String?
+    /// The organization shown has no plan (`needsPlan`), or the app is invite-only.
+    var noAccess = false
+    var needsPlan = false
+    /// Gmail is by invitation for now.
+    var gmailInvite = false
 
     var errorDescription: String? { message }
 }
@@ -32,6 +39,10 @@ enum API {
     /// Test runs must never change the real account: with `EVEN_BLOCK_WRITES=1`
     /// everything but reading is answered locally as if it had worked.
     static let blocksWrites = ProcessInfo.processInfo.environment["EVEN_BLOCK_WRITES"] == "1"
+
+    /// The organization whose mail is shown, sent along as the web does
+    /// (`X-Even-Organization`); without it the API takes the session's own.
+    nonisolated(unsafe) static var organizationId: String?
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -74,6 +85,7 @@ enum API {
         request.setValue(origin, forHTTPHeaderField: "Origin")
         request.setValue(Prefs.shared.languageCode, forHTTPHeaderField: "Accept-Language")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let organizationId { request.setValue(organizationId, forHTTPHeaderField: "X-Even-Organization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? encoder.encode(body)
@@ -87,13 +99,18 @@ enum API {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (Data("{}".utf8), response)
         }
-        let (data, response) = try await session.data(for: request)
+        // A screen that goes away takes its task with it, and SwiftUI builds a
+        // pushed screen twice: the request must outlive the task that asked, or a
+        // list opens on "cancelled". What comes back is simply not looked at.
+        let (data, response) = try await Task.detached { try await session.data(for: request) }.value
         guard let http = response as? HTTPURLResponse else { throw APIError(message: t("No answer", "Geen antwoord"), status: 0) }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 { NotificationCenter.default.post(name: .signedOut, object: nil) }
-            let failure = try? JSONDecoder().decode(Failure.self, from: data)
-            let fallback = HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
-            throw APIError(message: failure?.error ?? failure?.message ?? fallback, status: http.statusCode)
+            // Signing in and inviting answer 401 for their own reasons.
+            let path = request.url?.path ?? ""
+            if http.statusCode == 401, !path.hasPrefix("/api/auth/"), path != "/api/workspaces" {
+                NotificationCenter.default.post(name: .signedOut, object: nil)
+            }
+            throw failure(data, http.statusCode)
         }
         return (data, http)
     }
@@ -101,6 +118,21 @@ enum API {
     private struct Failure: Decodable {
         let error: String?
         let message: String?
+        let code: String?
+        let noAccess: Bool?
+        let needsPlan: Bool?
+        let gmailInvite: Bool?
+    }
+
+    private static func failure(_ data: Data, _ status: Int) -> APIError {
+        let failure = try? JSONDecoder().decode(Failure.self, from: data)
+        let fallback = status == 429
+            ? t("Too many tries. Wait a moment.", "Te vaak geprobeerd. Wacht even.")
+            : HTTPURLResponse.localizedString(forStatusCode: status)
+        return APIError(
+            message: failure?.error ?? failure?.message ?? fallback, status: status, code: failure?.code,
+            noAccess: failure?.noAccess ?? false, needsPlan: failure?.needsPlan ?? false, gmailInvite: failure?.gmailInvite ?? false
+        )
     }
 
     static func get<T: Decodable>(_ path: String) async throws -> T {
@@ -163,7 +195,7 @@ enum API {
         var request = request(path, method: "POST", body: body)
         request.timeoutInterval = 120
         // Reading an attachment is a POST (ids outgrow a URL) but changes nothing.
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await Task.detached { try await session.data(for: request) }.value
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw APIError(message: t("Could not download the file", "Bestand downloaden lukte niet"), status: (response as? HTTPURLResponse)?.statusCode ?? 0)
         }
@@ -173,8 +205,12 @@ enum API {
 
 func errorText(_ error: Error) -> String {
     if let api = error as? APIError { return api.message }
-    if (error as? URLError)?.code == .notConnectedToInternet { return t("No internet connection", "Geen internetverbinding") }
-    return error.localizedDescription
+    switch (error as? URLError)?.code {
+    case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return t("No internet connection", "Geen internetverbinding")
+    case .timedOut: return t("That took too long. Try again.", "Dat duurde te lang. Probeer het opnieuw.")
+    case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: return t("Even can't be reached right now.", "Even is nu niet bereikbaar.")
+    default: return error.localizedDescription
+    }
 }
 
 extension String {
