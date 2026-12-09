@@ -11,10 +11,12 @@ import {
   type MailSearchHit,
   type MailThreadAction,
   type MailThreadDetail,
+  type MailThreadMessage,
   type MailThreadsPage,
   type MailThreadView,
 } from "@even/mail-core/types"
 import { UnsupportedActionError, type MailMessageFolder } from "@even/mail-core/provider"
+import { defer } from "../lib/defer"
 import { ownedAccount, visibleAccountIds, visibleAccounts, withAccessToken, type MailViewer } from "./accounts-server"
 
 export class InvalidThreadCursorError extends Error {}
@@ -177,7 +179,24 @@ export async function readConversation(
   options?: { includeHidden?: boolean }
 ): Promise<MailThreadDetail> {
   const messages = await withAccessToken(account, (provider, token) => provider.getThread(token, threadId, options))
+  defer(() => correctAttachmentFlags(account.id, messages))
   return { messages }
+}
+
+/**
+ * The list's paperclip follows what the conversation turned out to hold, so a mail
+ * synced with a wrong guess is right once it has been opened.
+ */
+async function correctAttachmentFlags(accountId: string, messages: MailThreadMessage[]) {
+  const db = getDb()
+  for (const hasAttachments of [true, false]) {
+    const ids = messages.filter((message) => message.attachments.length > 0 === hasAttachments).map((message) => message.id)
+    if (ids.length === 0) continue
+    await db.mailMessage.updateMany({
+      where: { accountId, providerMessageId: { in: ids }, hasAttachments: !hasAttachments },
+      data: { hasAttachments },
+    })
+  }
 }
 
 /** Changes the mailbox first; the list only follows once the provider has accepted it. */

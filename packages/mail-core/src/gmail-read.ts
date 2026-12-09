@@ -1,6 +1,7 @@
 import { parseListUnsubscribe } from "./unsubscribe"
 import { GMAIL_API, parseAddress } from "./gmail-sync"
 import { getJson, SLOW_READ_TIMEOUT_MS } from "./http"
+import { isInlineImage, type GmailPart } from "./gmail-parts"
 import { ProviderError } from "./provider"
 import type { MailAddress, MailAttachmentInfo, MailInlineImage, MailThreadMessage } from "./types"
 
@@ -8,13 +9,7 @@ const HIDDEN_LABELS = ["DRAFT", "SPAM", "TRASH"]
 
 type Header = { name?: string; value?: string }
 
-type Part = {
-  mimeType?: string
-  filename?: string
-  headers?: Header[]
-  body?: { data?: string; size?: number; attachmentId?: string }
-  parts?: Part[]
-}
+type Part = GmailPart
 
 export type GmailFullMessage = {
   id: string
@@ -66,16 +61,6 @@ function toAddress(value: string | undefined): MailAddress | null {
 
 export const toAddresses = (value: string | undefined): MailAddress[] =>
   value ? splitAddresses(value).flatMap((item) => toAddress(item) ?? []) : []
-
-/** Inline images belong to the body, so they are not listed as attachments. */
-function isInlineImage(part: Part) {
-  const disposition = headerOf(part.headers, "content-disposition") ?? ""
-  return (
-    Boolean(headerOf(part.headers, "content-id")) &&
-    Boolean(part.mimeType?.startsWith("image/")) &&
-    !disposition.toLowerCase().startsWith("attachment")
-  )
-}
 
 export function collect(part: Part, content: Content) {
   if (part.filename) {

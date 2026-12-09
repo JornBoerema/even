@@ -1,4 +1,5 @@
 import { cleanText, getJson, mapInChunks } from "./http"
+import { hasFileAttachments, MESSAGE_PARAMS, type GmailPart } from "./gmail-parts"
 import {
   ProviderError,
   SyncCursorExpiredError,
@@ -26,7 +27,7 @@ type GmailMessage = {
   labelIds?: string[]
   snippet?: string
   internalDate?: string
-  payload?: { mimeType?: string; headers?: { name?: string; value?: string }[] }
+  payload?: GmailPart
 }
 
 type HistoryRecord = {
@@ -118,17 +119,16 @@ function toData(message: GmailMessage, folder: MailMessageFolder): MailMessageDa
     receivedAt: new Date(Number(message.internalDate ?? 0)),
     isRead: !labels.includes("UNREAD"),
     isStarred: labels.includes("STARRED"),
-    // Metadata responses omit the parts; mixed is how attachments are packaged.
-    hasAttachments: message.payload?.mimeType === "multipart/mixed",
+    // Not "multipart/mixed": plenty of mail is packaged that way without a file in it.
+    hasAttachments: hasFileAttachments(message.payload),
   }
 }
 
 /** Reads one message. Null means it no longer exists. */
 async function readMessage(accessToken: string, id: string) {
-  const params = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=To"
   try {
     return await getJson<GmailMessage>(
-      `${GMAIL_API}/messages/${encodeURIComponent(id)}?${params}`,
+      `${GMAIL_API}/messages/${encodeURIComponent(id)}?${MESSAGE_PARAMS}`,
       accessToken
     )
   } catch (error) {

@@ -1,6 +1,7 @@
 import { headerOf, toAddresses, type GmailFullMessage } from "./gmail-read"
 import { decodeEntities, GMAIL_API, parseAddress } from "./gmail-sync"
 import { cleanText, getJson, mapInChunks } from "./http"
+import { hasFileAttachments, THREAD_PARAMS } from "./gmail-parts"
 import { ProviderError } from "./provider"
 import { MAX_SEARCH_HITS, type MailSearchHit } from "./types"
 
@@ -12,10 +13,9 @@ type ThreadList = { threads?: { id: string }[] }
 
 /** One line per conversation, described by its newest message. Drafts don't count. */
 async function describeThreads(accessToken: string, ids: string[]): Promise<Omit<MailSearchHit, "accountId">[]> {
-  const metadata = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=To"
   const threads = await mapInChunks(ids, READ_CONCURRENCY, async (id) => {
     try {
-      return await getJson<Thread>(`${GMAIL_API}/threads/${encodeURIComponent(id)}?${metadata}`, accessToken)
+      return await getJson<Thread>(`${GMAIL_API}/threads/${encodeURIComponent(id)}?${THREAD_PARAMS}`, accessToken)
     } catch (error) {
       if (error instanceof ProviderError && error.status === 404) return null
       throw error
@@ -39,7 +39,7 @@ async function describeThreads(accessToken: string, ids: string[]): Promise<Omit
         receivedAt: new Date(Number(newest.internalDate ?? 0)).toISOString(),
         isRead: !labels("UNREAD"),
         isStarred: labels("STARRED"),
-        hasAttachments: messages.some((message) => message.payload?.mimeType === "multipart/mixed"),
+        hasAttachments: messages.some((message) => hasFileAttachments(message.payload)),
       },
     ]
   })
