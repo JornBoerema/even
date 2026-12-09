@@ -31,7 +31,7 @@ describe("gmail search", () => {
           id: "t1",
           messages: [
             { id: "m1", labelIds: ["INBOX"], internalDate: "1000", payload: { headers: [header("Subject", "Offerte"), header("From", "Al <al@x.nl>")] } },
-            { id: "m2", labelIds: ["UNREAD"], snippet: "Prima &amp; dank", internalDate: "2000", payload: { mimeType: "multipart/mixed", headers: [header("Subject", "Re: Offerte"), header("From", '"Bo, B" <bo@x.nl>')] } },
+            { id: "m2", labelIds: ["UNREAD"], snippet: "Prima &amp; dank", internalDate: "2000", payload: { mimeType: "multipart/mixed", parts: [{ mimeType: "application/pdf", filename: "offerte.pdf" }], headers: [header("Subject", "Re: Offerte"), header("From", '"Bo, B" <bo@x.nl>')] } },
             { id: "m3", labelIds: ["DRAFT"], internalDate: "3000", payload: { headers: [header("From", "me@x.nl")] } },
           ],
         },

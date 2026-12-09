@@ -35,6 +35,7 @@ function gmailMessage(id: string, labelIds = ["INBOX", "UNREAD"]) {
     internalDate: "1793000000000",
     payload: {
       mimeType: "multipart/mixed",
+      parts: [{ mimeType: "application/pdf", filename: "offer.pdf" }],
       headers: [
         { name: "From", value: '"Doe, Jo" <jo@example.com>' },
         { name: "To", value: '"Doe, Al" <al@example.com>, bo@example.com' },
