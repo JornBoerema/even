@@ -636,6 +636,10 @@ export const en = {
     closePreview: "Close preview",
     noPreview: "There is no preview for this file. Download it to open it.",
     previewFailed: "The preview couldn't be loaded.",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    resetZoom: "Actual size",
+    pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
   },
   accounts: {
     title: "Connected mailboxes",

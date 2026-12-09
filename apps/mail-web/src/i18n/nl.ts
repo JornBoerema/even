@@ -637,6 +637,10 @@ export const nl: typeof en = {
     closePreview: "Voorbeeld sluiten",
     noPreview: "Van dit bestand is geen voorbeeld. Download het om het te openen.",
     previewFailed: "Het voorbeeld kon niet worden geladen.",
+    zoomIn: "Inzoomen",
+    zoomOut: "Uitzoomen",
+    resetZoom: "Ware grootte",
+    pages: (count: number) => (count === 1 ? "1 pagina" : `${count} pagina's`),
   },
   accounts: {
     title: "Gekoppelde mailboxen",

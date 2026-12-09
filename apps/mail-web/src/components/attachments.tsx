@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
@@ -10,7 +10,9 @@ import {
   FileVideoIcon,
   FileZipIcon,
   Image01Icon,
+  MinusSignIcon,
   Pdf01Icon,
+  PlusSignIcon,
   Ppt01Icon,
   Txt01Icon,
   Xls01Icon,
@@ -250,10 +252,25 @@ function TextPreview({ blob }: { blob: Blob }) {
   )
 }
 
-function PreviewBody({ reference, preview }: { reference: AttachmentRef; preview: Preview | null }) {
+const PdfViewer = lazy(() => import("@/components/pdf-viewer"))
+
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+
+function PreviewBody({
+  reference,
+  preview,
+  zoom,
+  onPages,
+}: {
+  reference: AttachmentRef
+  preview: Preview | null
+  zoom: number
+  onPages: (pages: number | null) => void
+}) {
   const t = useI18n().t.conversation
   const file = useQuery({ ...attachmentQuery(reference), enabled: preview !== null })
-  const url = useObjectUrl(preview?.as === "text" ? undefined : file.data, preview?.type)
+  const url = useObjectUrl(preview?.as === "image" ? file.data : undefined, preview?.type)
+  const [pdfFailed, setPdfFailed] = useState(false)
 
   if (!preview) {
     return (
@@ -263,18 +280,51 @@ function PreviewBody({ reference, preview }: { reference: AttachmentRef; preview
       </div>
     )
   }
-  if (file.isError) return <p className="m-auto p-6 text-sm text-muted-foreground">{t.previewFailed}</p>
+  if (file.isError || pdfFailed) return <p className="m-auto p-6 text-sm text-muted-foreground">{t.previewFailed}</p>
   if (!file.data) return <Spinner className="m-auto size-5" />
   if (preview.as === "text") return <TextPreview blob={file.data} />
-  if (!url) return null
-  if (preview.as === "image") {
+  if (preview.as === "pdf") {
     return (
-      <div className="flex h-full w-full items-center justify-center overflow-auto p-6">
-        <img src={url} alt={reference.attachment.name} className="max-h-full max-w-full rounded-md object-contain shadow-sm" />
-      </div>
+      <Suspense fallback={<Spinner className="m-auto size-5" />}>
+        <PdfViewer data={file.data} zoom={zoom} onLoaded={onPages} onFailed={() => setPdfFailed(true)} />
+      </Suspense>
     )
   }
-  return <iframe src={url} title={reference.attachment.name} className="h-full w-full border-0 bg-background" />
+  if (!url) return null
+  return (
+    <div className="flex h-full w-full items-center justify-center overflow-auto p-6">
+      <img src={url} alt={reference.attachment.name} className="max-h-full max-w-full rounded-md object-contain shadow-sm" />
+    </div>
+  )
+}
+
+function ZoomControls({ zoom, onZoom }: { zoom: number; onZoom: (zoom: number) => void }) {
+  const t = useI18n().t.conversation
+  const index = ZOOMS.indexOf(zoom)
+  return (
+    <div className="flex items-center rounded-lg bg-secondary p-0.5">
+      <IconTip label={t.zoomOut}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.zoomOut} disabled={index <= 0} onClick={() => onZoom(ZOOMS[index - 1] ?? zoom)}>
+          <HugeiconsIcon icon={MinusSignIcon} strokeWidth={2} aria-hidden="true" />
+        </Button>
+      </IconTip>
+      <IconTip label={t.resetZoom}>
+        <button
+          type="button"
+          className="h-6 min-w-11 rounded-md px-1 text-xs text-muted-foreground tabular-nums transition-colors hover:bg-background/60 hover:text-foreground"
+          aria-label={t.resetZoom}
+          onClick={() => onZoom(1)}
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+      </IconTip>
+      <IconTip label={t.zoomIn}>
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.zoomIn} disabled={index >= ZOOMS.length - 1} onClick={() => onZoom(ZOOMS[index + 1] ?? zoom)}>
+          <HugeiconsIcon icon={PlusSignIcon} strokeWidth={2} aria-hidden="true" />
+        </Button>
+      </IconTip>
+    </div>
+  )
 }
 
 function AttachmentPreview({
@@ -289,10 +339,33 @@ function AttachmentPreview({
   const t = useI18n().t.conversation
   // Kept through the closing animation.
   const [shown, setShown] = useState(reference)
-  if (reference && reference !== shown) setShown(reference)
+  const [zoom, setZoom] = useState(1)
+  const [pages, setPages] = useState<number | null>(null)
+  if (reference && reference !== shown) {
+    setShown(reference)
+    setZoom(1)
+    setPages(null)
+  }
   const current = reference ?? shown
   const attachment = current?.attachment
   const preview = useMemo(() => (attachment ? previewOf(attachment) : null), [attachment])
+  const zoomable = preview?.as === "pdf"
+
+  // ⌘+ / ⌘− / ⌘0, as in Preview.
+  useEffect(() => {
+    if (!reference || !zoomable) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return
+      const index = ZOOMS.indexOf(zoom)
+      const next =
+        event.key === "=" || event.key === "+" ? ZOOMS[index + 1] : event.key === "-" ? ZOOMS[index - 1] : event.key === "0" ? 1 : undefined
+      if (next === undefined) return
+      event.preventDefault()
+      setZoom(next)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [reference, zoomable, zoom])
 
   return (
     <Dialog open={reference !== null} onOpenChange={(open) => !open && onClose()}>
@@ -307,8 +380,11 @@ function AttachmentPreview({
               <FileTile attachment={attachment} className="size-8" />
               <div className="flex min-w-0 flex-1 flex-col">
                 <DialogTitle className="truncate text-[13px] leading-5 font-medium">{attachment.name}</DialogTitle>
-                <Meta attachment={attachment} />
+                <span className="truncate text-xs text-muted-foreground tabular-nums">
+                  {[typeLabel(attachment), formatSize(attachment.size), pages ? t.pages(pages) : null].filter(Boolean).join(" · ")}
+                </span>
               </div>
+              {zoomable && <ZoomControls zoom={zoom} onZoom={setZoom} />}
               <Button type="button" variant="secondary" size="sm" onClick={() => onDownload(current)}>
                 <HugeiconsIcon icon={Download04Icon} strokeWidth={1.75} aria-hidden="true" />
                 {t.downloadShort}
@@ -320,7 +396,7 @@ function AttachmentPreview({
               </DialogClose>
             </header>
             <div className="flex min-h-0 flex-1 bg-muted/50">
-              <PreviewBody reference={current} preview={preview} />
+              <PreviewBody reference={current} preview={preview} zoom={zoom} onPages={setPages} />
             </div>
           </>
         )}
