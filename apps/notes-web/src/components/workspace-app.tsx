@@ -19,7 +19,8 @@ import { useSearchCommands } from "@even/ui/components/shell-search";
 import { WorkspaceSettings } from "@/components/settings/workspace-settings";
 import type { WorkspaceSummary } from "@even/todo-core/workspaces";
 import type { WorkspaceData, TodoList } from "@even/todo-core/workspace";
-import { InlineName } from "@/components/inline-name";
+import { NoteTitle } from "@/components/note-title";
+import { downloadMarkdown } from "@/lib/download";
 import { Sortable } from "@/components/sortable";
 import { ShareListDialog } from "@/components/share-list-dialog";
 import { useWorkspace } from "@/hooks/use-workspace";
@@ -30,16 +31,6 @@ import { useScrollFade } from "@even/ui/hooks/use-scroll-fade";
 import { Brand } from "@/components/brand";
 import { NoteBodyLoading } from "@/components/page-loading";
 import { Button } from "@even/ui/components/button";
-import { Input } from "@even/ui/components/input";
-import { Field, FieldGroup, FieldLabel } from "@even/ui/components/field";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@even/ui/components/dialog";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -94,17 +85,21 @@ export function WorkspaceApp({
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const selectedId = searchParams.get("note");
-  const [creating, setCreating] = useState<string | null>(null);
+  // The note just made here: it opens with the cursor in its title.
+  const [fresh, setFresh] = useState<string | null>(null);
   const [deletion, setDeletion] = useState<{ id: string; title: string } | null>(null);
   const [sharingNote, setSharingNote] = useState<TodoList | null>(null);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar, expandButton: sidebarExpand } = useCollapsibleSidebar({ enabled: !shareToken });
   const pageScroller = useScrollFade<HTMLDivElement>();
   const noteDownload = useRef<(() => void) | null>(null);
   const noteSave = useRef<(() => Promise<boolean>) | null>(null);
+  const noteFocus = useRef<(() => void) | null>(null);
+  const titleFocus = useRef<(() => void) | null>(null);
   const selected = notes.find((l) => l.id === selectedId) ?? notes[0];
   const activeNoteId = selected?.id;
   async function selectNote(id: string) {
     if (noteSave.current && !(await noteSave.current())) return;
+    setFresh((current) => (current === id ? current : null));
     const next = new URLSearchParams(window.location.search);
     if (next.get("note") !== id) {
       next.set("note", id);
@@ -128,15 +123,19 @@ export function WorkspaceApp({
   }, [selected?.name, t, inFront]);
   // Saving happens in the background; only offline (or a broken link) blocks editing.
   const disabled = !online || (!!shareToken && error);
-  function createNote(event: React.FormEvent) {
-    event.preventDefault();
-    const name = creating?.trim();
-    if (!name || !activeWorkspace) return;
+  /** A new note is there at once, unnamed; its title is the first thing to type. */
+  function createNote() {
+    if (!activeWorkspace || disabled) return;
     const id = crypto.randomUUID();
-    void run({ type: "create-list", id, workspaceId: activeWorkspace.id, name, kind: "note" });
-    setCreating(null);
+    void run({ type: "create-list", id, workspaceId: activeWorkspace.id, name: t.sidebar.untitled, kind: "note" });
+    setFresh(id);
     void selectNote(id);
   }
+  const download = (note: TodoList) =>
+    note.id === selected?.id && noteDownload.current
+      ? noteDownload.current()
+      : downloadMarkdown(note.name, note.note?.markdown ?? "", t.note.defaultFileName);
+  const quiet = online && !error && !pending && connection !== "connecting";
   const connectionText = !online
     ? t.sync.offline
     : error
@@ -170,18 +169,35 @@ export function WorkspaceApp({
           <section className="sidebar-list-section" aria-labelledby="sidebar-notes">
             <div className="sidebar-heading">
               <h2 id="sidebar-notes">{t.sidebar.notes}</h2>
-              <Button variant="ghost" size="icon-sm" className="sidebar-add" aria-label={t.sidebar.newNote} title={t.sidebar.newNote} onClick={() => setCreating("")} disabled={disabled}><Plus /></Button>
+              <Button variant="ghost" size="icon-sm" className="sidebar-add note-add" aria-label={t.sidebar.newNote} title={t.sidebar.newNote} onClick={createNote} disabled={disabled}><Plus /></Button>
             </div>
             <nav aria-label={t.sidebar.notes}>
               <Sortable className="sidebar-section-links" items={notes} label={(note) => note.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>
-                {(note) => <button className={cn("list-link", selected?.id === note.id && "is-selected")} onClick={() => selectNote(note.id)} aria-current={selected?.id === note.id ? "page" : undefined}>
-                  <Note className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{note.name}</span>
-                </button>}
+                {(note) => <div className="note-row">
+                  <button className={cn("list-link note-link", selected?.id === note.id && "is-selected")} onClick={() => selectNote(note.id)} aria-current={selected?.id === note.id ? "page" : undefined}>
+                    <Note className="shrink-0" aria-hidden="true" />
+                    <span className="truncate">{note.name}</span>
+                  </button>
+                  {/* Kept out of the row's own dragging and selecting. */}
+                  <span className="note-row-menu" onPointerDown={(event) => event.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" aria-label={t.sidebar.rowOptions(note.name)} disabled={disabled}><MoreHorizontal aria-hidden="true" /></button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        <DropdownMenuGroup>
+                          {note.role === "owner" && <DropdownMenuItem onSelect={() => setSharingNote(note)}><Share aria-hidden="true" />{t.note.share}</DropdownMenuItem>}
+                          <DropdownMenuItem onSelect={() => download(note)}><Download aria-hidden="true" />{t.note.downloadMarkdown}</DropdownMenuItem>
+                          {note.role === "owner" && <DropdownMenuItem variant="destructive" onSelect={() => setDeletion({ id: note.id, title: note.name })}><Trash2 aria-hidden="true" />{t.note.delete}</DropdownMenuItem>}
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </span>
+                </div>}
               </Sortable>
               {!notes.length && (
-                <button className="list-link is-ghost" onClick={() => setCreating("")} disabled={disabled}>
-                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                <button className="list-link note-link is-ghost" onClick={createNote} disabled={disabled}>
+                  <Plus className="shrink-0" aria-hidden="true" />
                   <span>{t.sidebar.newNote}</span>
                 </button>
               )}
@@ -203,9 +219,10 @@ export function WorkspaceApp({
         <div className="collapsed-brand" aria-hidden={!sidebarCollapsed && !shareToken}>
           <Brand />
         </div>
+        <div className="note-bar">
           <button
-            className="sync-status"
-            title={t.sync.syncNow}
+            className={cn("sync-status", quiet && "is-quiet")}
+            title={quiet ? connectionText : t.sync.syncNow}
             onClick={() => void refresh()}
             aria-label={t.sync.syncNowLabel(connectionText)}
           >
@@ -218,7 +235,34 @@ export function WorkspaceApp({
             )}
             <span role="status">{connectionText}</span>
           </button>
-        <div ref={pageScroller} className={"task-content note-content"}>
+          {selected && !shareToken && <>
+            {selected.role === "owner" && (
+              <Button variant="ghost" size="icon-sm" aria-label={t.note.share} title={t.note.share} disabled={disabled} onClick={() => setSharingNote(selected)}>
+                <Share />
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={t.note.options} disabled={disabled}>
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onSelect={() => download(selected)}><Download aria-hidden="true" />{t.note.downloadMarkdown}</DropdownMenuItem>
+                  {selected.role === "owner" && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDeletion({ id: selected.id, title: selected.name })}>
+                      <Trash2 />
+                      {t.note.delete}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>}
+        </div>
+        <div ref={pageScroller} className="task-content note-content">
+          <div className="note-page">
           {(!online || error) && (
             <Alert>
               <AlertTitle>
@@ -231,40 +275,14 @@ export function WorkspaceApp({
           )}
           {selected ? (
             <>
-              <div className="task-heading">
-                <div className="min-w-0 flex-1">
-                  <InlineName key={selected.id} heading value={selected.name} label={t.note.renameLabel} maxLength={80}
-                    disabled={disabled || selected.role !== "owner"}
-                    onSave={(name) => run({ type: "rename-list", id: selected.id, name })} />
-                  {selected.role === "viewer" && <p>{t.note.readOnly}</p>}
-                </div>
-                {!shareToken && <div className="flex shrink-0 items-center gap-1">
-                {selected.role === "owner" && (
-                  <Button variant="ghost" size="icon" aria-label={t.note.share} title={t.note.share} disabled={disabled} onClick={() => setSharingNote(selected)}>
-                    <Share />
-                  </Button>
-                )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t.note.options} disabled={disabled}>
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem onSelect={() => noteDownload.current?.()}><Download aria-hidden="true" />{t.note.downloadMarkdown}</DropdownMenuItem>
-                      {selected.role === "owner" && (
-                        <DropdownMenuItem variant="destructive" onSelect={() => setDeletion({ id: selected.id, title: selected.name })}>
-                          <Trash2 />
-                          {t.note.delete}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                </div>}
+              <div className="note-heading">
+                <NoteTitle key={selected.id} value={selected.name} untitled={t.sidebar.untitled} label={t.note.renameLabel}
+                  disabled={!!disabled || selected.role !== "owner"} autoFocus={selected.id === fresh} focusRef={titleFocus}
+                  onSave={(name) => run({ type: "rename-list", id: selected.id, name })}
+                  onLeave={() => noteFocus.current?.()} />
+                {selected.role === "viewer" && <p>{t.note.readOnly}</p>}
               </div>
-              <Suspense fallback={<NoteBodyLoading />}><NoteEditor key={selected.id} list={selected} identity={shareToken ?? user!.id} endpoint={listEndpoint} saveRef={noteSave} downloadRef={noteDownload} /></Suspense>
+              <Suspense fallback={<NoteBodyLoading />}><NoteEditor key={selected.id} list={selected} identity={shareToken ?? user!.id} endpoint={listEndpoint} saveRef={noteSave} downloadRef={noteDownload} focusRef={noteFocus} onExitUp={() => titleFocus.current?.()} /></Suspense>
             </>
           ) : (
             <Empty className="py-20">
@@ -276,13 +294,14 @@ export function WorkspaceApp({
                 <EmptyDescription>{t.noNotes.body}</EmptyDescription>
               </EmptyHeader>
               {!shareToken && <EmptyContent>
-                <Button disabled={disabled} onClick={() => setCreating("")}>
+                <Button disabled={disabled} onClick={createNote}>
                   <Plus data-icon="inline-start" />
                   {t.noNotes.create}
                 </Button>
               </EmptyContent>}
             </Empty>
           )}
+          </div>
         </div>
       </main>
       {sharingNote && (
@@ -292,38 +311,6 @@ export function WorkspaceApp({
           onClose={() => setSharingNote(null)}
         />
       )}
-      <Dialog open={creating !== null} onOpenChange={(open) => { if (!open) setCreating(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t.editor.newNote}</DialogTitle>
-            <DialogDescription>{t.editor.noteDescription}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={createNote} className="flex flex-col gap-5">
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="note-title">{t.editor.noteTitle}</FieldLabel>
-                <Input
-                  id="note-title"
-                  autoFocus
-                  value={creating ?? ""}
-                  onChange={(e) => setCreating(e.target.value)}
-                  maxLength={80}
-                  required
-                  placeholder={t.editor.notePlaceholder}
-                />
-              </Field>
-            </FieldGroup>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setCreating(null)}>
-                {t.editor.cancel}
-              </Button>
-              <Button type="submit" disabled={disabled || !creating?.trim()}>
-                {t.editor.createNote}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
       <AlertDialog open={!!deletion} onOpenChange={(open) => { if (!open) setDeletion(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -40,6 +40,22 @@ import {
   ArrowExpandIcon,
   ArrowShrinkIcon,
   FilterIcon,
+  TextBoldIcon,
+  TextItalicIcon,
+  TextStrikethroughIcon,
+  CodeIcon,
+  SourceCodeIcon,
+  Link01Icon,
+  Unlink01Icon,
+  TextIcon,
+  Heading01Icon,
+  Heading02Icon,
+  Heading03Icon,
+  LeftToRightListNumberIcon,
+  CheckListIcon,
+  QuoteDownIcon,
+  MinusSignIcon,
+  DragDropVerticalIcon,
 } from "@hugeicons/core-free-icons";
 import type { ComponentProps } from "react";
 
@@ -96,3 +112,22 @@ export const Layers = appIcon(Layers01Icon);
 export const Maximize = appIcon(ArrowExpandIcon);
 export const Minimize = appIcon(ArrowShrinkIcon);
 export const Filter = appIcon(FilterIcon);
+
+// The note editor: marks on a selection, and the blocks of the "/" menu.
+export const Bold = appIcon(TextBoldIcon);
+export const Italic = appIcon(TextItalicIcon);
+export const Strike = appIcon(TextStrikethroughIcon);
+export const Code = appIcon(CodeIcon);
+export const CodeBlock = appIcon(SourceCodeIcon);
+export const Link = appIcon(Link01Icon);
+export const Unlink = appIcon(Unlink01Icon);
+export const Text = appIcon(TextIcon);
+export const Heading1 = appIcon(Heading01Icon);
+export const Heading2 = appIcon(Heading02Icon);
+export const Heading3 = appIcon(Heading03Icon);
+export const ListBullets = appIcon(LeftToRightListBulletIcon);
+export const ListNumbers = appIcon(LeftToRightListNumberIcon);
+export const ListChecks = appIcon(CheckListIcon);
+export const Quote = appIcon(QuoteDownIcon);
+export const Divider = appIcon(MinusSignIcon);
+export const Grip = appIcon(DragDropVerticalIcon);

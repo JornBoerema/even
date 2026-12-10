@@ -5,7 +5,7 @@ import { ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { Brand } from "@/components/brand"
 import { useI18n } from "@/i18n"
 
-/** Paragraphs of a note, as long as lines of 15px text (line-height 1.8) run. */
+/** Paragraphs of a note, as long as lines of 16px text (line-height 1.6) run. */
 const PARAGRAPHS = [
   ["w-full", "w-11/12", "w-2/3"],
   ["w-full", "w-4/5"],
@@ -15,11 +15,11 @@ const PARAGRAPHS = [
 /** A note's text while it loads: a few paragraphs, line for line where the text will be. */
 export function NoteBodyLoading() {
   return (
-    <div className="flex flex-col gap-3 pt-2.5" aria-hidden="true">
+    <div className="flex flex-col gap-1.5 pt-1" aria-hidden="true">
       {PARAGRAPHS.map((lines, paragraph) => (
         <div key={paragraph}>
           {lines.map((width, index) => (
-            <SkeletonLine key={index} className="h-[27px]" bar={width} />
+            <SkeletonLine key={index} className="h-[26px]" bar={width} />
           ))}
         </div>
       ))}
@@ -50,13 +50,14 @@ export function PageLoading({ shared = false }: { shared?: boolean }) {
         </aside>
       )}
       <main className="workspace-main">
+        <div className="note-bar" />
         <div className="task-content note-content" aria-hidden="true">
-          <div className="task-heading">
-            <div className="min-w-0 flex-1">
-              <SkeletonLine className="h-[36px]" bar="h-7 w-56" />
+          <div className="note-page">
+            <div className="note-heading">
+              <SkeletonLine className="h-[43px]" bar="h-8 w-56" />
             </div>
+            <NoteBodyLoading />
           </div>
-          <NoteBodyLoading />
         </div>
       </main>
     </div>
