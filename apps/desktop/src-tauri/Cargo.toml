@@ -1,6 +1,6 @@
 [package]
 name = "even"
-version = "0.1.40"
+version = "0.1.41"
 description = "Even: Even mailen and Even doen in one desktop app"
 edition = "2021"
 

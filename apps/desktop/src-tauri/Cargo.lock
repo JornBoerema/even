@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "even"
-version = "0.1.40"
+version = "0.1.41"
 dependencies = [
  "rusqlite",
  "serde",
