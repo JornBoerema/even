@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
-import { SearchIcon } from "@hugeicons/core-free-icons"
+import { PencilEdit02Icon, SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { EvenBrand } from "@even/ui/components/even-brand"
@@ -113,6 +113,49 @@ export function ShellSidebarHead({
         })}
       </nav>
     </>
+  )
+}
+
+/**
+ * What an app makes new (a message, a note, an event), as a child of {@link ShellSidebarHead}:
+ * a square beside the search, in the same place in every app. Its name and shortcut show on hover.
+ */
+export function ShellNewButton({
+  label,
+  shortcut,
+  selected,
+  ref,
+  ...props
+}: {
+  label: string
+  shortcut?: string
+  /** The app is busy making it (writing a message). */
+  selected?: boolean
+} & React.ComponentProps<"button">) {
+  const inShell = useAppSwitcher() !== null
+  const button = (
+    <button
+      ref={ref}
+      type="button"
+      className={cn("shell-new", selected && "is-selected")}
+      aria-label={label}
+      aria-keyshortcuts={shortcut}
+      title={inShell ? undefined : label}
+      {...props}
+    >
+      <HugeiconsIcon icon={PencilEdit02Icon} strokeWidth={2} aria-hidden="true" />
+    </button>
+  )
+  // Tooltips come with the shell; on its own (a shared page) the browser's title does.
+  if (!inShell) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        <span>{label}</span>
+        {shortcut && <span className="opacity-60">{shortcut}</span>}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

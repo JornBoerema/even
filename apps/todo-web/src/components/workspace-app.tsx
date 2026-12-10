@@ -1,5 +1,5 @@
 import { useAppSwitcher } from "@even/ui/components/app-switcher";
-import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar";
+import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { motion } from "motion/react";
@@ -242,7 +242,18 @@ export function WorkspaceApp({
         {t.skipToList}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <ShellSidebarHead fallback={<Brand />} />
+        <ShellSidebarHead fallback={<Brand />}>
+          {/* Two things start here, so the button asks which. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <ShellNewButton label={t.sidebar.newList} disabled={disabled} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-40">
+              <DropdownMenuItem onSelect={() => setEditor({ type: "create-list", value: "", kind: "todo" })}><ListTodo aria-hidden="true" />{t.sidebar.newList}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setEditor({ type: "create-list", value: "", kind: "board" })}><Kanban aria-hidden="true" />{bt.sidebar.newBoard}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           {(["todo", "board"] as const).map((kind) => {
             const sectionLists = lists.filter((list) => (list.kind ?? "todo") === kind);
@@ -252,7 +263,6 @@ export function WorkspaceApp({
             return <section className="sidebar-list-section" key={kind} aria-labelledby={`sidebar-${kind}`}>
               <div className="sidebar-heading">
                 <h2 id={`sidebar-${kind}`}>{heading}</h2>
-                <Button variant="ghost" size="icon-sm" className="sidebar-add" aria-label={newLabel} title={newLabel} onClick={() => setEditor({ type: "create-list", value: "", kind })} disabled={disabled}><Plus /></Button>
               </div>
               <nav aria-label={kind === "todo" ? t.sidebar.taskLists : heading}>
                 <Sortable className="sidebar-section-links" items={sectionLists} label={(list) => list.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>

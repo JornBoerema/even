@@ -1,5 +1,5 @@
 import { useAppSwitcher } from "@even/ui/components/app-switcher";
-import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar";
+import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
@@ -10,7 +10,6 @@ import {
   CloudCheck,
   CloudOff,
   MoreHorizontal,
-  Pencil,
   Plus,
   RefreshCw,
   Share,
@@ -167,7 +166,7 @@ export function WorkspaceApp({
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
         {/* Nothing but notes in this sidebar, so no heading over them; a new one starts beside the search. */}
         <ShellSidebarHead fallback={<Brand />}>
-          <Button variant="ghost" size="icon-sm" className="note-add" aria-label={t.sidebar.newNote} title={t.sidebar.newNote} onClick={createNote} disabled={disabled}><Pencil /></Button>
+          <ShellNewButton label={t.sidebar.newNote} onClick={createNote} disabled={!!disabled} />
         </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           <section className="sidebar-list-section">

@@ -471,10 +471,6 @@ a.todo-mail:focus-visible {
 }
 
 /* The notes in the sidebar: compact rows, as a list of pages. Each has its menu, shown on the row it is for. */
-/* A new note, beside the search and drawn as it is: the same field, so both edges of the row line up. */
-.note-add { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in oklch, var(--foreground) 4%, transparent); box-shadow: inset 0 0 0 1px var(--sidebar-border); color: var(--muted-foreground); }
-.note-add:hover { background: var(--sidebar-accent); color: var(--sidebar-foreground); }
-.note-add svg { width: 15px; height: 15px; }
 .sidebar-section-links:has(.note-row) { gap: 1px; }
 .note-row { position: relative; min-width: 0; }
 .list-link.note-link { min-height: 28px; padding: 3px 10px; gap: 8px; font-size: 13.5px; border-radius: 6px; }

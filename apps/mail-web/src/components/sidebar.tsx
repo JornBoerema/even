@@ -2,7 +2,7 @@ import { useLaterCounts } from "@/lib/later"
 import { useInvoices, useParcels, useSenders, useSidebarLayout } from "@/lib/preferences"
 import type { NavItem, SidebarLayout } from "@even/mail-core/sidebar"
 import { useInDesktop } from "@even/ui/components/app-switcher"
-import { ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
+import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { DesktopDownloadItem } from "@even/ui/components/desktop-download"
 import { useState, type ReactNode } from "react"
 import {
@@ -388,6 +388,14 @@ export function Sidebar({
     >
       <div className="sidebar-full" inert={sidebar.collapsed}>
         <ShellSidebarHead fallback={<Brand />}>
+          {/* Writing is an action, not a place: it sits beside the search, as "new" does in every app. */}
+          <ShellNewButton
+            label={draftWaiting ? t.inbox.resumeDraft : t.inbox.compose}
+            shortcut="C"
+            selected={composing}
+            aria-current={composing ? "page" : undefined}
+            onClick={onCompose}
+          />
           {/* The desktop app keeps the sidebar open. */}
           {!desktop && (
             <IconTip label={t.shell.collapse} shortcut="⌘B">
@@ -408,18 +416,6 @@ export function Sidebar({
         </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           <div className="sidebar-top">
-            {/* Apart from the folders: writing is an action, not a place. */}
-            <button
-              type="button"
-              className={cn("list-link mb-3", composing && "is-selected")}
-              aria-current={composing ? "page" : undefined}
-              aria-keyshortcuts="C"
-              onClick={onCompose}
-            >
-              <HugeiconsIcon icon={PencilEdit02Icon} strokeWidth={2} className={NAV_ICON} aria-hidden="true" />
-              <span>{draftWaiting ? t.inbox.resumeDraft : t.inbox.compose}</span>
-              <kbd className="nav-kbd">C</kbd>
-            </button>
             {editingSidebar ? (
               <SidebarEditor icons={PLACE_ICONS} labels={placeLabels} onDone={onDoneEditingSidebar} />
             ) : (
