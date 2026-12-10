@@ -273,10 +273,10 @@ export function WorkspaceApp({
             const Icon = kind === "board" ? Kanban : ListTodo;
             const heading = kind === "board" ? bt.sidebar.boards : t.sidebar.lists;
             const newLabel = kind === "board" ? bt.sidebar.newBoard : t.sidebar.newList;
-            return <section className="sidebar-list-section" key={kind} aria-labelledby={`sidebar-${kind}`}>
-              <div className="sidebar-heading">
-                <h2 id={`sidebar-${kind}`}>{heading}</h2>
-              </div>
+            // One run of rows, lists first and boards after them, told apart by their icon; no
+            // headings. Each kind keeps its own order, so a row moves among its own kind.
+            if (kind === "board" && !sectionLists.length) return null;
+            return <section className="sidebar-list-section" key={kind}>
               <nav aria-label={kind === "todo" ? t.sidebar.taskLists : heading}>
                 <Sortable className="sidebar-section-links" items={sectionLists} label={(list) => list.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>
                   {(list) => {

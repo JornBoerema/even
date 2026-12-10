@@ -1,5 +1,5 @@
 import { Skeleton, SkeletonLine } from "@even/ui/components/skeleton"
-import { SidebarSkeletonSection } from "@even/ui/components/sidebar-skeleton"
+import { SidebarSkeletonRows } from "@even/ui/components/sidebar-skeleton"
 import { cn } from "@even/ui/lib/utils"
 import { ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { Brand } from "@/components/brand"
@@ -50,8 +50,9 @@ export function PageLoading({ shared = false }: { shared?: boolean }) {
           <ShellSidebarHead fallback={<Brand />} />
           <div className="list-navigation sidebar-sections">
             <div className="sidebar-top" />
-            <SidebarSkeletonSection heading={t.workspace.sidebar.lists} rows={4} />
-            <SidebarSkeletonSection heading={t.board.sidebar.boards} rows={2} offset={4} />
+            <section className="sidebar-list-section">
+              <SidebarSkeletonRows rows={6} />
+            </section>
           </div>
         </aside>
       )}

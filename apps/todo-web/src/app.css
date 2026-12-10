@@ -503,8 +503,7 @@ a.todo-mail:focus-visible {
 .sidebar-list-section .list-link { min-height: 28px; padding-block: 3px; gap: 8px; font-size: 13.5px; border-radius: 6px; }
 .sidebar-list-section .list-link > svg { width: 15px; height: 15px; }
 .sidebar-list-section .list-link.is-selected { font-weight: 500; }
-.sidebar-list-section .sidebar-heading { min-height: 24px; font-size: 11.5px; }
-@media (min-width: 701px) { .list-navigation.sidebar-sections { gap: 14px; } }
+@media (min-width: 701px) { .list-navigation.sidebar-sections { gap: 1px; } }
 /* A sidebar row: the link, with the open count and a ⋯ menu sharing its end. */
 .sidebar-row { position: relative; }
 .sidebar-row > .list-link { padding-right: 34px; }
