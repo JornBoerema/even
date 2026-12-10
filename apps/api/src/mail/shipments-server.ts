@@ -26,6 +26,7 @@ type ShipmentRow = {
   status: string | null
   subject: string
   receivedAt: Date
+  markedDeliveredAt: Date | null
 }
 
 const toView = (row: ShipmentRow): MailShipmentView => ({
@@ -33,7 +34,8 @@ const toView = (row: ShipmentRow): MailShipmentView => ({
   trackingCode: row.trackingCode,
   trackingUrl: row.trackingUrl,
   merchant: row.merchant,
-  status: row.status as MailShipmentView["status"],
+  // Arrived by hand wins over whatever the mail says.
+  status: (row.markedDeliveredAt ? "delivered" : row.status) as MailShipmentView["status"],
   subject: row.subject,
   receivedAt: row.receivedAt.toISOString(),
 })
@@ -163,7 +165,9 @@ function deliveries(rows: Row[]): Row[][] {
 function asLine(mails: Row[]): Row {
   const newest = mails[0]
   const first = <K extends keyof Row>(key: K) => mails.find((mail) => mail[key] !== null)?.[key] ?? null
-  const delivered = mails.some((mail) => mail.status === "delivered") && newest.status !== "problem"
+  const delivered =
+    mails.some((mail) => mail.markedDeliveredAt) ||
+    (mails.some((mail) => mail.status === "delivered") && newest.status !== "problem")
   const withCarrierLink = mails.find((mail) => mail.carrier && mail.trackingUrl)
   return {
     ...newest,
@@ -174,6 +178,35 @@ function asLine(mails: Row[]): Row {
     orderNumber: first("orderNumber"),
     status: delivered ? "delivered" : (newest.status ?? first("status")),
   }
+}
+
+export const SHIPMENT_ACTIONS = ["remove", "restore", "delivered", "undelivered"] as const
+export type ShipmentAction = (typeof SHIPMENT_ACTIONS)[number]
+
+/**
+ * A parcel put right by hand, for the whole delivery the conversation belongs
+ * to: removed from the list (a test order, say) or back, or marked as arrived
+ * when its mail never said so, or not. Kept apart from what the mail says, so
+ * reading it again changes nothing.
+ */
+export async function changeShipment(viewer: MailViewer, { account, threadId }: Conversation, action: ShipmentAction) {
+  const db = getDb()
+  const rows = await db.mailShipment.findMany({
+    where: { accountId: { in: await visibleAccountIds(viewer) }, found: true, receivedAt: { gte: daysAgo(SCAN_DAYS) } },
+    orderBy: { receivedAt: "desc" },
+  })
+  const delivery = deliveries(rows).find((mails) =>
+    mails.some((mail) => mail.accountId === account.id && mail.threadId === threadId)
+  )
+  if (!delivery) return { changed: 0 }
+  const data =
+    action === "remove"
+      ? { dismissed: true }
+      : action === "restore"
+        ? { dismissed: false }
+        : { markedDeliveredAt: action === "delivered" ? new Date() : null }
+  const { count } = await db.mailShipment.updateMany({ where: { id: { in: delivery.map((mail) => mail.id) } }, data })
+  return { changed: count }
 }
 
 /** Parcels on their way, and delivered ones for two weeks, newest first, one line per delivery. */

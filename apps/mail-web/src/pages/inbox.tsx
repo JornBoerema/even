@@ -71,7 +71,7 @@ import type { DraftRef, useDrafts } from "@/lib/drafts"
 import { shortDate } from "@/lib/dates"
 import { useHotkeys } from "@/lib/hotkeys"
 import { useScrollFade } from "@even/ui/hooks/use-scroll-fade"
-import { CARRIER_NAMES, useShipments } from "@/lib/shipments"
+import { CARRIER_NAMES, useChangeShipment, useShipments } from "@/lib/shipments"
 import { setShowDelivered, usePins, useShowDelivered } from "@/lib/preferences"
 import { formatMoment, useScheduled, useScheduledActions, useSnoozes, useUnsnooze } from "@/lib/later"
 import { toast } from "sonner"
@@ -575,6 +575,7 @@ function ParcelRow({
   const url = shipment.trackingUrl
   const threadId = canReport(shipment.thread?.id) ? shipment.thread?.id : undefined
   const [reporting, setReporting] = useState(false)
+  const change = useChangeShipment(threadId)
   return (
     <li
       className={cn(
@@ -621,7 +622,13 @@ function ParcelRow({
           ...(url
             ? [{ icon: ArrowUpRight01Icon, label: p.trackParcel, run: () => window.open(url, "_blank", "noopener,noreferrer") }]
             : []),
+          ...(threadId && shipment.status !== "delivered"
+            ? [{ icon: PackageDeliveredIcon, label: p.markDelivered, run: () => change.mutate("delivered") }]
+            : []),
           ...(threadId ? [{ icon: Flag02Icon, label: t.recognition.report, run: () => setReporting(true) }] : []),
+          ...(threadId
+            ? [{ icon: Delete02Icon, label: p.remove, run: () => change.mutate("remove"), destructive: true }]
+            : []),
         ]}
       />
       {threadId && (

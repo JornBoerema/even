@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import type { Carrier, ShipmentStatus } from "@even/mail-core/shipments"
 import type { MailShipmentView } from "@even/mail-core/types"
 import { useBackgroundScan } from "@/lib/scan"
-import { api } from "@/lib/api"
+import { api, errorText } from "@/lib/api"
+import { useI18n } from "@/i18n"
 import { conversationUrl } from "@/lib/mail"
 
 export const SHIPMENTS_KEY = ["mail-shipments"]
@@ -55,4 +57,36 @@ export function useConversationShipment(threadId: string, enabled: boolean) {
     retry: false,
     refetchOnWindowFocus: false,
   })
+}
+
+type ShipmentAction = "remove" | "restore" | "delivered" | "undelivered"
+const UNDO: Partial<Record<ShipmentAction, ShipmentAction>> = { remove: "restore", delivered: "undelivered" }
+
+/**
+ * Putting a parcel right by hand, for its whole delivery: off the list, or
+ * marked as arrived. Both can be undone from the toast.
+ */
+export function useChangeShipment(threadId: string | undefined) {
+  const queryClient = useQueryClient()
+  const t = useI18n().t.parcels
+  const change = useMutation({
+    mutationFn: (action: ShipmentAction) =>
+      api(`/api/mail/threads/${encodeURIComponent(threadId!)}/shipment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      }),
+    onSuccess: (_, action) => {
+      // Every conversation of the delivery may show it, so all cards are asked again.
+      void queryClient.invalidateQueries({ queryKey: SHIPMENTS_KEY, exact: true })
+      void queryClient.invalidateQueries({ queryKey: ["mail-shipment"] })
+      const undo = UNDO[action]
+      if (!undo) return
+      toast.success(action === "remove" ? t.removed : t.markedDelivered, {
+        action: { label: t.undo, onClick: () => change.mutate(undo) },
+      })
+    },
+    onError: (error) => toast.error(errorText(error)),
+  })
+  return change
 }

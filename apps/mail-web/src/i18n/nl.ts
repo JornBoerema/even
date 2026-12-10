@@ -430,6 +430,11 @@ export const nl: typeof en = {
     copyCode: "Trackingcode kopiëren",
     codeCopied: "Trackingcode gekopieerd",
     unknownCarrier: "Pakket",
+    markDelivered: "Markeren als bezorgd",
+    markedDelivered: "Gemarkeerd als bezorgd",
+    remove: "Uit de lijst halen",
+    removed: "Uit de lijst gehaald",
+    undo: "Ongedaan maken",
     status: {
       announced: "Aangemeld",
       in_transit: "Onderweg",

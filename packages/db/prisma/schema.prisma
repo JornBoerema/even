@@ -575,6 +575,8 @@ model MailShipment {
   receivedAt   DateTime    @map("received_at")
   /// Reported as recognised wrongly: out of the list, and not read again.
   dismissed    Boolean     @default(false)
+  /// Marked as arrived by hand: delivered, whatever the mail says, also after reading it again.
+  markedDeliveredAt DateTime? @map("marked_delivered_at")
   updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at")
 
   @@unique([accountId, threadId], map: "mail_shipments_thread_key")

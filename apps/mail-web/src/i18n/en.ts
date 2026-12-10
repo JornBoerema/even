@@ -429,6 +429,11 @@ export const en = {
     copyCode: "Copy tracking code",
     codeCopied: "Tracking code copied",
     unknownCarrier: "Parcel",
+    markDelivered: "Mark as delivered",
+    markedDelivered: "Marked as delivered",
+    remove: "Remove from list",
+    removed: "Removed from the list",
+    undo: "Undo",
     status: {
       announced: "Announced",
       in_transit: "On its way",

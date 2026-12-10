@@ -74,7 +74,7 @@ import { summaryFor, SummaryFailedError } from "./summary-server"
 import { senderLogo, validDomain } from "./sender-logo-server"
 import { repliesFor, RepliesFailedError } from "./replies-server"
 import { MessageNotFoundError, translateMessage, TranslateFailedError } from "./translate-server"
-import { listShipments, scanShipments, shipmentForConversation } from "./shipments-server"
+import { changeShipment, listShipments, scanShipments, SHIPMENT_ACTIONS, shipmentForConversation } from "./shipments-server"
 import { NothingToUnsubscribeError, unsubscribeFrom } from "./unsubscribe-server"
 import {
   cancelScheduled,
@@ -683,6 +683,20 @@ mailRoutes.post("/invoices/scan", requireTrustedOrigin, requireSession, async (c
     const userId = c.get("session").user.id
     if (!(await invoicesEnabled(userId))) return c.json({ done: true, read: 0 }, 200, noStore)
     return c.json(await scanInvoices(await viewerOf(c)), 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// A parcel put right by hand: removed from the list, or marked as arrived.
+const shipmentBody = z.object({ action: z.enum(SHIPMENT_ACTIONS) })
+mailRoutes.post("/threads/:id/shipment", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, shipmentBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const viewer = await viewerOf(c)
+    const conversation = await ownedMessage(viewer, c.req.param("id"))
+    return c.json(await changeShipment(viewer, conversation, body.action), 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
