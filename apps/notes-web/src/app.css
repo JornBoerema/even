@@ -471,7 +471,8 @@ a.todo-mail:focus-visible {
 }
 
 /* The notes in the sidebar: compact rows, as a list of pages. Each has its menu, shown on the row it is for. */
-.sidebar-add.note-add { opacity: 1; }
+.note-add { flex-shrink: 0; width: 32px; height: 32px; color: var(--muted-foreground); }
+.note-add:hover { color: var(--foreground); }
 .sidebar-section-links:has(.note-row) { gap: 1px; }
 .note-row { position: relative; min-width: 0; }
 .list-link.note-link { min-height: 28px; padding: 3px 10px; gap: 8px; font-size: 13.5px; border-radius: 6px; }

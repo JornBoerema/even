@@ -10,6 +10,7 @@ import {
   CloudCheck,
   CloudOff,
   MoreHorizontal,
+  Pencil,
   Plus,
   RefreshCw,
   Share,
@@ -164,13 +165,12 @@ export function WorkspaceApp({
         {t.skipToNote}
       </a>
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
-        <ShellSidebarHead fallback={<Brand />} />
+        {/* Nothing but notes in this sidebar, so no heading over them; a new one starts beside the search. */}
+        <ShellSidebarHead fallback={<Brand />}>
+          <Button variant="ghost" size="icon-sm" className="note-add" aria-label={t.sidebar.newNote} title={t.sidebar.newNote} onClick={createNote} disabled={disabled}><Pencil /></Button>
+        </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
-          <section className="sidebar-list-section" aria-labelledby="sidebar-notes">
-            <div className="sidebar-heading">
-              <h2 id="sidebar-notes">{t.sidebar.notes}</h2>
-              <Button variant="ghost" size="icon-sm" className="sidebar-add note-add" aria-label={t.sidebar.newNote} title={t.sidebar.newNote} onClick={createNote} disabled={disabled}><Plus /></Button>
-            </div>
+          <section className="sidebar-list-section">
             <nav aria-label={t.sidebar.notes}>
               <Sortable className="sidebar-section-links" items={notes} label={(note) => note.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>
                 {(note) => <div className="note-row">
