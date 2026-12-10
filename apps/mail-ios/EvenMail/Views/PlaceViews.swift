@@ -147,11 +147,24 @@ struct ParcelsView: View {
                 .tag(shipment.thread?.id ?? "")
                 .placeRow()
                 .swipeActions(edge: .trailing) {
+                    if let id = shipment.thread?.id, !id.hasPrefix("remote:") {
+                        Button(role: .destructive) { change(.remove, id) } label: {
+                            Label { Text(t("Remove", "Weghalen")) } icon: { Image("hi-delete-02") }
+                        }
+                    }
                     if let link = shipment.trackingUrl, let url = URL(string: link) {
                         Button { UIApplication.shared.open(url) } label: {
                             Label { Text(t("Track", "Volgen")) } icon: { Image("hi-arrow-up-right-01") }
                         }
                         .tint(Theme.primary)
+                    }
+                }
+                .swipeActions(edge: .leading) {
+                    if let id = shipment.thread?.id, !id.hasPrefix("remote:"), shipment.status != "delivered" {
+                        Button { change(.delivered, id) } label: {
+                            Label { Text(t("Delivered", "Bezorgd")) } icon: { Image("hi-package-delivered") }
+                        }
+                        .tint(ParcelsView.tone("delivered"))
                     }
                 }
             }
@@ -174,6 +187,17 @@ struct ParcelsView: View {
         }
         .onChange(of: navigator.selection) { _, id in
             if let thread = shipments.compactMap(\.thread).first(where: { $0.id == id }) { navigator.opened = thread }
+        }
+    }
+
+    private func change(_ change: ShipmentChange, _ threadId: String) {
+        Task {
+            guard await ShipmentChange.send(change, threadId: threadId, store: store) else { return }
+            if Demo.enabled {
+                if change == .remove { withAnimation { shipments.removeAll { $0.thread?.id == threadId } } }
+            } else {
+                await load()
+            }
         }
     }
 

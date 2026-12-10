@@ -64,6 +64,13 @@ struct ConversationExtras: View {
     private var report: some View {
         let kind = invoice != nil ? "invoice" : "parcel"
         return Menu {
+            if kind == "parcel" {
+                if shipment?.status != "delivered" {
+                    Button(t("Mark as delivered", "Markeren als bezorgd")) { change(.delivered) }
+                }
+                Button(t("Remove from the list", "Uit de lijst halen"), role: .destructive) { change(.remove) }
+                Divider()
+            }
             Button(kind == "invoice" ? t("This isn't an invoice", "Dit is geen factuur") : t("This isn't a parcel", "Dit is geen pakketje")) { send(kind, "not_one") }
             if kind == "invoice" { Button(t("The amount is wrong", "Het bedrag klopt niet")) { send(kind, "amount") } }
             Button(t("The status is wrong", "De status klopt niet")) { send(kind, "status") }
@@ -78,6 +85,12 @@ struct ConversationExtras: View {
             .contentShape(Rectangle())
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func change(_ change: ShipmentChange) {
+        Task {
+            if await ShipmentChange.send(change, threadId: thread.id, store: store) { await load() }
+        }
     }
 
     private func send(_ kind: String, _ reason: String) {

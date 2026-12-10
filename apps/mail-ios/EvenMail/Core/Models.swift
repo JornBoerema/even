@@ -247,6 +247,10 @@ struct Shipment: Codable {
     let subject: String
     let receivedAt: Date
     let thread: MailThread?
+    /// Delivered only by guess: on its way, then quiet for long.
+    var assumed: Bool? = nil
+    /// The day it is expected, when the mail says.
+    var expectedAt: Date? = nil
 
     static let carriers = ["postnl": "PostNL", "dhl": "DHL", "dpd": "DPD", "gls": "GLS", "ups": "UPS", "budbee": "Budbee", "trunkrs": "Trunkrs", "dragonfly": "Dragonfly", "amazon": "Amazon"]
 
@@ -254,6 +258,14 @@ struct Shipment: Codable {
     var title: String { merchant ?? carrierName ?? subject }
 
     var statusLabel: String {
+        if assumed == true { return t("Probably delivered", "Waarschijnlijk bezorgd") }
+        let label = baseStatusLabel
+        guard let expectedAt, status != "delivered", status != "pickup" else { return label }
+        let day = expectedAt.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "UTC")!).weekday(.abbreviated).day().month(.abbreviated))
+        return "\(label) · \(t("expected \(day)", "verwacht \(day)"))"
+    }
+
+    private var baseStatusLabel: String {
         switch status {
         case "announced": t("Announced", "Aangemeld")
         case "in_transit": t("On its way", "Onderweg")
@@ -589,4 +601,29 @@ func replyRecipients(_ message: MailMessage, selfEmail: String, all: Bool) -> (t
     func keepNew(_ address: MailAddress) -> Bool { seen.insert(address.email.lowercased()).inserted }
     let to = (primary + message.to).filter(keepNew)
     return (to, message.cc.filter(keepNew))
+}
+
+/// What can be put right by hand about a parcel, for its whole delivery
+/// (`POST /api/mail/threads/:id/shipment`).
+enum ShipmentChange: String {
+    case remove, restore, delivered, undelivered
+
+    private struct Body: Encodable { let action: String }
+
+    /// Sends the change and says so; false when it failed.
+    @MainActor
+    static func send(_ change: ShipmentChange, threadId: String, store: MailStore) async -> Bool {
+        if !Demo.enabled {
+            do {
+                try await API.run("/api/mail/threads/\(threadId.queryEncoded)/shipment", Body(action: change.rawValue))
+            } catch {
+                store.show(error)
+                return false
+            }
+        }
+        store.present(Toast(message: change == .remove
+            ? t("Removed from the list", "Uit de lijst gehaald")
+            : t("Marked as delivered", "Gemarkeerd als bezorgd")))
+        return true
+    }
 }
