@@ -99,7 +99,18 @@ function Public({ app }: { app: "todo" | "notes" }) {
   return app === "todo" ? <TodoPublic base={APP_PATHS.todo} /> : <NotesPublic base={APP_PATHS.notes} />
 }
 
+/**
+ * Share links once left out the app: /shared/<token>. Those already sent go to
+ * the lists' page, which passes a note on to the notes.
+ */
+const OLD_SHARED = /^\/shared\/([^/]+)\/?$/
+
 export function App() {
+  const old = OLD_SHARED.exec(window.location.pathname)
+  if (old) {
+    window.location.replace(`${APP_PATHS.todo}/shared/${old[1]}`)
+    return null
+  }
   if (ADMIN.test(window.location.pathname))
     return (
       <Suspense>

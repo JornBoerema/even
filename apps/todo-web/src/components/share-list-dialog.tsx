@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { appUrl } from "@even/auth/client";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -69,7 +70,7 @@ export function ShareListDialog({
     }
   }
   const link = query.data?.link;
-  const linkUrl = link ? `${window.location.origin}/shared/${link.token}` : "";
+  const linkUrl = link ? appUrl("todo", `/shared/${link.token}`) : "";
   return (
     <Dialog
       open
