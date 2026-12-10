@@ -50,6 +50,15 @@
         ],
         "createdAt": "2026-12-10T13:23:50.315Z",
         "reason": "Claude triage: L440 draws the tick of a checked checklist box from two borders of a rotated 9x5px box; the blockquote rule in the same file is the standard mark of a quote. Neither is a card accent"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/todo-web/src/app.css"
+        ],
+        "createdAt": "2026-12-10T13:41:34.794Z",
+        "reason": "Claude triage: L483 is the left rule of a blockquote in note text (var(--border), from 2026-10-30, before this session), the standard mark of a quote, not a card accent"
       }
     ]
   }
