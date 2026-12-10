@@ -44,9 +44,9 @@ it follows. Words go in both languages. Icons and fonts come from
 
 `scripts/shot.sh out.png [device-udid] [nl|en] [light|dark]` builds the app,
 runs it in a simulator with made-up mail (`EVEN_DEMO=1`, nothing is asked of
-the API) and saves a screenshot. `EVEN_SHOW=conversation|compose|reply|ai|attach|todo|snooze|settings|toast|places|parcels|invoices|senders`
+the API) and saves a screenshot. `EVEN_SHOW=conversation|compose|reply|ai|attach|todo|snooze|settings|toast|places|parcels|invoices|senders|screener`
 opens a screen of the demo. Outside the mail itself: `signin`, `signup`, `welcome`
-(with `EVEN_STEP=welcome-details|welcome-team|welcome-done`), `paywall`,
+(with `EVEN_STEP=welcome-screener|welcome-details|welcome-team|welcome-done`), `paywall`,
 `mailboxes`, `organization` and `select`.
 
 Other switches (scheme environment, or `SIMCTL_CHILD_…`): `EVEN_API_URL` and

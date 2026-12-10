@@ -214,6 +214,7 @@ extension MailShell {
         case "parcels": navigator.place = .parcels
         case "invoices": navigator.place = .invoices
         case "senders": navigator.place = .senders
+        case "screener": navigator.place = .screener
         case "todo": navigator.todo = thread
         case "attach": navigator.compose = ComposeRequest(mode: .new, prefill: "attach")
         case "toast": store.act(.archive, on: [Demo.threads[0]], in: .inbox)
@@ -346,6 +347,7 @@ struct SidebarView: View {
     private func count(_ place: Place) -> Int {
         switch place {
         case .inbox: store.unreadCount
+        case .screener: store.screenerCount
         case .snoozed: store.snoozedCount
         case .scheduled: store.scheduledCount
         default: 0

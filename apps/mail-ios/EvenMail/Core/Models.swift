@@ -343,6 +343,15 @@ struct Sender: Codable, Identifiable {
     var label: String { name ?? email }
 }
 
+/// What the user decided about a sender in the screener (`MailScreenerRule`).
+struct ScreenerRule: Codable, Identifiable {
+    let email: String
+    /// "allowed" or "blocked".
+    let decision: String
+
+    var id: String { email }
+}
+
 /// A message waiting to be sent (`MailScheduledView`).
 struct ScheduledMail: Codable, Identifiable {
     let id: String
@@ -463,13 +472,13 @@ enum ThreadAction: String {
 
 /// The places of the sidebar that the phone shows (`packages/mail-core/src/sidebar.ts`).
 enum Place: String, CaseIterable, Identifiable {
-    case inbox, starred, parcels, invoices, snoozed, drafts, scheduled, sent, senders, archive, spam, trash
+    case inbox, screener, starred, parcels, invoices, snoozed, drafts, scheduled, sent, senders, archive, spam, trash
 
-    static let defaultMain: [Place] = [.inbox, .starred, .parcels, .invoices, .snoozed, .drafts, .scheduled, .sent, .senders]
+    static let defaultMain: [Place] = [.inbox, .screener, .starred, .parcels, .invoices, .snoozed, .drafts, .scheduled, .sent, .senders]
     static let defaultMore: [Place] = [.archive, .spam, .trash]
 
     /// Places that are lists of something other than conversations.
-    var isSpecial: Bool { [.parcels, .invoices, .scheduled, .senders].contains(self) }
+    var isSpecial: Bool { [.screener, .parcels, .invoices, .scheduled, .senders].contains(self) }
 
     var id: String { rawValue }
 
@@ -477,13 +486,14 @@ enum Place: String, CaseIterable, Identifiable {
     var folder: String? {
         switch self {
         case .starred, .sent, .archive, .spam, .trash: rawValue
-        case .inbox, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: nil
+        case .inbox, .screener, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: nil
         }
     }
 
     var icon: String {
         switch self {
         case .inbox: "inbox"
+        case .screener: "user-question-01"
         case .starred: "star"
         case .snoozed: "alarm-clock"
         case .drafts: "file-01"
@@ -501,6 +511,7 @@ enum Place: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .inbox: t("Inbox", "Inbox")
+        case .screener: "Screener"
         case .starred: t("Starred", "Met ster")
         case .snoozed: t("Snoozed", "Gesnoozed")
         case .drafts: t("Drafts", "Concepten")
@@ -523,7 +534,7 @@ enum Place: String, CaseIterable, Identifiable {
         case .archive: [.trash, .inbox, .spam].contains(action)
         case .spam: [.trash, .inbox, .delete].contains(action)
         case .trash: [.inbox, .delete].contains(action)
-        case .inbox, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: [.archive, .trash, .spam].contains(action)
+        case .inbox, .screener, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: [.archive, .trash, .spam].contains(action)
         }
     }
 
@@ -534,7 +545,7 @@ enum Place: String, CaseIterable, Identifiable {
         case .spam: canDelete ? [.inbox, .trash, .delete] : [.inbox, .trash]
         case .archive: [.inbox, .trash]
         case .sent: [.trash]
-        case .inbox, .starred, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: [.archive, .trash]
+        case .inbox, .screener, .starred, .snoozed, .drafts, .parcels, .invoices, .scheduled, .senders: [.archive, .trash]
         }
     }
 

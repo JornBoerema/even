@@ -66,6 +66,7 @@ struct SettingsView: View {
                         LinkRow(icon: "notification-03", title: t("Notifications", "Meldingen")) { NotificationsPage() }
                         LinkRow(icon: "evi", title: "Evi") { AIPage() }
                         LinkRow(icon: "puzzle", title: t("Features", "Functies")) { FeaturesPage() }
+                        LinkRow(icon: "user-question-01", title: "Screener") { ScreenerPage() }
                         LinkRow(icon: "sidebar-left-01", title: t("Sidebar", "Zijbalk")) { SidebarPage() }
                         LinkRow(icon: "plug-01", title: t("Connections", "Koppelingen")) { ConnectionsPage() }
                         LinkRow(icon: "security-check", title: t("Privacy", "Privacy")) { PrivacyPage() }
@@ -572,6 +573,72 @@ struct FeaturesPage: View {
             }
         }
         .page(t("Features", "Functies"))
+    }
+}
+
+/// The screener: on or off, and everyone decided on so far, each with a way to
+/// take the decision back (`ScreenerSettings` in `components/mail-settings.tsx`).
+struct ScreenerPage: View {
+    @Environment(MailStore.self) private var store
+    @State private var rules: [ScreenerRule] = []
+
+    private struct Answer: Decodable { let rules: [ScreenerRule] }
+
+    var body: some View {
+        GroupedScreen {
+            Card(footer: t(
+                "Whoever mailed you before you turned this on, and everyone you wrote to yourself, goes to your inbox as usual. Mail that waits doesn't notify you. Mail from someone you block is archived and marked as read, at Gmail or Outlook too; nothing is thrown away.",
+                "Wie je al mailde voor je dit aanzette, en iedereen die jij zelf schreef, komt gewoon in je inbox. Mail die wacht geeft geen melding. Mail van wie je blokkeert wordt gearchiveerd en als gelezen gemarkeerd, ook bij Gmail of Outlook; er wordt niets weggegooid."
+            )) {
+                ToggleRow(
+                    icon: "user-question-01",
+                    title: t("Screen new senders first", "Nieuwe afzenders eerst screenen"),
+                    detail: t("Mail from someone you don't know yet waits apart from your inbox.", "Mail van iemand die je nog niet kent wacht apart van je inbox."),
+                    isOn: Binding(get: { store.screener }, set: { store.setScreener($0) })
+                )
+            }
+            if store.screener {
+                group("blocked", title: t("Blocked", "Geblokkeerd"), undo: t("Unblock", "Deblokkeren"))
+                group("allowed", title: t("Let in", "Toegelaten"), undo: t("Forget", "Vergeten"))
+            }
+        }
+        .page("Screener")
+        .task(id: store.screener) { await load() }
+    }
+
+    @ViewBuilder
+    private func group(_ decision: String, title: String, undo: String) -> some View {
+        let list = rules.filter { $0.decision == decision }
+        if !list.isEmpty {
+            Card(title) {
+                ForEach(list) { rule in
+                    ActionRow(title: rule.email, value: undo) { forget(rule) }
+                }
+            }
+        }
+    }
+
+    private func forget(_ rule: ScreenerRule) {
+        withAnimation { rules.removeAll { $0.email == rule.email } }
+        Task {
+            _ = await store.decide("forget", email: rule.email, name: rule.email)
+            await load()
+        }
+    }
+
+    private func load() async {
+        guard store.screener else { return }
+        if Demo.enabled {
+            if rules.isEmpty {
+                rules = [
+                    ScreenerRule(email: "reclame@voorbeeld.example", decision: "blocked"),
+                    ScreenerRule(email: "lars@studio.example", decision: "allowed"),
+                    ScreenerRule(email: "noor@example.com", decision: "allowed"),
+                ]
+            }
+            return
+        }
+        if let answer: Answer = try? await API.get("/api/mail/screener/rules") { rules = answer.rules }
     }
 }
 

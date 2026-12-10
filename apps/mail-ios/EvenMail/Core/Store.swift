@@ -43,6 +43,11 @@ final class MailStore {
     var unreadCount = 0
     var snoozedCount = 0
     var preferences = MailPreferences()
+    /// The screener: mail from someone new waits apart from the inbox. Kept beside the
+    /// other settings, so saving those never sends an old answer for this one along.
+    var screener = Demo.enabled
+    /// How many senders wait for a decision.
+    var screenerCount = 0
     var signatures: [MailSignature] = []
     /// Conversations pinned to the top of the inbox, for the mailbox shown.
     var pinned: [MailThread] = []
@@ -113,7 +118,19 @@ final class MailStore {
     }
 
     private struct Accounts: Decodable { let accounts: [MailAccount] }
-    private struct Preferences: Decodable { let preferences: MailPreferences? }
+    private struct Preferences: Decodable {
+        let preferences: MailPreferences?
+        let screener: Bool
+
+        private enum CodingKeys: String, CodingKey { case preferences }
+        private struct Screening: Decodable { let screener: Bool? }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            preferences = try container.decodeIfPresent(MailPreferences.self, forKey: .preferences)
+            screener = (try container.decodeIfPresent(Screening.self, forKey: .preferences))?.screener ?? false
+        }
+    }
     private struct Signatures: Decodable { let signatures: [MailSignature] }
 
     /// The signature a mailbox adds to new mail or to replies, if it has one.
@@ -153,7 +170,10 @@ final class MailStore {
     }
 
     private func loadPreferences() async {
-        if let answer: Preferences = try? await API.get("/api/mail/preferences"), let saved = answer.preferences { preferences = saved }
+        if let answer: Preferences = try? await API.get("/api/mail/preferences") {
+            if let saved = answer.preferences { preferences = saved }
+            screener = answer.screener
+        }
         if let answer: Signatures = try? await API.get("/api/mail/signatures") { signatures = answer.signatures }
         await loadConnections()
     }
@@ -202,6 +222,7 @@ final class MailStore {
         case .parcels: preferences.parcels != false
         case .invoices: preferences.invoices != false
         case .senders: preferences.senders != false
+        case .screener: screener
         default: true
         }
     }
@@ -330,6 +351,72 @@ final class MailStore {
         if let unread: UnreadSummary = try? await API.get("/api/mail/unread") { unreadCount = unread.count }
         if let snoozes: Snoozes = try? await API.get("/api/mail/snoozes") { snoozedCount = snoozes.snoozed.count }
         if let answer: ScheduledList = try? await API.get("/api/mail/scheduled") { scheduledCount = answer.scheduled.count }
+        if screener, let answer: Waiting = try? await API.get("/api/mail/screener") { screenerCount = answer.senders.count } else if !screener { screenerCount = 0 }
+    }
+
+    // MARK: Screener
+
+    private struct Waiting: Decodable { let senders: [Sender] }
+    private struct ScreenerChange: Encodable { let screener: Bool }
+    private struct Decision: Encodable {
+        let email: String
+        let decision: String
+    }
+    private struct Round: Decodable {
+        let handled: Int
+        let remaining: Int
+    }
+
+    /// Turns the screener on or off, the screen first; the inbox and its count follow.
+    func setScreener(_ on: Bool) {
+        let before = screener
+        screener = on
+        guard !Demo.enabled else { return }
+        Task {
+            do {
+                try await API.run("/api/mail/preferences", ScreenerChange(screener: on), method: "PATCH")
+                await load(.inbox)
+                await refreshCounts()
+            } catch {
+                screener = before
+                show(error)
+            }
+        }
+    }
+
+    /// Lets a sender in ("allowed"), blocks them ("blocked") or takes a decision
+    /// back ("forget"). Blocking also puts away what they sent, in rounds the API
+    /// can finish in time (`useScreenerDecision` in `lib/screener.ts`).
+    func decide(_ decision: String, email: String, name: String) async -> Bool {
+        if Demo.enabled {
+            presentDecision(decision, name: name)
+            return true
+        }
+        do {
+            while true {
+                let round: Round = try await API.post("/api/mail/screener/decision", Decision(email: email, decision: decision))
+                if round.remaining == 0 { break }
+                // A round that got nowhere won't do better next time; the block itself stands.
+                if round.handled == 0 {
+                    throw APIError(message: t("Blocked, but not all of their mail was put away; try again for the rest.", "Geblokkeerd, maar niet al hun mail is opgeborgen; probeer het nog eens voor de rest."), status: 0)
+                }
+            }
+            presentDecision(decision, name: name)
+            await load(.inbox)
+            await refreshCounts()
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
+    private func presentDecision(_ decision: String, name: String) {
+        switch decision {
+        case "allowed": present(Toast(message: t("\(name) goes to your inbox from now on", "\(name) komt voortaan in je inbox")))
+        case "blocked": present(Toast(message: t("\(name) is blocked", "\(name) is geblokkeerd")))
+        default: break
+        }
     }
 
     // MARK: Sync

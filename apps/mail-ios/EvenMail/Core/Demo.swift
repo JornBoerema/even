@@ -84,6 +84,12 @@ enum Demo {
         Sender(email: "service@energie.example", name: "Energie Direct", messages: 7, unread: 2, conversations: 7, latest: Date(), providerMessageId: "p3", thread: threads[5]),
     ]
 
+    static let waiting = [
+        Sender(email: "lotte@ontwerpbureau.example", name: "Lotte van Dijk", messages: 1, unread: 1, conversations: 1, latest: Date().addingTimeInterval(-1800), providerMessageId: "w1", thread: threads[0]),
+        Sender(email: "aanbieding@deals.example", name: "Deals van de dag", messages: 3, unread: 3, conversations: 3, latest: Date().addingTimeInterval(-7200), providerMessageId: "w2", thread: threads[1]),
+        Sender(email: "info@sportclub.example", name: nil, messages: 1, unread: 0, conversations: 1, latest: Date().addingTimeInterval(-86_400), providerMessageId: "w3", thread: threads[4]),
+    ]
+
     static let todoLists = [
         TodoList(id: "l1", name: "Deze week", workspaceId: "w1", workspaceName: "Privé"),
         TodoList(id: "l2", name: "Later", workspaceId: "w1", workspaceName: "Privé"),

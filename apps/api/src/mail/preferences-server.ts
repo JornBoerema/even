@@ -13,6 +13,7 @@ export type MailPreferences = {
   todos: boolean
   pins: boolean
   replySuggestions: boolean
+  screener: boolean
   sidebar: SidebarLayout | null
 }
 
@@ -28,6 +29,7 @@ const select = {
   todos: true,
   pins: true,
   replySuggestions: true,
+  screener: true,
   sidebar: true,
 } as const
 
@@ -60,9 +62,14 @@ export async function replySuggestionsEnabled(userId: string) {
 export async function savePreferences(userId: string, input: Partial<MailPreferences>): Promise<MailPreferences> {
   const db = getDb()
   const { sidebar, ...rest } = input
+  // Turned on, the screener starts now: whoever mailed before is known. Already on, it keeps its start.
+  const startsScreening =
+    rest.screener === true &&
+    !(await db.mailPreferences.findUnique({ where: { userId }, select: { screener: true } }))?.screener
   // Null puts the default back.
   const change = {
     ...rest,
+    ...(startsScreening && { screenerSince: new Date() }),
     ...(sidebar !== undefined && { sidebar: sidebar === null ? Prisma.DbNull : normalizeSidebar(sidebar) }),
   }
   // What was found is kept per mailbox; only mailboxes nobody else has lose it.

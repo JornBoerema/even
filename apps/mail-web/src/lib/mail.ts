@@ -29,6 +29,8 @@ import { keepsThreads, readStoredThread } from "@/lib/cache"
 export const ACCOUNTS_KEY = ["mail-accounts"]
 export const MESSAGES_KEY = ["mail-messages"]
 export const UNREAD_KEY = ["mail-unread"]
+/** Who waits in the screener (see lib/screener). */
+export const SCREENER_KEY = ["mail-screener"]
 const ACTION_KEY = ["mail-thread-action"]
 
 /** Only a safety net: new mail normally arrives through webhooks and a realtime signal. */
@@ -239,6 +241,7 @@ export function useMailRealtime(userId: string) {
         if (queryClient.isMutating({ mutationKey: ACTION_KEY }) === 0)
           void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY })
         void queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
+        void queryClient.invalidateQueries({ queryKey: SCREENER_KEY })
         // A snooze that woke, or a scheduled message that went, changes these too.
         void queryClient.invalidateQueries({ queryKey: SNOOZES_KEY })
         void queryClient.invalidateQueries({ queryKey: SCHEDULED_KEY })
@@ -283,6 +286,7 @@ export function useMailSync(accounts: MailAccountView[] | undefined) {
         // what it fetched shows all the same.
         const fresh = result.changed > 0 || result.busy
         if (fresh) void queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
+        if (fresh) void queryClient.invalidateQueries({ queryKey: SCREENER_KEY })
         if (fresh && queryClient.isMutating({ mutationKey: ACTION_KEY }) === 0)
           void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY })
         if (result.done) return

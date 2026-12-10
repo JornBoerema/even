@@ -14,6 +14,7 @@ import {
   SecurityCheckIcon,
   SignatureIcon,
   UserCircleIcon,
+  UserQuestion01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { LANGUAGE_NAMES, LANGUAGES } from "@even/i18n"
@@ -33,12 +34,14 @@ import {
   SettingsSection,
   type SettingsPage,
 } from "@even/ui/components/settings-dialog"
+import { Button } from "@even/ui/components/button"
 import { Switch } from "@even/ui/components/switch"
 import { useTheme, type Theme } from "@even/ui/lib/theme"
 import { AccountDot } from "@/components/account-dot"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
-import { ACCOUNTS_KEY, useAccounts } from "@/lib/mail"
+import { ACCOUNTS_KEY, MESSAGES_KEY, SCREENER_KEY, UNREAD_KEY, useAccounts } from "@/lib/mail"
+import { useScreenerDecision, useScreenerRules } from "@/lib/screener"
 import { notificationsSupported } from "@/lib/notifications"
 import {
   setAlwaysShowImages,
@@ -58,6 +61,8 @@ import {
   setTodos,
   setPins,
   setSenders,
+  setScreener,
+  useScreener,
   setUnsubscribe,
   useParcels,
   useInvoices,
@@ -231,6 +236,58 @@ function FeatureSettings() {
   )
 }
 
+/**
+ * The screener: on or off, and everyone decided on so far, each with a way to
+ * take the decision back.
+ */
+function ScreenerSettings() {
+  const t = useI18n().t.screener
+  const queryClient = useQueryClient()
+  const screener = useScreener()
+  const rules = useScreenerRules(screener).data?.rules ?? []
+  const decide = useScreenerDecision()
+  const toggle = (enabled: boolean) =>
+    void setScreener(enabled)
+      .catch(() => undefined)
+      // The inbox and its count change with it.
+      .finally(() => {
+        for (const queryKey of [MESSAGES_KEY, UNREAD_KEY, SCREENER_KEY]) void queryClient.invalidateQueries({ queryKey })
+      })
+  const group = (decision: "allowed" | "blocked") => rules.filter((rule) => rule.decision === decision)
+  return (
+    <>
+      <SettingsSection title={t.title} description={t.settingsDescription}>
+        <SettingsRow title={t.enable} htmlFor="mail-screener" description={t.enableHelp}>
+          <Switch id="mail-screener" checked={screener} onCheckedChange={toggle} />
+        </SettingsRow>
+      </SettingsSection>
+      {screener &&
+        (["blocked", "allowed"] as const).map(
+          (decision) =>
+            group(decision).length > 0 && (
+              <SettingsSection
+                key={decision}
+                title={decision === "blocked" ? t.blockedTitle : t.allowedTitle}
+                description={decision === "blocked" ? t.blockedHelp : t.allowedHelp}
+              >
+                {group(decision).map((rule) => (
+                  <SettingsRow key={rule.email} title={rule.email}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => decide.mutate({ sender: { email: rule.email, name: null }, decision: "forget" })}
+                    >
+                      {decision === "blocked" ? t.unblock : t.forget}
+                    </Button>
+                  </SettingsRow>
+                ))}
+              </SettingsSection>
+            )
+        )}
+    </>
+  )
+}
+
 function PrivacySettings() {
   const t = useI18n().t.privacy
   const alwaysShow = useAlwaysShowImages()
@@ -354,6 +411,12 @@ export function MailSettings({
       icon: <HugeiconsIcon icon={PuzzleIcon} strokeWidth={1.75} aria-hidden="true" />,
     },
     {
+      id: "screener",
+      label: strings.screener.title,
+      group: t.mailGroup,
+      icon: <HugeiconsIcon icon={UserQuestion01Icon} strokeWidth={1.75} aria-hidden="true" />,
+    },
+    {
       id: "connections",
       label: t.connections,
       // In the desktop app one page for every app's connections.
@@ -383,6 +446,7 @@ export function MailSettings({
       )}
       {id === "ai" && <AiSettings />}
       {id === "features" && <FeatureSettings />}
+      {id === "screener" && <ScreenerSettings />}
       {id === "appearance" && <AppearanceSettings />}
       {id === "about" && <AboutSettings />}
       {id === "privacy" && <PrivacySettings />}

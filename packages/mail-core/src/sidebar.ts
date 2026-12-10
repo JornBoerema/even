@@ -1,6 +1,7 @@
 /** The places in the mail sidebar a user can order, tuck under More, or hide. */
 export const NAV_ITEMS = [
   "inbox",
+  "screener",
   "starred",
   "parcels",
   "invoices",
@@ -19,7 +20,7 @@ export type NavSection = "main" | "more" | "hidden"
 export type SidebarLayout = Record<NavSection, NavItem[]>
 
 export const DEFAULT_SIDEBAR: SidebarLayout = {
-  main: ["inbox", "starred", "parcels", "invoices", "snoozed", "drafts", "scheduled", "sent", "senders"],
+  main: ["inbox", "screener", "starred", "parcels", "invoices", "snoozed", "drafts", "scheduled", "sent", "senders"],
   more: ["archive", "spam", "trash"],
   hidden: [],
 }

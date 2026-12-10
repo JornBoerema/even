@@ -1,5 +1,6 @@
 import { useLaterCounts } from "@/lib/later"
-import { useInvoices, useParcels, useSenders, useSidebarLayout } from "@/lib/preferences"
+import { useInvoices, useParcels, useScreener, useSenders, useSidebarLayout } from "@/lib/preferences"
+import { useScreenerList } from "@/lib/screener"
 import type { NavItem, SidebarLayout } from "@even/mail-core/sidebar"
 import { useInDesktop } from "@even/ui/components/app-switcher"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
@@ -30,6 +31,7 @@ import {
   AlarmClockIcon,
   MailSend01Icon,
   CleanIcon,
+  UserQuestion01Icon,
   Invoice02Icon,
   DragDropVerticalIcon,
 } from "@hugeicons/core-free-icons"
@@ -56,7 +58,7 @@ import { useUnread } from "@/lib/mail"
 import { IconTip } from "@/components/icon-tip"
 import { SidebarEditor } from "@/components/sidebar-editor"
 
-export type MailView = "inbox" | "drafts" | "parcels" | "invoices" | "snoozed" | "scheduled" | "senders" | MailFolder
+export type MailView = "inbox" | "screener" | "drafts" | "parcels" | "invoices" | "snoozed" | "scheduled" | "senders" | MailFolder
 
 export const FOLDER_ICONS: Record<MailFolder, IconSvgElement> = {
   starred: StarIcon,
@@ -86,6 +88,7 @@ export type MailNavigation = {
   onDoneEditingSidebar: () => void
   /** One mailbox for the list in view, or every one, without leaving it. */
   onFilterAccount: (id: string) => void
+  onSelectScreener: () => void
   onSelectDrafts: () => void
   onSelectParcels: () => void
   onSelectInvoices: () => void
@@ -116,6 +119,7 @@ function readMoreOpen() {
 /** Each place's icon, here and where the sidebar is arranged. */
 export const PLACE_ICONS: Record<NavItem, IconSvgElement> = {
   inbox: InboxIcon,
+  screener: UserQuestion01Icon,
   starred: StarIcon,
   parcels: PackageIcon,
   invoices: Invoice02Icon,
@@ -134,6 +138,7 @@ export function usePlaceLabels(): Record<NavItem, string> {
   const t = useI18n().t
   return {
     inbox: t.inbox.allMailboxes,
+    screener: t.screener.title,
     starred: t.folders.starred,
     parcels: t.parcels.title,
     invoices: t.invoices.title,
@@ -171,6 +176,7 @@ function usePlaces(
     | "draftCount"
     | "composing"
     | "onSelectAccount"
+    | "onSelectScreener"
     | "onSelectDrafts"
     | "onSelectParcels"
     | "onSelectInvoices"
@@ -184,6 +190,8 @@ function usePlaces(
   const parcels = useParcels()
   const invoices = useInvoices()
   const tidy = useSenders()
+  const screener = useScreener()
+  const waiting = useScreenerList("", screener).data?.senders.length ?? 0
   const { snoozedCount, scheduledCount } = useLaterCounts()
   const unread = useUnread(true).data?.count
   const shownView: MailView | null = nav.composing ? null : nav.view
@@ -203,6 +211,15 @@ function usePlaces(
       count: unread ? { value: unread.toLocaleString(locale), label: t.emptyPane.unread(String(unread)) } : undefined,
       badge: !!unread,
       shown: true,
+    },
+    // Only with the screener on; the number is who still waits for a decision.
+    screener: {
+      icon: UserQuestion01Icon,
+      label: t.screener.title,
+      selected: shownView === "screener",
+      onSelect: nav.onSelectScreener,
+      count: waiting > 0 ? { value: String(waiting), label: t.screener.waiting(waiting) } : undefined,
+      shown: screener,
     },
     starred: folder("starred"),
     parcels: {
@@ -340,6 +357,7 @@ export function Sidebar({
   draftWaiting,
   composing,
   onSelectAccount,
+  onSelectScreener,
   onSelectDrafts,
   onSelectParcels,
   onSelectInvoices,
@@ -366,6 +384,7 @@ export function Sidebar({
     draftCount,
     composing,
     onSelectAccount,
+    onSelectScreener,
     onSelectDrafts,
     onSelectParcels,
     onSelectInvoices,
@@ -712,6 +731,7 @@ function SidebarRail({
 
 /** The sidebar's choices in one menu, for screens too narrow to keep it open. */
 /** Not an account id, which are UUIDs. */
+const SCREENER_CHOICE = "screener:"
 const DRAFTS_CHOICE = "drafts:"
 const PARCELS_CHOICE = "parcels:"
 const SNOOZED_CHOICE = "snoozed:"
@@ -723,6 +743,7 @@ const FOLDER_CHOICE = "folder:"
 /** Each place as a choice in the menu: the inbox is all mailboxes, "". */
 const MENU_CHOICES: Record<NavItem, string> = {
   inbox: "",
+  screener: SCREENER_CHOICE,
   starred: `${FOLDER_CHOICE}starred`,
   parcels: PARCELS_CHOICE,
   invoices: INVOICES_CHOICE,
@@ -742,6 +763,7 @@ export function MailMenu({
   view,
   draftCount,
   onSelectAccount,
+  onSelectScreener,
   onSelectDrafts,
   onSelectParcels,
   onSelectInvoices,
@@ -757,6 +779,7 @@ export function MailMenu({
   | "view"
   | "draftCount"
   | "onSelectAccount"
+  | "onSelectScreener"
   | "onSelectDrafts"
   | "onSelectParcels"
   | "onSelectInvoices"
@@ -770,6 +793,7 @@ export function MailMenu({
   const parcels = useParcels()
   const tidy = useSenders()
   const invoices = useInvoices()
+  const screener = useScreener()
   const layout = useSidebarLayout()
   const labels = usePlaceLabels()
   return (
@@ -784,6 +808,8 @@ export function MailMenu({
           value={
             view === "drafts"
               ? DRAFTS_CHOICE
+              : view === "screener"
+                ? SCREENER_CHOICE
               : view === "parcels"
                 ? PARCELS_CHOICE
                 : view === "invoices"
@@ -800,6 +826,7 @@ export function MailMenu({
           }
           onValueChange={(value) => {
             if (value === DRAFTS_CHOICE) onSelectDrafts()
+            else if (value === SCREENER_CHOICE) onSelectScreener()
             else if (value === PARCELS_CHOICE) onSelectParcels()
             else if (value === INVOICES_CHOICE) onSelectInvoices()
             else if (value === SNOOZED_CHOICE) onSelectSnoozed()
@@ -810,7 +837,7 @@ export function MailMenu({
           }}
         >
           {[...layout.main, ...layout.more].map((id) => {
-            if ((id === "parcels" && !parcels) || (id === "invoices" && !invoices) || (id === "senders" && !tidy))
+            if ((id === "parcels" && !parcels) || (id === "invoices" && !invoices) || (id === "senders" && !tidy) || (id === "screener" && !screener))
               return null
             return (
               <DropdownMenuRadioItem key={id} value={MENU_CHOICES[id]}>

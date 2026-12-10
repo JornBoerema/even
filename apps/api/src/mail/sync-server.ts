@@ -17,6 +17,7 @@ import {
   type MailViewer,
 } from "./accounts-server"
 import { isNews, pushEnabled, pushNewMail } from "./push-server"
+import { screenedIds, sweepBlocked } from "./screener-server"
 import type { mailBackfill } from "../../trigger/mail-backfill"
 
 /** How far back mail is kept: a year, for every synced folder. */
@@ -81,11 +82,17 @@ async function applyPage(account: MailAccount, splits: MailSplit[], page: SyncPa
   for (const accountId of new Set(news.map((row) => row.accountId))) {
     const here = news.filter((row) => row.accountId === accountId)
     for (const userId of await listeningUsers(accountId))
-      await pushNewMail(userId, here).catch((error) =>
+      await pushUnscreened(userId, here).catch((error) =>
         console.error("Push for new mail failed", error instanceof Error ? error.message : "unknown")
       )
   }
   return rows.length + page.removals.length
+}
+
+/** Rings for new mail, except what the user's screener holds back: a stranger doesn't get to ring. */
+async function pushUnscreened(userId: string, mail: Parameters<typeof pushNewMail>[1]) {
+  const held = await screenedIds(userId, mail.map((item) => item.id))
+  await pushNewMail(userId, mail.filter((item) => !held.has(item.id)))
 }
 
 /** Rows from the abandoned sync could never be corrected, so a full sync starts empty. */
@@ -151,6 +158,11 @@ export async function syncMailbox(account: MailAccount): Promise<MailSyncResult>
     : account
   if (!holder) throw new MailAccountNotFoundError()
   const result = await syncRound(holder)
+  // New mail from someone blocked is put away at the provider too, so it is gone everywhere.
+  if (result.changed > 0)
+    await splitsOf(holder.id)
+      .then((splits) => sweepBlocked([holder.id, ...splits.map((split) => split.id)]))
+      .catch((error) => console.error("Putting away blocked mail failed", error instanceof Error ? error.message : "unknown"))
   // Not caught up: how much is in, so the app can show how far along it is.
   return result.done ? result : { ...result, stored: await stored(account.id) }
 }

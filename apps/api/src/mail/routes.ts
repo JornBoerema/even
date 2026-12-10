@@ -27,6 +27,7 @@ import { languageOf, msg } from "../i18n"
 import { defer } from "../lib/defer"
 import { report } from "../lib/report"
 import { actOnSender, listSenders, senderConversations } from "./senders-server"
+import { blockSender, decide, listRules, listScreened } from "./screener-server"
 import { mailChannel, notifyMailChanged, realtimeEnabled, sealChannel } from "../lib/realtime"
 import { every } from "hono/combine"
 import { canUse, requireAppAccess } from "../lib/access"
@@ -310,6 +311,7 @@ const preferencesBody = z
     todos: z.boolean(),
     pins: z.boolean(),
     replySuggestions: z.boolean(),
+    screener: z.boolean(),
     sidebar: z
       .object({ main: z.array(z.enum(NAV_ITEMS)).max(20), more: z.array(z.enum(NAV_ITEMS)).max(20), hidden: z.array(z.enum(NAV_ITEMS)).max(20) })
       .nullable(),
@@ -871,6 +873,35 @@ mailRoutes.post("/senders/action", requireTrustedOrigin, requireSession, async (
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
     return c.json(await actOnSender(await viewerOf(c), body.email, body.action, body.account), 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// The screener: senders the user doesn't know yet wait here until let in or blocked.
+mailRoutes.get("/screener", requireSession, async (c) =>
+  c.json({ senders: await listScreened(await viewerOf(c), c.req.query("account") || undefined) }, 200, noStore)
+)
+
+mailRoutes.get("/screener/rules", requireSession, async (c) =>
+  c.json({ rules: await listRules(c.get("session").user.id) }, 200, noStore)
+)
+
+const screenerBody = z.object({
+  email: z.email().max(320),
+  /** "forget" takes a decision back. */
+  decision: z.enum(["allowed", "blocked", "forget"]),
+})
+
+// Blocking also puts away what they sent, one round at a time: the app calls again while some remain.
+mailRoutes.post("/screener/decision", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, screenerBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const viewer = await viewerOf(c)
+    if (body.decision === "blocked") return c.json(await blockSender(viewer, body.email), 200, noStore)
+    await decide(viewer.userId, body.email, body.decision === "forget" ? null : body.decision)
+    return c.json({ handled: 0, remaining: 0 }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }

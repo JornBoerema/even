@@ -2,7 +2,16 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { Cancel01Icon, CheckmarkCircle02Icon, Loading03Icon, Mail01Icon, UserGroupIcon, UserIcon } from "@hugeicons/core-free-icons"
+import {
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  InboxIcon,
+  Loading03Icon,
+  Mail01Icon,
+  UserGroupIcon,
+  UserIcon,
+  UserQuestion01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { appUrl } from "@even/auth/client"
 import { Alert, AlertDescription } from "@even/ui/components/alert"
@@ -18,7 +27,7 @@ import { api } from "@/account/lib/api"
 import { authClient } from "@/account/lib/auth-client"
 import { useTitle } from "@/account/lib/use-title"
 
-type Step = "mailbox" | "details" | "team" | "done"
+type Step = "mailbox" | "screener" | "details" | "team" | "done"
 type Provider = "outlook" | "gmail"
 type ErrorCode = "denied" | "expired" | "session" | "missing_scope" | "admin_consent" | "failed"
 type Access = { access: boolean; requested: boolean; needsPlan?: boolean }
@@ -46,8 +55,8 @@ function signatureHtml(text: string) {
 }
 
 /**
- * The first-run steps for a new account: connect a mailbox, a name and a
- * signature, alone or with a team. Every step can be skipped; finishing or
+ * The first-run steps for a new account: connect a mailbox, whether new senders
+ * are screened first, a name and a signature, alone or with a team. Every step can be skipped; finishing or
  * skipping marks the account, so it opens straight in the apps from then on.
  */
 export function WelcomePage() {
@@ -62,9 +71,9 @@ function Welcome({ name }: { name: string }) {
   const [params, setParams] = useSearchParams()
   const [step, setStep] = useState<Step | null>(() => {
     const asked = params.get("step") as Step | null
-    if (asked && ["mailbox", "details", "team", "done"].includes(asked)) return asked
+    if (asked && ["mailbox", "screener", "details", "team", "done"].includes(asked)) return asked
     // Back from the provider with a mailbox: on to the next step.
-    return params.has("connected") ? "details" : null
+    return params.has("connected") ? "screener" : null
   })
   const [error] = useState(() => {
     const code = params.get("error") as ErrorCode | null
@@ -93,7 +102,7 @@ function Welcome({ name }: { name: string }) {
   // A failed check lets them try anyway: the API refuses outsiders itself.
   const canMail = mailAccess.data?.access ?? mailAccess.isError
   const inTeam = organizations.data?.some((organization) => !organization.personal) ?? false
-  const steps: Step[] = [...(canMail ? (["mailbox"] as const) : []), "details", ...(inTeam ? [] : (["team"] as const)), "done"]
+  const steps: Step[] = [...(canMail ? (["mailbox", "screener"] as const) : []), "details", ...(inTeam ? [] : (["team"] as const)), "done"]
   const current = step && steps.includes(step) ? step : steps[0]
   const index = steps.indexOf(current)
   const accounts = mailboxes.data ?? []
@@ -118,6 +127,7 @@ function Welcome({ name }: { name: string }) {
 
   let body: ReactNode
   if (current === "mailbox") body = <MailboxStep accounts={accounts} error={error} onNext={forward} />
+  else if (current === "screener") body = <ScreenerStep onNext={forward} />
   else if (current === "details")
     body = <DetailsStep name={name || accounts[0]?.displayName || ""} accounts={accounts} onNext={forward} />
   else if (current === "team") body = <TeamStep onNext={forward} />
@@ -279,6 +289,56 @@ function MailboxStep({ accounts, error, onNext }: { accounts: Mailbox[]; error: 
           {t.mailbox.later}
         </Button>
       )}
+    </>
+  )
+}
+
+/**
+ * Whether mail from someone new waits in the screener first. Chosen here, the
+ * screener starts now: everyone in the mailbox so far counts as known.
+ */
+function ScreenerStep({ onNext }: { onNext: () => void }) {
+  const { t: all, locale } = useI18n()
+  const t = all.welcome.screener
+  const [choice, setChoice] = useState<"screen" | "all" | null>(null)
+  const save = useMutation({
+    mutationFn: () =>
+      api("/api/mail/preferences", { method: "PATCH", json: { screener: choice === "screen" }, language: locale }),
+    onSuccess: onNext,
+    onError: (failure) => toast.error(failure.message || all.common.noConnection),
+  })
+  const options = [
+    { id: "screen" as const, icon: UserQuestion01Icon, title: t.screen, description: t.screenHelp },
+    { id: "all" as const, icon: InboxIcon, title: t.all, description: t.allHelp },
+  ]
+
+  return (
+    <>
+      <StepHeader title={t.title} description={t.description} />
+      <div className="welcome-choices" role="radiogroup" aria-label={t.title}>
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={choice === option.id}
+            className={cn("welcome-choice", choice === option.id && "is-selected")}
+            onClick={() => setChoice(option.id)}
+          >
+            <HugeiconsIcon icon={option.icon} strokeWidth={1.75} className="size-5" />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium">{option.title}</span>
+              <span className="text-sm text-muted-foreground">{option.description}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <Button disabled={!choice || save.isPending} onClick={() => save.mutate()}>
+        {save.isPending && (
+          <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="animate-spin" data-icon="inline-start" />
+        )}
+        {all.welcome.next}
+      </Button>
     </>
   )
 }

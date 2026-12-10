@@ -17,6 +17,8 @@ import {
 } from "@even/mail-core/types"
 import { UnsupportedActionError, type MailMessageFolder } from "@even/mail-core/provider"
 import { defer } from "../lib/defer"
+import { screened, screeningOf } from "./screener-sql"
+import { screenedUnread } from "./screener-server"
 import {
   ownedAccount,
   visibleAccountIds,
@@ -80,7 +82,13 @@ export async function listThreads(
     ? Prisma.sql`AND (received_at < ${position.receivedAt} OR (received_at = ${position.receivedAt} AND id < ${position.id}))`
     : Prisma.empty
 
+  // With the screener on, mail from senders the user doesn't know yet stays out of the inbox.
+  const screening = folder === "inbox" ? await screeningOf(viewer.userId) : null
+  const withScreening = screening ? Prisma.sql`WITH ${screening.cte}` : Prisma.empty
+  const unscreened = screening ? Prisma.sql`AND NOT ${screened("m")}` : Prisma.empty
+
   const rows = await getDb().$queryRaw<ThreadRow[]>`
+    ${withScreening}
     SELECT id,
       account_id AS "accountId",
       subject,
@@ -100,8 +108,8 @@ export async function listThreads(
         bool_and(is_read) OVER conversation AS all_read,
         bool_or(is_starred) OVER conversation AS any_starred,
         bool_or(has_attachments) OVER conversation AS any_attachment
-      FROM mail_messages
-      WHERE account_id IN (${Prisma.join(accountIds)}) ${folderFilter} ${pinnedFilter}
+      FROM mail_messages m
+      WHERE account_id IN (${Prisma.join(accountIds)}) ${folderFilter} ${pinnedFilter} ${unscreened}
       WINDOW conversation AS (PARTITION BY account_id, coalesce(thread_id, id))
     ) grouped
     WHERE position = 1 ${after} ${starredOnly} ${unreadOnly ? Prisma.sql`AND NOT all_read` : Prisma.empty}
@@ -152,7 +160,9 @@ export async function unreadSummary(viewer: MailViewer) {
     })
   )
   const { threads } = await listThreads(viewer, { unreadOnly: true, limit: 5 })
-  return { count: counts.reduce((sum, count) => sum + count, 0), latest: threads }
+  // The providers count what waits in the screener too; the badge is about the inbox as shown here.
+  const waiting = await screenedUnread(viewer.userId, [...visible])
+  return { count: Math.max(0, counts.reduce((sum, count) => sum + count, 0) - waiting), latest: threads }
 }
 
 /**

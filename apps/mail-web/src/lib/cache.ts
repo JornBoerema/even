@@ -39,6 +39,7 @@ const KEPT = new Set([
   "mail-shipments",
   "mail-invoices",
   "mail-senders",
+  "mail-screener",
   "mail-snoozes",
   "mail-scheduled",
 ])

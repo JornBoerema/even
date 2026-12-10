@@ -5,6 +5,7 @@ import {
   FilterMailRemoveIcon,
   MailOpen01Icon,
 } from "@hugeicons/core-free-icons"
+import type { ReactNode } from "react"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { Skeleton } from "@even/ui/components/skeleton"
@@ -26,7 +27,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   )
 }
 
-function Action({
+export function SenderPaneAction({
   icon,
   label,
   destructive,
@@ -62,14 +63,17 @@ export function SenderPane({
   onOpenThread,
   onUnsubscribe,
   onAct,
+  actions,
 }: {
   sender: MailSenderView
   accountId: string
   onBack: () => void
   onOpenThread: (thread: MailThreadView) => void
-  onUnsubscribe: () => void
+  onUnsubscribe?: () => void
   /** Archive and trash ask first; read goes straight away. */
-  onAct: (action: SenderAction) => void
+  onAct?: (action: SenderAction) => void
+  /** The screener's own choices, in place of the tidying ones. */
+  actions?: ReactNode
 }) {
   const { t: strings, locale } = useI18n()
   const t = strings.senders
@@ -102,10 +106,15 @@ export function SenderPane({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Action icon={FilterMailRemoveIcon} label={t.unsubscribe} onClick={onUnsubscribe} />
-            {sender.unread > 0 && <Action icon={MailOpen01Icon} label={t.readAll} onClick={() => onAct("read")} />}
-            <Action icon={ArchiveIcon} label={t.archiveAll} onClick={() => onAct("archive")} />
-            <Action icon={Delete02Icon} label={t.trashAll} destructive onClick={() => onAct("trash")} />
+            {actions}
+            {!actions && (
+              <>
+            <SenderPaneAction icon={FilterMailRemoveIcon} label={t.unsubscribe} onClick={() => onUnsubscribe?.()} />
+            {sender.unread > 0 && <SenderPaneAction icon={MailOpen01Icon} label={t.readAll} onClick={() => onAct?.("read")} />}
+            <SenderPaneAction icon={ArchiveIcon} label={t.archiveAll} onClick={() => onAct?.("archive")} />
+            <SenderPaneAction icon={Delete02Icon} label={t.trashAll} destructive onClick={() => onAct?.("trash")} />
+              </>
+            )}
           </div>
 
           <section aria-labelledby="sender-conversations" className="flex flex-col gap-1">

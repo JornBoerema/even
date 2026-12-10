@@ -274,6 +274,14 @@ export const en = {
       privacy: "Your mail stays with Microsoft or Google. Even only reads and sends it on your behalf.",
       later: "Do this later",
     },
+    screener: {
+      title: "Who gets into your inbox?",
+      description: "Mail from someone you don't know yet can wait apart first, until you choose: let them in or block them. You can change this later in the settings.",
+      screen: "Screen new senders first",
+      screenHelp: "Whoever mailed you before comes in as usual. Only who is new waits in the screener.",
+      all: "Everything in my inbox",
+      allHelp: "Everyone goes straight to your inbox, as you are used to.",
+    },
     details: {
       title: "What's your name?",
       description: "It shows on your messages and in shared lists.",

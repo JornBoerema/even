@@ -28,6 +28,9 @@ import {
   CleanIcon,
   PackageIcon,
   File01Icon,
+  UserBlock01Icon,
+  UserCheck01Icon,
+  UserQuestion01Icon,
 } from "@hugeicons/core-free-icons"
 import { MailboxFilter } from "@/components/mailbox-filter"
 import { canPin, usePin, usePinned } from "@/lib/pins"
@@ -77,7 +80,8 @@ import { formatMoment, useScheduled, useScheduledActions, useSnoozes, useUnsnooz
 import { toast } from "sonner"
 import { WhenPicker } from "@/components/when-picker"
 import { nameOf, useSenderList, useTidy, type SenderAction } from "@/lib/senders"
-import { SenderPane } from "@/components/sender-pane"
+import { SenderPane, SenderPaneAction } from "@/components/sender-pane"
+import { useScreenerDecision, useScreenerList } from "@/lib/screener"
 import { InvoiceStatus } from "@/components/invoices"
 import { formatMoney, isOpen, useInvoiceList } from "@/lib/invoices"
 import {
@@ -497,6 +501,46 @@ function SenderRow({
         <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <span className="min-w-0 truncate">{sender.email}</span>
           {sender.unread > 0 && <span className="shrink-0">· {t.unread(sender.unread)}</span>}
+        </span>
+      </button>
+      <RowActions actions={actions} />
+    </li>
+  )
+}
+
+/** Someone new, waiting in the screener: who they are and what they wrote, with letting in and blocking on hover. */
+function ScreenerRow({
+  sender,
+  selected,
+  onOpen,
+  actions,
+}: {
+  sender: MailSenderView
+  selected: boolean
+  onOpen: () => void
+  actions: { icon: IconSvgElement; label: string; run: () => void; destructive?: boolean }[]
+}) {
+  const { t, locale } = useI18n()
+  return (
+    <li className="group relative">
+      <button
+        type="button"
+        aria-current={selected ? "true" : undefined}
+        onClick={onOpen}
+        className={cn(
+          "flex w-full flex-col gap-0.5 rounded-lg py-2 pr-2.5 pl-8 text-left text-sm transition-colors outline-none select-none focus-visible:bg-accent",
+          selected ? "bg-accent" : "group-hover:bg-accent/60"
+        )}
+      >
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-medium">{sender.name ?? sender.email}</span>
+          <span className={cn("shrink-0 text-xs text-muted-foreground tabular-nums", UNDER_ACTIONS)}>
+            {shortDate(sender.latest, locale)}
+          </span>
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+          <span className="min-w-0 truncate">{sender.thread?.subject || sender.email}</span>
+          {sender.messages > 1 && <span className="shrink-0">· {t.senders.messages(sender.messages)}</span>}
         </span>
       </button>
       <RowActions actions={actions} />
@@ -925,8 +969,10 @@ export function InboxPage({
   const showScheduled = navigation.view === "scheduled"
   const showSenders = navigation.view === "senders"
   const showInvoices = navigation.view === "invoices"
+  const showScreener = navigation.view === "screener"
   // These lists aren't the folder's conversations: nothing to select there.
-  const listOfOthers = showDrafts || showParcels || showInvoices || showSnoozed || showScheduled || showSenders
+  const listOfOthers =
+    showDrafts || showParcels || showInvoices || showSnoozed || showScheduled || showSenders || showScreener
   const snoozes = useSnoozes()
   const scheduled = useScheduled()
   const unsnooze = useUnsnooze()
@@ -976,7 +1022,14 @@ export function InboxPage({
   // Archive and trash ask first, from the list or the sender pane.
   const [confirming, setConfirming] = useState<{ sender: MailSenderView; action: "archive" | "trash" } | null>(null)
   const [pickedSender, setPickedSender] = useState<string | null>(null)
-  const paneSender = showSenders ? senders.data?.senders.find((item) => item.email === pickedSender) : undefined
+  const waiting = useScreenerList(accountId, showScreener)
+  const screen = useScreenerDecision()
+  // Tidy up and the screener each show a sender in the reading pane.
+  const paneSender = showSenders
+    ? senders.data?.senders.find((item) => item.email === pickedSender)
+    : showScreener
+      ? waiting.data?.senders.find((item) => item.email === pickedSender)
+      : undefined
   const actOnSender = (target: MailSenderView, action: SenderAction) =>
     action === "read" ? tidy.act.mutate({ sender: target, action }) : setConfirming({ sender: target, action })
   const { mutate: runAction } = useThreadAction()
@@ -1176,6 +1229,8 @@ export function InboxPage({
                       ? strings.later.scheduledTitle
                       : showSenders
                         ? strings.senders.title
+                        : showScreener
+                          ? strings.screener.title
                         : folder
                   ? strings.folders[folder]
                   : (selectedAccount?.email ?? t.title)}
@@ -1320,6 +1375,34 @@ export function InboxPage({
               {invoiceList.data && !invoiceList.data.complete && invoiceRows.length > 0 && (
                 <p className="px-4 pb-3 pl-10 text-xs text-muted-foreground">{strings.invoices.stillReading}</p>
               )}
+            </>
+          ) : showScreener ? (
+            <>
+              {waiting.isPending && <ListSkeleton />}
+              {waiting.isError && <p className="p-4 pl-8 text-sm text-destructive">{strings.screener.loadFailed}</p>}
+              {waiting.isSuccess && waiting.data.senders.length === 0 && (
+                <ListEmpty icon={UserQuestion01Icon} title={strings.screener.emptyTitle}>
+                  {strings.screener.empty}
+                </ListEmpty>
+              )}
+              <ul className="flex flex-col gap-0.5 px-2 pb-2">
+                {waiting.data?.senders.map((sender) => (
+                  <ScreenerRow
+                    key={sender.email}
+                    sender={sender}
+                    selected={!open && sender.email === pickedSender}
+                    onOpen={() => {
+                      // A sender opens their pane, not a mail; their mail opens from there.
+                      onOpen(null)
+                      setPickedSender(sender.email)
+                    }}
+                    actions={[
+                      { icon: UserCheck01Icon, label: strings.screener.allow, run: () => screen.mutate({ sender, decision: "allowed" }) },
+                      { icon: UserBlock01Icon, label: strings.screener.block, run: () => screen.mutate({ sender, decision: "blocked" }), destructive: true },
+                    ]}
+                  />
+                ))}
+              </ul>
             </>
           ) : showSenders ? (
             <>
@@ -1660,6 +1743,29 @@ export function InboxPage({
               onOpen(null)
             }}
           />
+        ) : paneSender && showScreener ? (
+          <SenderPane
+            key={paneSender.email}
+            sender={paneSender}
+            accountId={accountId}
+            onBack={() => setPickedSender(null)}
+            onOpenThread={onOpen}
+            actions={
+              <>
+                <SenderPaneAction
+                  icon={UserCheck01Icon}
+                  label={strings.screener.allow}
+                  onClick={() => screen.mutate({ sender: paneSender, decision: "allowed" })}
+                />
+                <SenderPaneAction
+                  icon={UserBlock01Icon}
+                  label={strings.screener.block}
+                  destructive
+                  onClick={() => screen.mutate({ sender: paneSender, decision: "blocked" })}
+                />
+              </>
+            }
+          />
         ) : paneSender ? (
           <SenderPane
             key={paneSender.email}
@@ -1672,6 +1778,8 @@ export function InboxPage({
           />
         ) : showSenders && !composerVisible ? (
           <p className="m-auto max-w-xs px-6 text-center text-sm text-muted-foreground">{strings.senders.pickOne}</p>
+        ) : showScreener && !composerVisible ? (
+          <p className="m-auto max-w-xs px-6 text-center text-sm text-muted-foreground">{strings.screener.pickOne}</p>
         ) : (
           !composerVisible && <EmptyPane />
         )}

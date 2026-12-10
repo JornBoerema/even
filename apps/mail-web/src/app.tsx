@@ -10,7 +10,7 @@ import { useOrganizations } from "@even/ui/components/organizations"
 import type { MailThreadView } from "@even/mail-core/types"
 import { linkedSettingsPage, MailSettings } from "@/components/mail-settings"
 import { useDesktopSettings } from "@even/ui/components/desktop-settings"
-import { useInvoices, useParcels, usePreferencesSync, useSenders } from "@/lib/preferences"
+import { useInvoices, useParcels, usePreferencesSync, useScreener, useSenders } from "@/lib/preferences"
 import { useMailSearchCommands } from "@/components/mail-search-commands"
 import { useShellSearch } from "@even/ui/components/shell-search"
 import { ShortcutsSpotlight } from "@/components/shortcuts-spotlight"
@@ -60,10 +60,16 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
   const parcels = useParcels()
   const tidy = useSenders()
   const invoices = useInvoices()
+  const screener = useScreener()
   useEffect(() => {
-    if ((!parcels && view === "parcels") || (!tidy && view === "senders") || (!invoices && view === "invoices"))
+    if (
+      (!parcels && view === "parcels") ||
+      (!tidy && view === "senders") ||
+      (!invoices && view === "invoices") ||
+      (!screener && view === "screener")
+    )
       setView("inbox")
-  }, [parcels, tidy, invoices, view])
+  }, [parcels, tidy, invoices, screener, view])
   // A new key starts a fresh composer, for a new message or another draft.
   const [compose, setCompose] = useState<{ key: number; draft: DraftRef | null } | null>(null)
   const [composeDraftId, setComposeDraftId] = useState<string | null>(null)
@@ -253,6 +259,12 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
       setFilter("")
       setOpen(null)
       setView("scheduled")
+    },
+    onSelectScreener: () => {
+      setComposeHidden(true)
+      setFilter("")
+      setOpen(null)
+      setView("screener")
     },
     // Tidy up keeps the chosen mailbox: tidying one at a time is common.
     onSelectSenders: () => {

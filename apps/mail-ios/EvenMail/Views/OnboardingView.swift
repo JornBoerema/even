@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The first-run steps of a new account (`apps/app-web/src/account/pages/
-/// welcome.tsx`): a mailbox, a name and signature, alone or with a team, done.
+/// welcome.tsx`): a mailbox, whether new senders are screened first, a name and
+/// signature, alone or with a team, done.
 /// Every step can be skipped.
 struct OnboardingView: View {
-    enum Step: Int, CaseIterable { case mailbox, details, team, done }
+    enum Step: Int, CaseIterable { case mailbox, screener, details, team, done }
 
     let user: SessionUser
 
@@ -16,6 +17,8 @@ struct OnboardingView: View {
     @State private var ready = false
     @State private var name: String
     @State private var signature = ""
+    /// Nil until chosen: the screener is asked, not assumed.
+    @State private var screening: Bool?
     @State private var withTeam = false
     @State private var teamName = ""
     @State private var invites = ""
@@ -37,6 +40,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     switch step {
                     case .mailbox: mailbox
+                    case .screener: screener
                     case .details: details
                     case .team: team
                     case .done: done
@@ -202,6 +206,18 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder
+    private var screener: some View {
+        heading(
+            t("Who gets into your inbox?", "Wie mag in je inbox?"),
+            t("Mail from someone you don't know yet can wait apart first, until you choose: let them in or block them. You can change this later in the settings.", "Mail van iemand die je nog niet kent kan eerst apart wachten, tot jij kiest: toelaten of blokkeren. Later aan te passen in de instellingen.")
+        )
+        VStack(spacing: 10) {
+            choice(icon: "user-question-01", title: t("Screen new senders first", "Nieuwe afzenders eerst screenen"), text: t("Whoever mailed you before comes in as usual.", "Wie je al mailde komt gewoon binnen."), selected: screening == true) { screening = true }
+            choice(icon: "inbox", title: t("Everything in my inbox", "Alles in mijn inbox"), text: t("Everyone goes straight to your inbox.", "Iedereen komt meteen in je inbox."), selected: screening == false) { screening = false }
+        }
+    }
+
+    @ViewBuilder
     private var team: some View {
         heading(
             t("Alone or with a team?", "Alleen of met een team?"),
@@ -289,7 +305,7 @@ struct OnboardingView: View {
         ready = true
         if Demo.enabled {
             store.access = Access(access: true, requested: false)
-            if let wanted = ["welcome-details": Step.details, "welcome-team": .team, "welcome-done": .done][ProcessInfo.processInfo.environment["EVEN_STEP"] ?? ""] { step = wanted }
+            if let wanted = ["welcome-screener": Step.screener, "welcome-details": .details, "welcome-team": .team, "welcome-done": .done][ProcessInfo.processInfo.environment["EVEN_STEP"] ?? ""] { step = wanted }
             return
         }
         await store.checkAccess()
@@ -299,7 +315,7 @@ struct OnboardingView: View {
         }
         var list = Step.allCases
         // Without access there is no mailbox to connect yet.
-        if store.access?.access == false { list.removeAll { $0 == .mailbox } }
+        if store.access?.access == false { list.removeAll { $0 == .mailbox || $0 == .screener } }
         // Someone invited into a team already has one.
         if orgs.all.contains(where: { !$0.personal }) { list.removeAll { $0 == .team } }
         steps = list
@@ -316,6 +332,7 @@ struct OnboardingView: View {
     }
 
     private struct NameChange: Encodable { let name: String }
+    private struct ScreenerChoice: Encodable { let screener: Bool }
 
     private func next() async {
         error = nil
@@ -326,6 +343,9 @@ struct OnboardingView: View {
             switch step {
             case .mailbox:
                 break
+            case .screener:
+                guard let screening else { throw APIError(message: t("Choose one of the two.", "Kies een van de twee."), status: 0) }
+                try await API.run("/api/mail/preferences", ScreenerChoice(screener: screening), method: "PATCH")
             case .details:
                 let wanted = name.trimmed
                 if !wanted.isEmpty, wanted != user.name {

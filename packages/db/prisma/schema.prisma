@@ -44,6 +44,7 @@ model User {
   appAccessRequests      AppAccessRequest[]
   mailPreferences        MailPreferences?
   mailSnoozes            MailSnooze[]
+  mailSenderRules        MailSenderRule[]
   mailPushDevices        MailPushDevice[]
   mailScheduledSends     MailScheduledSend[]
   mailRecognitionReports MailRecognitionReport[]
@@ -637,6 +638,21 @@ model MailRecognitionReport {
   @@map("mail_recognition_reports")
 }
 
+/// What the user decided about a sender in the screener: let in, or blocked.
+/// Senders nobody decided on have no row.
+model MailSenderRule {
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The sender's address, lowercased.
+  email     String
+  /// "allowed" or "blocked".
+  decision  String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([userId, email])
+  @@map("mail_sender_rules")
+}
+
 /// A conversation put away until later: archived at the provider, and moved
 /// back to the inbox at `until`. Kept a while after waking, so the inbox can
 /// show it on top until it is read.
@@ -843,6 +859,10 @@ model MailPreferences {
   pins             Boolean  @default(true)
   /// Three replies written by a model, under mail that asks for an answer.
   replySuggestions Boolean  @default(true) @map("reply_suggestions")
+  /// The screener: mail from someone new waits apart from the inbox until they are let in or blocked.
+  screener         Boolean  @default(false)
+  /// When the screener was turned on: whoever mailed before then is known.
+  screenerSince    DateTime? @map("screener_since")
   /// The sidebar as arranged: { main, more, hidden }, each a list of places; null is the default.
   sidebar          Json?
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")

@@ -12,6 +12,7 @@ struct PlaceView: View {
         case .invoices: InvoicesView()
         case .scheduled: ScheduledView()
         case .senders: SendersView()
+        case .screener: ScreenerView()
         default: ThreadListView(place: place)
         }
     }
@@ -684,6 +685,212 @@ private struct SenderSheet: View {
             store.show(none)
         } catch {
             store.show(error)
+        }
+    }
+}
+
+// MARK: Screener
+
+/// Who waits in the screener: senders the user doesn't know yet, each to let in
+/// or block (the screener list in `pages/inbox.tsx`).
+struct ScreenerView: View {
+    @Environment(MailStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @State private var senders: [Sender] = []
+    @State private var loaded = false
+    @State private var error: String?
+    @State private var picked: Sender?
+
+    private struct Answer: Decodable { let senders: [Sender] }
+
+    var body: some View {
+        List {
+            if loaded, !senders.isEmpty {
+                Text(t("New senders wait here until you choose. Swipe, or tap to see what they sent.", "Nieuwe afzenders wachten hier tot je kiest. Veeg, of tik om te zien wat ze stuurden."))
+                    .font(.inter(14, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .placeRow()
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            }
+            ForEach(senders) { sender in
+                Button { picked = sender } label: {
+                    HStack(spacing: 12) {
+                        ContactAvatar(name: sender.name, email: sender.email, size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(sender.label)
+                                    .font(.inter(16, sender.unread > 0 ? .semibold : .medium))
+                                    .foregroundStyle(Theme.foreground)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(shortDate(sender.latest))
+                                    .font(.inter(12.5, relativeTo: .caption))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Theme.mutedForeground)
+                            }
+                            Text(Self.line(sender))
+                                .font(.inter(14, relativeTo: .subheadline))
+                                .foregroundStyle(Theme.mutedForeground)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .placeRow()
+                .swipeActions(edge: .leading) {
+                    Button { decide("allowed", sender) } label: {
+                        Label { Text(t("Let in", "Toelaten")) } icon: { Image("hi-user-check-01") }
+                    }
+                    .tint(ParcelsView.tone("delivered"))
+                }
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) { decide("blocked", sender) } label: {
+                        Label { Text(t("Block", "Blokkeren")) } icon: { Image("hi-user-block-01") }
+                    }
+                }
+            }
+        }
+        .placeChrome(.screener)
+        .overlay {
+            if !loaded {
+                if let error { EmptyState(icon: "cloud-alert", title: t("Could not load the screener", "De screener kon niet geladen worden"), text: error) } else { ProgressView() }
+            } else if senders.isEmpty {
+                EmptyState(icon: "user-question-01", title: t("Nobody is waiting", "Niemand wacht"), text: t("Mail from someone you don't know yet comes here first, until you choose: let them in or block them.", "Mail van iemand die je nog niet kent komt hier eerst, tot je kiest: toelaten of blokkeren."))
+            }
+        }
+        .refreshable { await load() }
+        .task(id: store.accountFilter) { await load() }
+        .sheet(item: $picked, onDismiss: { Task { await load() } }) { sender in
+            ScreenerSheet(sender: sender).environment(store).environment(navigator)
+        }
+    }
+
+    /// What they wrote about, and how much of it there is.
+    static func line(_ sender: Sender) -> String {
+        let subject = sender.thread?.subject.isEmpty == false ? sender.thread!.subject : sender.email
+        return sender.messages > 1 ? "\(subject) · \(t("\(sender.messages) messages", "\(sender.messages) berichten"))" : subject
+    }
+
+    private func decide(_ decision: String, _ sender: Sender) {
+        // Gone from the list at once; a failure brings them back with the next load.
+        withAnimation { senders.removeAll { $0.email == sender.email } }
+        Task {
+            _ = await store.decide(decision, email: sender.email, name: sender.label)
+            if !Demo.enabled { await load() }
+        }
+    }
+
+    private func load() async {
+        if Demo.enabled {
+            if !loaded { senders = Demo.waiting }
+            loaded = true
+            return
+        }
+        do {
+            let query = store.accountFilter.isEmpty ? "" : "?account=\(store.accountFilter.queryEncoded)"
+            let answer: Answer = try await API.get("/api/mail/screener\(query)")
+            senders = answer.senders
+            loaded = true
+        } catch {
+            self.error = errorText(error)
+        }
+    }
+}
+
+/// One sender who waits: what they sent, and the choice (`SenderPane` with the
+/// screener's actions in `pages/inbox.tsx`).
+private struct ScreenerSheet: View {
+    let sender: Sender
+
+    @Environment(MailStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.dismiss) private var dismiss
+    @State private var threads: [MailThread]?
+    @State private var busy = false
+
+    private struct Threads: Decodable { let threads: [MailThread] }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 12) {
+                        ContactAvatar(name: sender.name, email: sender.email, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sender.label).font(.inter(18, .semibold, relativeTo: .headline)).foregroundStyle(Theme.foreground)
+                            Text("\(sender.email) · \(SendersView.count(sender))")
+                                .font(.inter(13, relativeTo: .footnote))
+                                .foregroundStyle(Theme.mutedForeground)
+                        }
+                        .lineLimit(1)
+                    }
+                    if busy {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else {
+                        HStack(spacing: 8) {
+                            OutlineButton(title: t("Let in", "Toelaten"), icon: "user-check-01") { decide("allowed") }
+                            OutlineButton(title: t("Block", "Blokkeren"), icon: "user-block-01", destructive: true) { decide("blocked") }
+                        }
+                    }
+                    Text(t("Let in, their mail goes to your inbox. Blocked, it is archived and marked as read, at Gmail or Outlook too.", "Toegelaten komt hun mail in je inbox. Geblokkeerd wordt die gearchiveerd en als gelezen gemarkeerd, ook bij Gmail of Outlook."))
+                        .font(.inter(13, relativeTo: .footnote))
+                        .foregroundStyle(Theme.mutedForeground)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(t("What they sent", "Wat ze stuurden"))
+                            .font(.inter(13, .medium, relativeTo: .footnote))
+                            .foregroundStyle(Theme.mutedForeground)
+                        if let threads {
+                            ForEach(threads) { thread in
+                                Button {
+                                    dismiss()
+                                    // Once this sheet is gone, the conversation opens on top of the list.
+                                    Task {
+                                        try? await Task.sleep(nanoseconds: 450_000_000)
+                                        navigator.reading = thread
+                                    }
+                                } label: {
+                                    ThreadRow(thread: thread, mailbox: nil).padding(.leading, -8)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle("Screener")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button(t("Done", "Klaar")) { dismiss() }.font(.inter(16, .medium)) }
+            }
+        }
+        .overlay(alignment: .bottom) { ToastView().environment(store) }
+        .task { await load() }
+    }
+
+    private func load() async {
+        if Demo.enabled {
+            threads = sender.thread.map { [$0] } ?? []
+            return
+        }
+        let account = store.accountFilter.isEmpty ? "" : "&account=\(store.accountFilter.queryEncoded)"
+        let answer: Threads? = try? await API.get("/api/mail/senders/conversations?email=\(sender.email.queryEncoded)\(account)")
+        threads = answer?.threads ?? []
+    }
+
+    private func decide(_ decision: String) {
+        busy = true
+        Task {
+            let done = await store.decide(decision, email: sender.email, name: sender.label)
+            busy = false
+            if done { dismiss() }
         }
     }
 }

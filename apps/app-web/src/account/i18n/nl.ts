@@ -276,6 +276,14 @@ export const nl: typeof en = {
       privacy: "Je mail blijft bij Microsoft of Google. Even leest en verstuurt hem alleen namens jou.",
       later: "Later doen",
     },
+    screener: {
+      title: "Wie mag in je inbox?",
+      description: "Mail van iemand die je nog niet kent kan eerst apart wachten, tot jij kiest: toelaten of blokkeren. Later aan te passen in de instellingen.",
+      screen: "Nieuwe afzenders eerst screenen",
+      screenHelp: "Wie je al mailde komt gewoon binnen. Alleen wie nieuw is wacht in de screener.",
+      all: "Alles in mijn inbox",
+      allHelp: "Iedereen komt meteen in je inbox, zoals je gewend bent.",
+    },
     details: {
       title: "Hoe heet je?",
       description: "Je naam staat bij je berichten en in gedeelde lijsten.",

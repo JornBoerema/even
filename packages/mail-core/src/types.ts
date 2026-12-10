@@ -362,6 +362,9 @@ export type MailSenderView = {
   thread: MailThreadView | null
 }
 
+/** What the user decided about a sender in the screener. */
+export type MailScreenerRule = { email: string; decision: "allowed" | "blocked"; createdAt: string }
+
 /** A snoozed conversation, as the Snoozed list and the inbox's top show it. */
 export type MailSnoozedView = { thread: MailThreadView; until: string }
 

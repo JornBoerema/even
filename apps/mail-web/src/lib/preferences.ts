@@ -221,6 +221,33 @@ export function useSenders() {
   return useSyncExternalStore(subscribe, readSenders)
 }
 
+const SCREENER_KEY = "even.mail.screener"
+
+function readScreener() {
+  try {
+    return localStorage.getItem(SCREENER_KEY) === "on"
+  } catch {
+    return false
+  }
+}
+
+/** Resolves once the account has it, so the lists can be fetched again as the screener leaves them. */
+export function setScreener(enabled: boolean) {
+  try {
+    if (enabled) localStorage.setItem(SCREENER_KEY, "on")
+    else localStorage.removeItem(SCREENER_KEY)
+  } catch {
+    // Storage can be blocked; the account still keeps the choice.
+  }
+  listeners.forEach((listener) => listener())
+  return pushPreference({ screener: enabled })
+}
+
+/** Off unless turned on: mail from someone new waits in the screener instead of the inbox. */
+export function useScreener() {
+  return useSyncExternalStore(subscribe, readScreener)
+}
+
 const INVOICES_KEY = "even.mail.invoices"
 
 function readInvoices() {
@@ -411,6 +438,7 @@ type AccountPreferences = {
   todos: boolean
   pins: boolean
   replySuggestions: boolean
+  screener: boolean
   sidebar: SidebarLayout | null
 }
 
@@ -429,6 +457,7 @@ function localPreferences(): AccountPreferences {
     todos: readTodos(),
     pins: readPins(),
     replySuggestions: readReplySuggestions(),
+    screener: readScreener(),
     sidebar: readSidebarSaved(),
   }
 }
@@ -452,6 +481,7 @@ function applyLocally(preferences: AccountPreferences) {
     set(TODOS_KEY, preferences.todos === false ? "off" : null)
     set(PINS_KEY, preferences.pins === false ? "off" : null)
     set(REPLY_SUGGESTIONS_KEY, preferences.replySuggestions === false ? "off" : null)
+    set(SCREENER_KEY, preferences.screener ? "on" : null)
     set(SIDEBAR_KEY, preferences.sidebar ? JSON.stringify(preferences.sidebar) : null)
   } catch {
     // Blocked storage: the account still has them; this browser uses the defaults.
@@ -460,7 +490,7 @@ function applyLocally(preferences: AccountPreferences) {
 }
 
 function pushPreference(change: Partial<AccountPreferences>) {
-  void api(PREFERENCES_URL, {
+  return api(PREFERENCES_URL, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(change),
