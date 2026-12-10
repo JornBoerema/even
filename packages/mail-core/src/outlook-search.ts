@@ -1,5 +1,5 @@
 import { cleanText, getJson } from "./http"
-import { GRAPH_BASE } from "./outlook-sync"
+import { OWN_BOX, type GraphBox } from "./outlook-sync"
 import { MAX_SEARCH_HITS, type MailSearchHit } from "./types"
 
 const ID_HEADER = { Prefer: 'IdType="ImmutableId"' }
@@ -18,19 +18,23 @@ type Found = {
 }
 
 /** Graph's keyword search over the whole mailbox, one line per conversation. */
-export async function searchOutlook(accessToken: string, query: string): Promise<Omit<MailSearchHit, "accountId">[]> {
+export async function searchOutlook(
+  accessToken: string,
+  query: string,
+  box: GraphBox = OWN_BOX
+): Promise<Omit<MailSearchHit, "accountId">[]> {
   // The value sits inside double quotes; Graph has no way to escape one there.
   const terms = query.replace(/["\\]/g, " ").trim()
   if (!terms) return []
   const [found, hidden] = await Promise.all([
     getJson<{ value?: Found[] }>(
-      `${GRAPH_BASE}/me/messages?$search=${encodeURIComponent(`"${terms}"`)}&$top=50&$select=${SELECT}`,
+      `${box.root}/messages?$search=${encodeURIComponent(`"${terms}"`)}&$top=50&$select=${SELECT}`,
       accessToken,
       ID_HEADER
     ),
     Promise.all(
       ["deleteditems", "junkemail"].map((name) =>
-        getJson<{ id: string }>(`${GRAPH_BASE}/me/mailFolders/${name}?$select=id`, accessToken, ID_HEADER)
+        getJson<{ id: string }>(`${box.root}/mailFolders/${name}?$select=id`, accessToken, ID_HEADER)
       )
     ),
   ])

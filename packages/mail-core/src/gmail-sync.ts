@@ -112,6 +112,7 @@ function toData(message: GmailMessage, folder: MailMessageFolder): MailMessageDa
     threadId: message.threadId ?? null,
     folder,
     to,
+    cc: splitAddresses(header("cc") ?? "").flatMap((item) => parseAddress(item).email ?? []),
     subject: cleanText(header("subject") ?? ""),
     snippet: cleanText(decodeEntities(message.snippet ?? "")),
     fromName: from.name && cleanText(from.name),

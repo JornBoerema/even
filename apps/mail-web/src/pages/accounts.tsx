@@ -13,6 +13,17 @@ import {
   AlertDialogTitle,
 } from "@even/ui/components/alert-dialog"
 import { Button } from "@even/ui/components/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@even/ui/components/dialog"
+import { Input } from "@even/ui/components/input"
+import { Label } from "@even/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@even/ui/components/select"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,7 +41,7 @@ import type {
 import { ACCOUNT_COLORS, AccountDot } from "@/components/account-dot"
 import { useI18n } from "@/i18n"
 import { api, ApiError, errorText } from "@/lib/api"
-import { ACCOUNTS_KEY, MESSAGES_KEY, useAccounts } from "@/lib/mail"
+import { ACCOUNTS_KEY, MESSAGES_KEY, UNREAD_KEY, useAccounts } from "@/lib/mail"
 
 const PROVIDER_NAMES: Record<MailProviderId, string> = { gmail: "Gmail", outlook: "Outlook" }
 
@@ -49,11 +60,15 @@ function useConnectResult() {
 
 function useConnect() {
   return useMutation({
-    mutationFn: async (provider: MailProviderId) => {
+    // `shared` is the address of a mailbox shared with whoever signs in.
+    mutationFn: async ({ provider, shared }: { provider: MailProviderId; shared?: string }) => {
       // The provider sends the browser back with a cookie session, which the
       // desktop app doesn't have, so mailboxes are connected on the web.
       if (isDesktop()) return { url: appUrl("mail", "/?settings=mailboxes"), external: true }
-      return api<{ url: string }>(`/api/mail/connect/${provider}`, { method: "POST" })
+      return api<{ url: string }>(`/api/mail/connect/${provider}`, {
+        method: "POST",
+        ...(shared && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ shared }) }),
+      })
     },
     onSuccess: ({ url, external }: { url: string; external?: boolean }) =>
       external ? window.open(url, "_blank") : window.location.assign(url),
@@ -132,7 +147,7 @@ function ColorPicker({ account }: { account: MailAccountView }) {
   )
 }
 
-function AccountRow({ account }: { account: MailAccountView }) {
+function AccountRow({ account, parent }: { account: MailAccountView; parent?: MailAccountView }) {
   const t = useI18n().t.accounts
   const queryClient = useQueryClient()
   const connect = useConnect()
@@ -146,18 +161,31 @@ function AccountRow({ account }: { account: MailAccountView }) {
     onError: (error) => toast.error(errorText(error)),
   })
   const active = account.status === "active"
+  const kind =
+    account.kind === "shared" ? t.kindShared : account.kind === "split" && parent ? t.splitOf(parent.email) : null
 
   return (
     <SettingsRow
       title={account.email}
       description={
         <>
-          {PROVIDER_NAMES[account.provider]} · {active ? <InboxLine id={account.id} /> : t.reconnectNeeded}
+          {PROVIDER_NAMES[account.provider]} · {kind && <>{kind} · </>}
+          {active ? <InboxLine id={account.id} /> : t.reconnectNeeded}
         </>
       }
     >
       {!active && (
-        <Button size="sm" disabled={connect.isPending} onClick={() => connect.mutate(account.provider)}>
+        <Button
+          size="sm"
+          disabled={connect.isPending}
+          // A split-off address comes back with its mailbox; a shared one is asked for by its address.
+          onClick={() =>
+            connect.mutate({
+              provider: account.provider,
+              ...(account.kind === "shared" && { shared: account.email }),
+            })
+          }
+        >
           {t.reconnect}
         </Button>
       )}
@@ -169,7 +197,7 @@ function AccountRow({ account }: { account: MailAccountView }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.confirmTitle(account.email)}</AlertDialogTitle>
-            <AlertDialogDescription>{t.confirmBody}</AlertDialogDescription>
+            <AlertDialogDescription>{account.kind === "split" ? t.confirmBodySplit : t.confirmBody}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
@@ -241,6 +269,147 @@ function AdminConsentRow() {
   )
 }
 
+/** A mailbox shared with the person, such as info@: they sign in as themselves and name it. */
+function SharedMailboxRow({ connect }: { connect: ReturnType<typeof useConnect> }) {
+  const t = useI18n().t.accounts
+  const [open, setOpen] = useState(false)
+  const [address, setAddress] = useState("")
+  return (
+    <SettingsRow title={t.sharedTitle} description={t.sharedHelp}>
+      <Button size="sm" variant="outline" disabled={connect.isPending} onClick={() => setOpen(true)}>
+        {t.sharedAdd}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogTitle>{t.sharedDialogTitle}</DialogTitle>
+          <DialogDescription>{t.sharedDialogBody}</DialogDescription>
+          <form
+            className="flex flex-col gap-4 pt-1"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (address.trim()) connect.mutate({ provider: "outlook", shared: address.trim() })
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="shared-mailbox-address">{t.address}</Label>
+              <Input
+                id="shared-mailbox-address"
+                type="email"
+                autoComplete="off"
+                placeholder="info@example.com"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                {t.cancel}
+              </Button>
+              <Button type="submit" disabled={connect.isPending || !address.trim()}>
+                {t.sharedContinue}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </SettingsRow>
+  )
+}
+
+/**
+ * A group, distribution list or alias has no mailbox: its mail lands in the
+ * inbox of whoever is behind it. Splitting the address off shows that mail on its own.
+ */
+function SplitRow({ mailboxes }: { mailboxes: MailAccountView[] }) {
+  const t = useI18n().t.accounts
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [address, setAddress] = useState("")
+  const [chosen, setChosen] = useState<string | null>(null)
+  const mailboxId = mailboxes.some((mailbox) => mailbox.id === chosen) ? chosen : mailboxes[0]?.id
+  const split = useMutation({
+    mutationFn: () =>
+      api(`/api/mail/accounts/${mailboxId}/splits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: address.trim() }),
+      }),
+    onSuccess: () => {
+      toast.success(t.splitDone)
+      setOpen(false)
+      setAddress("")
+      void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+      void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY })
+      void queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
+    },
+    onError: (error) => toast.error(errorText(error)),
+  })
+  if (!mailboxId) return null
+  return (
+    <SettingsRow title={t.splitTitle} description={t.splitHelp}>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        {t.splitAdd}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogTitle>{t.splitDialogTitle}</DialogTitle>
+          <DialogDescription>{t.splitDialogBody}</DialogDescription>
+          <form
+            className="flex flex-col gap-4 pt-1"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (address.trim()) split.mutate()
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="split-address">{t.address}</Label>
+              <Input
+                id="split-address"
+                type="email"
+                autoComplete="off"
+                placeholder="info@example.com"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+            {mailboxes.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="split-mailbox">{t.splitMailbox}</Label>
+                <Select value={mailboxId} onValueChange={setChosen}>
+                  <SelectTrigger id="split-mailbox" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {mailboxes.map((mailbox) => (
+                        <SelectItem key={mailbox.id} value={mailbox.id}>
+                          {mailbox.email}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                {t.cancel}
+              </Button>
+              <Button type="submit" disabled={split.isPending || !address.trim()}>
+                {t.splitAdd}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </SettingsRow>
+  )
+}
+
 export function AccountsPage() {
   const t = useI18n().t.accounts
   useConnectResult()
@@ -254,16 +423,27 @@ export function AccountsPage() {
         {accounts.isError && <SettingsRow title={t.loadFailed} destructive />}
         {accounts.isSuccess && list.length === 0 && <SettingsRow title={t.empty} />}
         {list.map((account) => (
-          <AccountRow key={account.id} account={account} />
+          <AccountRow
+            key={account.id}
+            account={account}
+            parent={list.find((other) => other.id === account.parentId)}
+          />
         ))}
       </SettingsSection>
       <SettingsSection title={t.connectTitle} description={t.connectHelp}>
         <SettingsRow title={PROVIDER_NAMES.outlook}>
-          <Button size="sm" variant="outline" disabled={connect.isPending} onClick={() => connect.mutate("outlook")}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={connect.isPending}
+            onClick={() => connect.mutate({ provider: "outlook" })}
+          >
             {t.connect}
           </Button>
         </SettingsRow>
-        <GmailRow connecting={connect.isPending} onConnect={() => connect.mutate("gmail")} />
+        <GmailRow connecting={connect.isPending} onConnect={() => connect.mutate({ provider: "gmail" })} />
+        <SharedMailboxRow connect={connect} />
+        <SplitRow mailboxes={list.filter((account) => account.kind !== "split" && account.status === "active")} />
         <AdminConsentRow />
       </SettingsSection>
     </>

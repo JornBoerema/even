@@ -31,7 +31,8 @@ export function authorizeCron(header: string | undefined) {
 /** Starts or renews notifications. Polling still works if this fails. */
 export async function ensureWatch(account: MailAccount) {
   const secret = webhookSecret()
-  if (!secret) return
+  // A split-off address is watched through the mailbox its mail arrives in.
+  if (!secret || account.parentId) return
   const watch = await withAccessToken(account, (provider, token) =>
     provider.watch(token, {
       webhookUrl: `${env.apiUrl}/api/mail/webhook/outlook`,
@@ -52,6 +53,7 @@ export async function renewWatches() {
   const accounts = await getDb().mailAccount.findMany({
     where: {
       status: "active",
+      parentId: null,
       OR: [
         { watchExpiresAt: null },
         { watchExpiresAt: { lt: new Date(Date.now() + RENEW_BEFORE_MS) } },
@@ -90,7 +92,11 @@ export async function renewWatches() {
 async function syncAndNotify(account: MailAccount) {
   try {
     const result = await syncMailbox(account)
-    if (result.changed > 0) await notifyMailboxChanged(account.id)
+    if (result.changed === 0) return
+    await notifyMailboxChanged(account.id)
+    // Mail for an address split off this mailbox arrived with it.
+    const splits = await getDb().mailAccount.findMany({ where: { parentId: account.id }, select: { id: true } })
+    for (const split of splits) await notifyMailboxChanged(split.id)
   } catch (error) {
     // The cursor kept its place, so the next notification or poll catches up.
     // A mailbox that lost access is its owner's to fix, and they were told.

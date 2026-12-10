@@ -674,6 +674,26 @@ export const nl: typeof en = {
     adminCopy: "Link voor je beheerder kopiëren",
     adminCopied: "Link gekopieerd. Stuur hem naar je IT-beheerder.",
     adminCopyFailed: "De link kon niet worden gekopieerd.",
+    kindShared: "Gedeelde mailbox",
+    splitOf: (email: string) => `Afgesplitst van ${email}`,
+    confirmBodySplit: "De mail van dit adres staat daarna weer in de mailbox waar hij binnenkomt.",
+    address: "E-mailadres",
+    sharedTitle: "Gedeelde Outlook-mailbox",
+    sharedHelp: "Een mailbox die met je gedeeld is, zoals info@. Je logt in met je eigen Microsoft-account.",
+    sharedAdd: "Toevoegen",
+    sharedDialogTitle: "Gedeelde mailbox toevoegen",
+    sharedDialogBody:
+      "Vul het adres van de gedeelde mailbox in. Daarna log je bij Microsoft in met je eigen account en geef je toegang tot mailboxen die met je gedeeld zijn.",
+    sharedContinue: "Verder naar Microsoft",
+    splitTitle: "Groepsadres of alias",
+    splitHelp:
+      "Komt mail voor een ander adres, zoals een groep of een alias, in je eigen inbox binnen? Toon die als aparte mailbox.",
+    splitAdd: "Afsplitsen",
+    splitDialogTitle: "Adres afsplitsen",
+    splitDialogBody:
+      "Mail die op dit adres binnenkomt gaat uit de mailbox zelf en staat voortaan apart. Bij je provider verandert niets.",
+    splitMailbox: "Komt binnen in",
+    splitDone: "Adres afgesplitst.",
   },
   connectErrors: {
     denied: "Koppelen is geannuleerd, of je organisatie staat deze app niet toe.",
@@ -682,6 +702,10 @@ export const nl: typeof en = {
     missing_scope: "Geef op het Google-scherm toegang tot je mail om deze mailbox te koppelen.",
     admin_consent:
       "Je organisatie laat alleen de IT-beheerder nieuwe apps goedkeuren. Kopieer hieronder bij Outlook de link voor je beheerder en stuur die door.",
+    shared_denied:
+      "Je hebt geen toegang tot deze mailbox, of het is geen gedeelde mailbox. Vraag je beheerder om volledige toegang.",
+    shared_group:
+      "Dit adres is een groep of distributielijst, geen gedeelde mailbox. De mail komt in je eigen inbox binnen: splits het adres hieronder af bij 'Groepsadres of alias'.",
     failed: "Koppelen is niet gelukt. Probeer het opnieuw.",
   },
 }

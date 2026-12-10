@@ -1,6 +1,6 @@
 import { cleanText, deleteResource, getJson, mapInChunks, sendBody, sendJson } from "./http"
 import { attachToMessage, toInlineFiles } from "./outlook-send"
-import { GRAPH_BASE } from "./outlook-sync"
+import { OWN_BOX, sendAsField, type GraphBox } from "./outlook-sync"
 import { ProviderError } from "./provider"
 import {
   MAX_LISTED_DRAFTS,
@@ -45,12 +45,12 @@ const toAddresses = (recipients: Recipient[] | undefined): MailAddress[] =>
 const toRecipients = (addresses: MailAddress[]) =>
   addresses.map(({ name, email }) => ({ emailAddress: { address: email, ...(name && { name }) } }))
 
-const messageUrl = (id: string) => `${GRAPH_BASE}/me/messages/${encodeURIComponent(id)}`
+const messageUrl = (box: GraphBox, id: string) => `${box.root}/messages/${encodeURIComponent(id)}`
 
-export async function listOutlookDrafts(accessToken: string): Promise<Omit<MailDraftView, "accountId">[]> {
+export async function listOutlookDrafts(accessToken: string, box: GraphBox = OWN_BOX): Promise<Omit<MailDraftView, "accountId">[]> {
   const select = "id,subject,bodyPreview,toRecipients,lastModifiedDateTime,hasAttachments"
   const response = await getJson<{ value?: GraphDraft[] }>(
-    `${GRAPH_BASE}/me/mailFolders/drafts/messages?$select=${select}&$orderby=lastModifiedDateTime%20desc&$top=${MAX_LISTED_DRAFTS}`,
+    `${box.root}/mailFolders/drafts/messages?$select=${select}&$orderby=lastModifiedDateTime%20desc&$top=${MAX_LISTED_DRAFTS}`,
     accessToken,
     ID_HEADER
   )
@@ -64,10 +64,10 @@ export async function listOutlookDrafts(accessToken: string): Promise<Omit<MailD
   }))
 }
 
-export async function getOutlookDraft(accessToken: string, draftId: string): Promise<MailDraft> {
+export async function getOutlookDraft(accessToken: string, draftId: string, box: GraphBox = OWN_BOX): Promise<MailDraft> {
   const select = "id,subject,toRecipients,ccRecipients,bccRecipients,body"
   const draft = await getJson<GraphDraft>(
-    `${messageUrl(draftId)}?$select=${select}&$expand=attachments`,
+    `${messageUrl(box, draftId)}?$select=${select}&$expand=attachments`,
     accessToken,
     ID_HEADER
   )
@@ -109,25 +109,26 @@ export async function getOutlookDraft(accessToken: string, draftId: string): Pro
 }
 
 /** Swaps every file on the draft, inline images included, for the ones given. */
-async function replaceAttachments(accessToken: string, draftId: string, input: MailDraftContent) {
+async function replaceAttachments(accessToken: string, draftId: string, input: MailDraftContent, box: GraphBox) {
   const existing = await getJson<{ value?: { id: string }[] }>(
-    `${messageUrl(draftId)}/attachments?$select=id`,
+    `${messageUrl(box, draftId)}/attachments?$select=id`,
     accessToken,
     ID_HEADER
   )
   await mapInChunks(existing.value ?? [], WRITE_CONCURRENCY, (file) =>
-    deleteResource(`${messageUrl(draftId)}/attachments/${encodeURIComponent(file.id)}`, accessToken, ID_HEADER)
+    deleteResource(`${messageUrl(box, draftId)}/attachments/${encodeURIComponent(file.id)}`, accessToken, ID_HEADER)
   )
   await mapInChunks(toInlineFiles(input.inline), WRITE_CONCURRENCY, (file) =>
-    sendJson("POST", `${messageUrl(draftId)}/attachments`, accessToken, file, ID_HEADER)
+    sendJson("POST", `${messageUrl(box, draftId)}/attachments`, accessToken, file, ID_HEADER)
   )
   // One at a time: a large one goes through its own upload session.
-  for (const file of input.attachments) await attachToMessage(accessToken, draftId, file)
+  for (const file of input.attachments) await attachToMessage(accessToken, draftId, file, box)
 }
 
 export async function saveOutlookDraft(
   accessToken: string,
-  input: MailDraftContent & { draftId: string | null; attachmentsChanged: boolean }
+  input: MailDraftContent & { draftId: string | null; attachmentsChanged: boolean },
+  box: GraphBox = OWN_BOX
 ) {
   const fields = {
     subject: input.subject,
@@ -137,39 +138,40 @@ export async function saveOutlookDraft(
     toRecipients: toRecipients(input.to),
     ccRecipients: toRecipients(input.cc),
     bccRecipients: toRecipients(input.bcc),
+    ...sendAsField(box),
   }
   if (!input.draftId) {
     const response = await sendJson(
       "POST",
-      `${GRAPH_BASE}/me/messages`,
+      `${box.root}/messages`,
       accessToken,
       { ...fields, attachments: toInlineFiles(input.inline) },
       ID_HEADER
     )
     const created = (await response.json()) as { id?: string }
     if (!created.id) throw new ProviderError("Graph draft has no id")
-    for (const file of input.attachments) await attachToMessage(accessToken, created.id, file)
+    for (const file of input.attachments) await attachToMessage(accessToken, created.id, file, box)
     return created.id
   }
-  await sendJson("PATCH", messageUrl(input.draftId), accessToken, fields, ID_HEADER)
-  if (input.attachmentsChanged) await replaceAttachments(accessToken, input.draftId, input)
+  await sendJson("PATCH", messageUrl(box, input.draftId), accessToken, fields, ID_HEADER)
+  if (input.attachmentsChanged) await replaceAttachments(accessToken, input.draftId, input, box)
   return input.draftId
 }
 
-export async function sendOutlookDraft(accessToken: string, draftId: string) {
+export async function sendOutlookDraft(accessToken: string, draftId: string, box: GraphBox = OWN_BOX) {
   // Graph wants no body here at all.
-  await sendBody("POST", `${messageUrl(draftId)}/send`, accessToken, "application/json", "", ID_HEADER)
+  await sendBody("POST", `${messageUrl(box, draftId)}/send`, accessToken, "application/json", "", ID_HEADER)
 }
 
 /** Graph draft ids are message ids, so this checks it really is a draft before deleting. */
-export async function deleteOutlookDraft(accessToken: string, draftId: string) {
+export async function deleteOutlookDraft(accessToken: string, draftId: string, box: GraphBox = OWN_BOX) {
   let message: { isDraft?: boolean }
   try {
-    message = await getJson(`${messageUrl(draftId)}?$select=isDraft`, accessToken, ID_HEADER)
+    message = await getJson(`${messageUrl(box, draftId)}?$select=isDraft`, accessToken, ID_HEADER)
   } catch (error) {
     if (error instanceof ProviderError && error.status === 404) return
     throw error
   }
   if (!message.isDraft) throw new ProviderError("Not a draft", { status: 404 })
-  await deleteResource(messageUrl(draftId), accessToken, ID_HEADER)
+  await deleteResource(messageUrl(box, draftId), accessToken, ID_HEADER)
 }

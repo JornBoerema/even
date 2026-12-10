@@ -47,7 +47,10 @@ const viewerOf = async (c: Context<AppEnv>): Promise<MailViewer> => ({
 import {
   ConnectExpiredError,
   connectReturn,
+  createSplit,
   disconnectAccount,
+  InvalidSplitError,
+  SharedMailboxError,
   finishConnect,
   listAccounts,
   outlookAdminConsentUrl,
@@ -265,6 +268,11 @@ function failure(c: Context, error: unknown) {
   if (error instanceof UploadNotFoundError || error instanceof UploadIncompleteError)
     return c.json({ error: msg(c, "attachmentMissing") }, 400)
   if (error instanceof UnsupportedActionError) return c.json({ error: msg(c, "mailCantDeleteForever") }, 400)
+  if (error instanceof InvalidSplitError) return c.json({ error: msg(c, "mailSplitInvalid") }, 400)
+  if (error instanceof SharedMailboxError) return c.json({ error: msg(c, "mailSharedInvalid") }, 400)
+  // Microsoft refuses mail written as an address the person may not send as.
+  if (error instanceof ProviderError && /SendAsDenied/i.test(error.code ?? ""))
+    return c.json({ error: msg(c, "mailSendAsDenied") }, 403)
   // Still refused after trying again: nothing happened, so trying later is safe.
   if (isRateLimited(error)) return c.json({ error: msg(c, "mailBusy") }, 429)
   if (error instanceof AiBudgetError) return c.json({ error: msg(c, "aiLimitReached"), aiLimit: true }, 429)
@@ -331,10 +339,12 @@ mailRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, asyn
   if (provider === "gmail" && !(await canUse(user, "gmail")))
     return c.json({ error: msg(c, "gmailInviteOnly"), gmailInvite: true }, 403)
   // The first-run steps ask to come back to them; anything else goes to the mail app.
-  const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown; shared?: unknown } | null
   const returnTo = body?.returnTo === "welcome" ? "welcome" : body?.returnTo === "ios" ? "ios" : undefined
+  // A shared mailbox: the person signs in as themselves and names the mailbox shared with them.
+  const shared = typeof body?.shared === "string" ? body.shared.slice(0, 400) : undefined
   try {
-    return c.json({ url: await startConnect(await viewerOf(c), provider, returnTo) }, 200, noStore)
+    return c.json({ url: await startConnect(await viewerOf(c), provider, returnTo, shared) }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
@@ -418,6 +428,7 @@ mailRoutes.get("/callback/:provider", async (c) => {
   } catch (error) {
     if (error instanceof ConnectExpiredError) return fail("expired")
     if (error instanceof MissingScopeError) return fail("missing_scope")
+    if (error instanceof SharedMailboxError) return fail(`shared_${error.reason}`)
     report("Mail connect failed", error)
     return fail("failed")
   }
@@ -446,6 +457,7 @@ mailRoutes.post("/connect/:provider/finish", requireTrustedOrigin, requireSessio
   } catch (error) {
     if (error instanceof ConnectExpiredError) return refuse("expired", 400)
     if (error instanceof MissingScopeError) return refuse("missing_scope", 400)
+    if (error instanceof SharedMailboxError) return refuse(`shared_${error.reason}`, 400)
     report("Mail connect failed", error)
     return refuse("failed", 502)
   }
@@ -1412,6 +1424,23 @@ mailRoutes.patch("/accounts/:id", requireTrustedOrigin, requireSession, async (c
   try {
     await updateAccountSettings(await viewerOf(c), c.req.param("id"), body)
     return c.json({ ok: true }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// Splits an address (a group, a distribution list, an alias) off a mailbox, to show its mail on its own.
+const splitBody = z.object({ email: z.string().min(3).max(320) })
+mailRoutes.post("/accounts/:id/splits", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, splitBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const { split, users } = await createSplit(await viewerOf(c), c.req.param("id"), body.email)
+    // Everyone who has the mailbox sees the new address, in every window.
+    defer(async () => {
+      for (const userId of users) await notifyMailChanged(userId)
+    })
+    return c.json({ ok: true, accountId: split.id }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }

@@ -47,7 +47,8 @@ function calendarsOf(account: MailAccount, token: string) {
 /** The viewer's mailboxes in this organization: the calendars come with them. */
 const connectedMailboxes = (viewer: MailViewer) =>
   getDb().mailConnection.findMany({
-    where: { userId: viewer.userId, organizationId: viewer.organizationId },
+    // Calendars belong to whoever signed in: a shared mailbox or a split-off address has none here.
+    where: { userId: viewer.userId, organizationId: viewer.organizationId, account: { mailbox: null, parentId: null } },
     include: { account: true },
     orderBy: { createdAt: "asc" },
   })

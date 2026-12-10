@@ -1,6 +1,6 @@
 import { parseListUnsubscribe } from "./unsubscribe"
 import { getJson, SLOW_READ_TIMEOUT_MS } from "./http"
-import { GRAPH_BASE } from "./outlook-sync"
+import { GRAPH_BASE, OWN_BOX, type GraphBox } from "./outlook-sync"
 import { ProviderError } from "./provider"
 import type { MailAddress, MailThreadMessage } from "./types"
 
@@ -87,10 +87,10 @@ function toMessage(message: GraphMessage): MailThreadMessage {
   }
 }
 
-async function hiddenFolderIds(accessToken: string) {
+async function hiddenFolderIds(accessToken: string, box: GraphBox) {
   const folders = await Promise.all(
     ["deleteditems", "junkemail"].map((name) =>
-      getJson<{ id: string }>(`${GRAPH_BASE}/me/mailFolders/${name}?$select=id`, accessToken)
+      getJson<{ id: string }>(`${box.root}/mailFolders/${name}?$select=id`, accessToken)
     )
   )
   return new Set(folders.map((folder) => folder.id))
@@ -99,14 +99,15 @@ async function hiddenFolderIds(accessToken: string) {
 export async function readOutlookThread(
   accessToken: string,
   threadId: string,
-  options?: { includeHidden?: boolean }
+  options?: { includeHidden?: boolean },
+  box: GraphBox = OWN_BOX
 ): Promise<MailThreadMessage[]> {
   // Graph refuses $orderby combined with this filter, so sorting happens below.
   const filter = encodeURIComponent(`conversationId eq '${threadId.replaceAll("'", "''")}'`)
   let url: string | undefined =
-    `${GRAPH_BASE}/me/messages?$filter=${filter}&$select=${SELECT}&$expand=${encodeURIComponent(EXPAND)}&$top=50`
+    `${box.root}/messages?$filter=${filter}&$select=${SELECT}&$expand=${encodeURIComponent(EXPAND)}&$top=50`
 
-  const hidden = options?.includeHidden ? new Set<string>() : await hiddenFolderIds(accessToken)
+  const hidden = options?.includeHidden ? new Set<string>() : await hiddenFolderIds(accessToken, box)
   const found: GraphMessage[] = []
   for (let page = 0; url && page < MAX_PAGES; page++) {
     if (!url.startsWith(`${GRAPH_BASE}/`)) throw new ProviderError("Unexpected Graph next link")
@@ -125,10 +126,11 @@ export async function readOutlookThread(
 
 export async function readOutlookAttachment(
   accessToken: string,
-  { messageId, attachmentId }: { messageId: string; attachmentId: string }
+  { messageId, attachmentId }: { messageId: string; attachmentId: string },
+  box: GraphBox = OWN_BOX
 ) {
   const attachment = await getJson<{ contentBytes?: string }>(
-    `${GRAPH_BASE}/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    `${box.root}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
     accessToken,
     ID_HEADER,
     SLOW_READ_TIMEOUT_MS

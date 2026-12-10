@@ -17,7 +17,14 @@ import {
 } from "@even/mail-core/types"
 import { UnsupportedActionError, type MailMessageFolder } from "@even/mail-core/provider"
 import { defer } from "../lib/defer"
-import { ownedAccount, visibleAccountIds, visibleAccounts, withAccessToken, type MailViewer } from "./accounts-server"
+import {
+  ownedAccount,
+  visibleAccountIds,
+  visibleAccounts,
+  withAccessToken,
+  withoutSplits,
+  type MailViewer,
+} from "./accounts-server"
 
 export class InvalidThreadCursorError extends Error {}
 export class MailMessageNotFoundError extends Error {}
@@ -123,9 +130,13 @@ export async function listThreads(
 export async function unreadSummary(viewer: MailViewer) {
   const db = getDb()
   const accounts = await visibleAccounts(viewer, { active: true })
+  const visible = new Set(accounts.map((account) => account.id))
   const counts = await Promise.all(
     accounts.map(async (account) => {
+      // The provider counts a mailbox whole, mail for its split-off addresses included.
+      if (account.parentId && visible.has(account.parentId)) return 0
       try {
+        if (account.parentId) throw new Error("Counted from what is synced")
         return (await withAccessToken(account, (provider, token) => provider.inboxSummary(token))).unread
       } catch {
         const [synced] = await db.$queryRaw<{ count: number }[]>`
@@ -325,7 +336,7 @@ async function withSyncedIds(accountIds: string[], hits: MailSearchHit[]) {
 
 /** Searches every active mailbox live. A mailbox that fails is reported, not fatal. */
 export async function searchMail(viewer: MailViewer, query: string) {
-  const accounts = await visibleAccounts(viewer, { active: true })
+  const accounts = withoutSplits(await visibleAccounts(viewer, { active: true }))
   const results = await Promise.allSettled(
     accounts.map((account) =>
       withAccessToken(account, (provider, token) => provider.search(token, query)).then((hits) =>
@@ -440,11 +451,16 @@ export async function suggestContacts(viewer: MailViewer, query: string): Promis
 /** Empties a mailbox's trash for good, one page per call; Outlook only. */
 export async function emptyTrash(viewer: MailViewer, accountId: string) {
   const account = await ownedAccount(viewer, accountId)
+  // The trash is the whole mailbox's: emptying it from a split-off address would take the rest along.
+  if (account.parentId) throw new UnsupportedActionError("Empty the trash of the mailbox this address belongs to")
   const result = await withAccessToken(account, async (provider, token) => {
     if (!provider.emptyTrash) throw new UnsupportedActionError("This mailbox can't delete for good")
     return provider.emptyTrash(token)
   })
-  if (result.done) await getDb().mailMessage.deleteMany({ where: { accountId: account.id, folder: "trash" } })
+  if (result.done)
+    await getDb().mailMessage.deleteMany({
+      where: { folder: "trash", OR: [{ accountId: account.id }, { account: { parentId: account.id } }] },
+    })
   return result
 }
 

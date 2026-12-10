@@ -30,7 +30,8 @@ export function EmptyTrashButton({
   const queryClient = useQueryClient()
   const deletable = accounts.filter(
     (account) =>
-      account.status === "active" && canDeleteForever(account.provider)
+      // A split-off address shares its mailbox's trash, which is emptied from the mailbox.
+      account.status === "active" && account.kind !== "split" && canDeleteForever(account.provider)
   )
   const empty = useMutation({
     mutationFn: async () => {

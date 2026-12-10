@@ -7,8 +7,15 @@ import {
   type MailMessageData,
   type SyncPage,
 } from "@even/mail-core/provider"
+import { splitOf, type MailSplit } from "@even/mail-core/split"
 import type { MailSyncResult } from "@even/mail-core/types"
-import { listeningUsers, ownedAccount, withAccessToken, type MailViewer } from "./accounts-server"
+import {
+  listeningUsers,
+  MailAccountNotFoundError,
+  ownedAccount,
+  withAccessToken,
+  type MailViewer,
+} from "./accounts-server"
 import { isNews, pushEnabled, pushNewMail } from "./push-server"
 import type { mailBackfill } from "../../trigger/mail-backfill"
 
@@ -27,28 +34,37 @@ const messageId = (accountId: string, providerMessageId: string) =>
 
 const windowStart = () => new Date(Date.now() - WINDOW_MS)
 
-function toRow(account: MailAccount, { to, ...data }: MailMessageData) {
+/** The addresses split off a mailbox: their mail is stored under them instead. */
+const splitsOf = (accountId: string): Promise<MailSplit[]> =>
+  getDb().mailAccount.findMany({ where: { parentId: accountId }, select: { id: true, email: true } })
+
+function toRow(account: MailAccount, splits: MailSplit[], message: MailMessageData) {
+  const { to, cc: _cc, ...data } = message
+  const accountId = splitOf(message, account.email, splits)?.id ?? account.id
   return {
     ...data,
     toAddresses: to,
-    id: messageId(account.id, data.providerMessageId),
-    accountId: account.id,
+    id: messageId(accountId, data.providerMessageId),
+    accountId,
   }
 }
 
 /** Saves a page and its cursor as one unit, so a crash replays it instead of losing it. */
-async function applyPage(account: MailAccount, page: SyncPage, since: Date) {
+async function applyPage(account: MailAccount, splits: MailSplit[], page: SyncPage, since: Date) {
   const db = getDb()
   // Graph reports read-state changes on older mail too; those stay outside the window.
-  const rows = page.upserts.filter((item) => item.receivedAt >= since).map((item) => toRow(account, item))
-  const removed = page.removals.map((id) => messageId(account.id, id))
+  const rows = page.upserts.filter((item) => item.receivedAt >= since).map((item) => toRow(account, splits, item))
+  // A message may sit under the mailbox or under any address split off it.
+  const everywhere = (providerMessageId: string) =>
+    [account, ...splits].map((owner) => messageId(owner.id, providerMessageId))
+  const removed = page.removals.flatMap(everywhere)
   // What might ring a phone: only mail not seen here before, and only when someone listens.
   const candidates = pushEnabled() ? rows.filter((row) => isNews(row)) : []
   const known = candidates.length
     ? await db.mailMessage.findMany({ where: { id: { in: candidates.map((row) => row.id) } }, select: { id: true } })
     : []
   await db.$transaction([
-    db.mailMessage.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } }),
+    db.mailMessage.deleteMany({ where: { id: { in: rows.flatMap((row) => everywhere(row.providerMessageId)) } } }),
     // Left one folder can mean moved to another, whose sync may have run first.
     db.mailMessage.deleteMany({
       where: { id: { in: removed }, ...(page.removalFolder && { folder: page.removalFolder }) },
@@ -62,19 +78,21 @@ async function applyPage(account: MailAccount, page: SyncPage, since: Date) {
   const seen = new Set(known.map((row) => row.id))
   const news = candidates.filter((row) => !seen.has(row.id))
   // Everyone who has this mailbox hears of it, in whichever organization they keep it, unless they turned it off.
-  if (news.length > 0)
-    for (const userId of await listeningUsers(account.id))
-      await pushNewMail(userId, news).catch((error) =>
+  for (const accountId of new Set(news.map((row) => row.accountId))) {
+    const here = news.filter((row) => row.accountId === accountId)
+    for (const userId of await listeningUsers(accountId))
+      await pushNewMail(userId, here).catch((error) =>
         console.error("Push for new mail failed", error instanceof Error ? error.message : "unknown")
       )
+  }
   return rows.length + page.removals.length
 }
 
 /** Rows from the abandoned sync could never be corrected, so a full sync starts empty. */
-async function restart(account: MailAccount, since: Date) {
+async function restart(account: MailAccount, splits: MailSplit[], since: Date) {
   const db = getDb()
   await db.$transaction([
-    db.mailMessage.deleteMany({ where: { accountId: account.id } }),
+    db.mailMessage.deleteMany({ where: { accountId: { in: [account, ...splits].map((owner) => owner.id) } } }),
     db.mailAccount.update({
       where: { id: account.id },
       data: { syncCursor: null, syncSince: since },
@@ -127,7 +145,12 @@ export async function syncAccount(viewer: MailViewer, id: string): Promise<MailS
  * several lists is still fetched once.
  */
 export async function syncMailbox(account: MailAccount): Promise<MailSyncResult> {
-  const result = await syncRound(account)
+  // A split-off address is filled by the mailbox its mail arrives in.
+  const holder = account.parentId
+    ? await getDb().mailAccount.findUnique({ where: { id: account.parentId } })
+    : account
+  if (!holder) throw new MailAccountNotFoundError()
+  const result = await syncRound(holder)
   // Not caught up: how much is in, so the app can show how far along it is.
   return result.done ? result : { ...result, stored: await stored(account.id) }
 }
@@ -143,6 +166,7 @@ async function syncRound(account: MailAccount): Promise<MailSyncResult> {
       // A mailbox just connected: answer after the first page, so its newest mail shows at once.
       const fresh = !cursor
       const deadline = Date.now() + BUDGET_MS
+      const splits = await splitsOf(account.id)
 
       while (Date.now() < deadline) {
         let page: SyncPage
@@ -153,10 +177,10 @@ async function syncRound(account: MailAccount): Promise<MailSyncResult> {
           if (!(error instanceof SyncCursorExpiredError) || !cursor) throw error
           cursor = null
           since = windowStart()
-          await restart(account, since)
+          await restart(account, splits, since)
           continue
         }
-        changed += await applyPage(account, page, since)
+        changed += await applyPage(account, splits, page, since)
         cursor = page.cursor
         if (page.done) return { done: true, busy: false, rateLimited: false, changed }
         if (fresh && changed > 0) return { done: false, busy: false, rateLimited: false, changed }

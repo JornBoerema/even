@@ -39,6 +39,8 @@ export type MailMessageData = {
   threadId: string | null
   folder: MailMessageFolder
   to: MailAddress[]
+  /** Addresses in Cc. Not stored: only for telling which address the mail came in on. */
+  cc?: string[]
   subject: string
   snippet: string
   fromName: string | null
@@ -76,16 +78,44 @@ export type WatchInput = {
   existingId: string | null
 }
 
+/** Which mailbox a provider works on, when it isn't simply the signed-in person's own. */
+export type MailboxOptions = {
+  /** A shared mailbox the signed-in person may open. Outlook only. */
+  mailbox?: string | null
+  /** The address outgoing mail carries when it isn't the mailbox's own, such as a group address. */
+  sendAs?: string | null
+}
+
+/** Whether the signed-in person may open a shared mailbox, and if not, why. */
+export type SharedMailboxCheck = "ok" | "group" | "denied"
+
 export interface MailProvider {
   readonly id: MailProviderId
-  /** `calendar` also asks for the mailbox's calendars, for Even plannen. */
-  authorizationUrl(input: { state: string; codeChallenge: string; redirectUri: string; calendar?: boolean }): string
+  /**
+   * `calendar` also asks for the mailbox's calendars, for Even plannen;
+   * `shared` for mailboxes shared with the person signing in.
+   */
+  authorizationUrl(input: {
+    state: string
+    codeChallenge: string
+    redirectUri: string
+    calendar?: boolean
+    shared?: boolean
+  }): string
   /**
    * Where an organization's admin approves the app for everyone in it, when
    * the organization doesn't let people approve apps themselves. Outlook only.
    */
   adminConsentUrl?(input: { redirectUri: string }): string
-  exchangeCode(input: { code: string; codeVerifier: string; redirectUri: string; calendar?: boolean }): Promise<TokenSet>
+  exchangeCode(input: {
+    code: string
+    codeVerifier: string
+    redirectUri: string
+    calendar?: boolean
+    shared?: boolean
+  }): Promise<TokenSet>
+  /** Whether this sign-in may open the shared mailbox at `address`. Outlook only. */
+  checkSharedMailbox?(accessToken: string, address: string): Promise<SharedMailboxCheck>
   /** `granted` is the scope the mailbox holds, so a refreshed token keeps all of it. */
   refresh(refreshToken: string, granted?: string): Promise<TokenSet>
   identity(accessToken: string): Promise<MailIdentity>

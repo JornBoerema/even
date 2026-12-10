@@ -9,8 +9,25 @@ import {
 
 export const GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 
+/**
+ * Which mailbox a Graph call is for. `root` is the signed-in person's own
+ * mailbox or a shared one they may open; `sendAs` is the address outgoing mail
+ * carries when it isn't the mailbox's own, such as a group address.
+ */
+export type GraphBox = { root: string; sendAs?: string }
+
+export const OWN_BOX: GraphBox = { root: `${GRAPH_BASE}/me` }
+
+export const graphBox = (options?: { mailbox?: string | null; sendAs?: string | null }): GraphBox => ({
+  root: options?.mailbox ? `${GRAPH_BASE}/users/${encodeURIComponent(options.mailbox)}` : OWN_BOX.root,
+  ...(options?.sendAs && { sendAs: options.sendAs }),
+})
+
+/** The `from` of an outgoing message, set only when it differs from the mailbox's own address. */
+export const sendAsField = (box: GraphBox) => (box.sendAs ? { from: { emailAddress: { address: box.sendAs } } } : {})
+
 const SELECT =
-  "id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments"
+  "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag,hasAttachments"
 /** Graph's well-known folders, synced one after the other. Custom folders aren't synced. */
 const FOLDERS: [string, MailMessageFolder][] = [
   ["inbox", "inbox"],
@@ -39,6 +56,7 @@ type GraphMessage = {
   bodyPreview?: string | null
   from?: { emailAddress?: { name?: string | null; address?: string | null } } | null
   toRecipients?: { emailAddress?: { name?: string | null; address?: string | null } }[]
+  ccRecipients?: { emailAddress?: { address?: string | null } }[]
   receivedDateTime?: string
   isRead?: boolean
   flag?: { flagStatus?: string } | null
@@ -65,6 +83,7 @@ function toData(message: GraphMessage, folder: MailMessageFolder): MailMessageDa
           : []
       )
       .slice(0, MAX_RECIPIENTS),
+    cc: (message.ccRecipients ?? []).flatMap((recipient) => recipient.emailAddress?.address ?? []),
     subject: cleanText(message.subject ?? ""),
     snippet: cleanText(message.bodyPreview ?? ""),
     fromName: optional(message.from?.emailAddress?.name),
@@ -76,10 +95,10 @@ function toData(message: GraphMessage, folder: MailMessageFolder): MailMessageDa
   }
 }
 
-function firstDeltaUrl(folder: string, since: Date) {
+function firstDeltaUrl(root: string, folder: string, since: Date) {
   const filter = encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`)
   const order = encodeURIComponent("receivedDateTime desc")
-  return `${GRAPH_BASE}/me/mailFolders/${folder}/messages/delta?$select=${SELECT}&$filter=${filter}&$orderby=${order}`
+  return `${root}/mailFolders/${folder}/messages/delta?$select=${SELECT}&$filter=${filter}&$orderby=${order}`
 }
 
 function parseCursor(cursor: string | null): OutlookCursor {
@@ -108,10 +127,10 @@ const isExpired = (error: ProviderError) =>
   error.status === 410 || /syncstate|resync/i.test(error.code ?? "")
 
 /** Reads a message the delta only partly described. Null means it no longer exists. */
-async function readMessage(accessToken: string, id: string) {
+async function readMessage(accessToken: string, id: string, root: string) {
   try {
     return await getJson<GraphMessage>(
-      `${GRAPH_BASE}/me/messages/${encodeURIComponent(id)}?$select=${SELECT}`,
+      `${root}/messages/${encodeURIComponent(id)}?$select=${SELECT}`,
       accessToken,
       { Prefer: ID_HEADER }
     )
@@ -123,7 +142,8 @@ async function readMessage(accessToken: string, id: string) {
 
 export async function syncOutlookPage(
   accessToken: string,
-  { cursor, since }: { cursor: string | null; since: Date }
+  { cursor, since }: { cursor: string | null; since: Date },
+  box: GraphBox = OWN_BOX
 ): Promise<SyncPage> {
   const state = parseCursor(cursor)
   const name = state.pending[0] as string
@@ -131,7 +151,7 @@ export async function syncOutlookPage(
 
   let delta: DeltaResponse
   try {
-    delta = await getJson(state.links[name] ?? firstDeltaUrl(name, since), accessToken, {
+    delta = await getJson(state.links[name] ?? firstDeltaUrl(box.root, name, since), accessToken, {
       Prefer: `odata.maxpagesize=100, ${ID_HEADER}`,
     })
   } catch (error) {
@@ -165,7 +185,7 @@ export async function syncOutlookPage(
   const partial = live.filter((entry) => !entry.receivedDateTime)
   const read = await mapInChunks(partial, READ_CONCURRENCY, async ({ id }) => ({
     id,
-    message: await readMessage(accessToken, id),
+    message: await readMessage(accessToken, id, box.root),
   }))
 
   const upserts = complete.map((message) => toData(message, folder))

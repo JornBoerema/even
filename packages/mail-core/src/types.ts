@@ -11,6 +11,8 @@ export const isMailProvider = (value: unknown): value is MailProviderId =>
 
 export type MailAccountStatus = "active" | "reauth_required"
 
+export type MailAccountKind = "own" | "shared" | "split"
+
 /** A connected mailbox as the API shows it to clients. Never contains tokens. */
 export type MailAccountView = {
   id: string
@@ -18,6 +20,14 @@ export type MailAccountView = {
   email: string
   displayName: string | null
   status: MailAccountStatus
+  /**
+   * "own" is the mailbox of whoever signed in; "shared" a mailbox shared with
+   * them; "split" an address (a group, an alias) whose mail is taken out of the
+   * mailbox it arrives in and shown on its own.
+   */
+  kind: MailAccountKind
+  /** For a split: the mailbox its mail arrives in. */
+  parentId: string | null
   /** Index into the client's palette, below MAIL_ACCOUNT_COLORS. */
   color: number
   /** Which signatures this mailbox adds. Null means none. */
@@ -206,6 +216,10 @@ export type ConnectErrorCode =
   | "missing_scope"
   /** The organization only lets its admin approve apps. */
   | "admin_consent"
+  /** The address is not a shared mailbox this sign-in may open. */
+  | "shared_denied"
+  /** The address is a group or distribution list: it has no mailbox of its own. */
+  | "shared_group"
   | "failed"
 
 /** A saved, unsent message as the drafts list shows it. Read live from the provider. */

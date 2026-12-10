@@ -455,6 +455,12 @@ model MailAccount {
   /// Graph subscription id. Gmail watches have no id and are found by mailbox address.
   watchId              String?             @map("watch_id")
   watchExpiresAt       DateTime?           @map("watch_expires_at")
+  /// A shared mailbox: the address read instead of the signed-in person's own mailbox. Null for one's own.
+  mailbox              String?
+  /// A split-off address: mail the parent mailbox received on `email` shows here. It has no tokens or sync of its own.
+  parentId             String?             @map("parent_id")
+  parent               MailAccount?        @relation("MailAccountSplits", fields: [parentId], references: [id], onDelete: Cascade)
+  splits               MailAccount[]       @relation("MailAccountSplits")
   createdAt            DateTime            @default(now()) @map("created_at")
   updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at")
   connections          MailConnection[]
@@ -469,6 +475,7 @@ model MailAccount {
 
   @@unique([provider, providerAccountId], map: "mail_accounts_provider_account_unique")
   @@index([watchId], map: "mail_accounts_watch_id_idx")
+  @@index([parentId], map: "mail_accounts_parent_id_idx")
   @@map("mail_accounts")
 }
 
@@ -722,6 +729,8 @@ model MailOauthState {
   organizationId String?      @map("organization_id")
   /// Where the browser goes after the provider: null for the mail app, "welcome" for the first-run steps.
   returnTo       String?      @map("return_to")
+  /// Set when the flow adds a shared mailbox: its address.
+  sharedMailbox  String?      @map("shared_mailbox")
   expiresAt      DateTime     @map("expires_at")
 
   @@index([expiresAt], map: "mail_oauth_states_expires_idx")

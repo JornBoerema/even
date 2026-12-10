@@ -1,6 +1,6 @@
 import { scheduledDraftIds } from "./later-server"
 import type { MailDraft, MailDraftContent, MailDraftView } from "@even/mail-core/types"
-import { ownedAccount, visibleAccounts, withAccessToken, type MailViewer } from "./accounts-server"
+import { ownedAccount, visibleAccounts, withAccessToken, withoutSplits, type MailViewer } from "./accounts-server"
 
 export type DraftSave = MailDraftContent & { draftId: string | null; attachmentsChanged: boolean }
 
@@ -14,7 +14,7 @@ const sender = (account: { email: string; displayName: string | null }) => ({
  * them is stored here. A mailbox that fails is reported instead of failing the list.
  */
 export async function listDrafts(viewer: MailViewer) {
-  const accounts = await visibleAccounts(viewer, { active: true })
+  const accounts = withoutSplits(await visibleAccounts(viewer, { active: true }))
   const results = await Promise.allSettled(
     accounts.map((account) =>
       withAccessToken(account, (provider, token) => provider.listDrafts(token)).then((drafts) =>

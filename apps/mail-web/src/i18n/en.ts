@@ -673,6 +673,26 @@ export const en = {
     adminCopy: "Copy link for your admin",
     adminCopied: "Link copied. Send it to your IT admin.",
     adminCopyFailed: "The link couldn't be copied.",
+    kindShared: "Shared mailbox",
+    splitOf: (email: string) => `Split off ${email}`,
+    confirmBodySplit: "Mail for this address then shows in the mailbox it arrives in again.",
+    address: "Email address",
+    sharedTitle: "Shared Outlook mailbox",
+    sharedHelp: "A mailbox that is shared with you, such as info@. You sign in with your own Microsoft account.",
+    sharedAdd: "Add",
+    sharedDialogTitle: "Add a shared mailbox",
+    sharedDialogBody:
+      "Enter the address of the shared mailbox. You then sign in at Microsoft with your own account and allow access to mailboxes shared with you.",
+    sharedContinue: "Continue to Microsoft",
+    splitTitle: "Group address or alias",
+    splitHelp:
+      "Does mail for another address, such as a group or an alias, arrive in your own inbox? Show it as a mailbox of its own.",
+    splitAdd: "Split off",
+    splitDialogTitle: "Split off an address",
+    splitDialogBody:
+      "Mail that arrives on this address leaves the mailbox itself and shows on its own from now on. Nothing changes at your provider.",
+    splitMailbox: "Arrives in",
+    splitDone: "Address split off.",
   },
   connectErrors: {
     denied: "Connecting was cancelled, or your organization doesn't allow this app.",
@@ -681,6 +701,10 @@ export const en = {
     missing_scope: "Allow access to your mail on the Google screen to connect this mailbox.",
     admin_consent:
       "Your organization only lets its IT admin approve new apps. Copy the link for your admin under Outlook below and send it to them.",
+    shared_denied:
+      "You have no access to this mailbox, or it isn't a shared mailbox. Ask your admin for full access.",
+    shared_group:
+      "This address is a group or distribution list, not a shared mailbox. Its mail arrives in your own inbox: split the address off below under 'Group address or alias'.",
     failed: "Connecting failed. Please try again.",
   },
 }
