@@ -144,6 +144,7 @@ export async function readLinkedWorkspace(token: string): Promise<WorkspaceData>
             id: list.id,
             name: list.name,
             kind: list.kind,
+            color: list.color,
             role: shared.role,
             ...(list.kind === "note"
               ? { note: { markdown: list.noteContent, version: list.noteVersion } }
@@ -193,6 +194,7 @@ export async function readWorkspace(userId: string, workspaceId: string): Promis
           id: l.id,
           name: l.name,
           ...(l.kind !== "todo" ? { kind: l.kind } : {}),
+          color: l.color,
           ...(l.kind === "note"
             ? { note: { markdown: l.noteContent, version: l.noteVersion } }
             : {}),
@@ -274,6 +276,7 @@ export async function executeCommand(
     }
     else if (
       command.type === "rename-list" ||
+      command.type === "color-list" ||
       command.type === "delete-list" ||
       command.type === "move-list" ||
       command.type === "update-note"
@@ -302,7 +305,7 @@ export async function executeCommand(
         ? null
         : await tx.listLink.findFirst({ where: { listId, token: shareToken } })
     const listCommand =
-      command.type === "rename-list" || command.type === "delete-list" || command.type === "move-list"
+      command.type === "rename-list" || command.type === "color-list" || command.type === "delete-list" || command.type === "move-list"
     if (listCommand ? !isMember : !isMember && link?.role !== "editor") throw new NotFoundError()
     if (list.kind === "note" && !listCommand && command.type !== "update-note")
       throw new InvalidCommandError("useNoteEditor")
@@ -334,6 +337,11 @@ export async function executeCommand(
       case "rename-list":
         changed = (
           await tx.list.updateMany({ where: { id: listId }, data: { name: command.name } })
+        ).count
+        break
+      case "color-list":
+        changed = (
+          await tx.list.updateMany({ where: { id: listId }, data: { color: command.color } })
         ).count
         break
       case "delete-list":

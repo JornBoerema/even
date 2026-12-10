@@ -37,6 +37,7 @@ export const workspace = {
     tasksToDo: (count: number) => `${count} ${count === 1 ? "task" : "tasks"} to do`,
     optionsFor: (name: string) => `Options for ${name}`,
     options: "List options",
+    color: "Colour",
     shareList: "Share list",
     deleteList: "Delete list",
     clearDone: "Delete done tasks",

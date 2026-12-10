@@ -38,6 +38,7 @@ export const workspace: typeof en = {
     tasksToDo: (count) => `${count} ${count === 1 ? "taak" : "taken"} te doen`,
     optionsFor: (name: string) => `Opties voor ${name}`,
     options: "Lijstopties",
+    color: "Kleur",
     shareList: "Lijst delen",
     deleteList: "Lijst verwijderen",
     clearDone: "Klaar-taken verwijderen",

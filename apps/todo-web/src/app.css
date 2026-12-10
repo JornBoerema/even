@@ -504,6 +504,12 @@ a.todo-mail:focus-visible {
 .sidebar-list-section .list-link > svg { width: 15px; height: 15px; }
 .sidebar-list-section .list-link.is-selected { font-weight: 500; }
 @media (min-width: 701px) { .list-navigation.sidebar-sections { gap: 1px; } }
+/* The colours a list can have, at the top of its menu. */
+.list-swatches { display: flex; gap: 6px; padding: 6px 8px; }
+.list-swatch { width: 16px; height: 16px; border-radius: 50%; transition: scale 120ms ease; }
+.list-swatch:hover { scale: 1.15; }
+.list-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--popover), 0 0 0 3.5px var(--foreground); }
+.list-swatch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* A sidebar row: the link, with the open count and a ⋯ menu sharing its end. */
 .sidebar-row { position: relative; }
 .sidebar-row > .list-link { padding-right: 34px; }

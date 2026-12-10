@@ -254,6 +254,8 @@ model List {
   user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   name        String
   kind        ListKind     @default(todo)
+  /// "#rrggbb", chosen for its icon in the sidebar; without one the app picks a colour of its own.
+  color       String?
   noteContent String       @default("") @map("note_content")
   noteVersion Int          @default(0) @map("note_version")
   /// Sidebar order within the workspace, per kind (lists and notes separately).

@@ -28,6 +28,8 @@ import {
   type WorkspaceData,
   type Todo,
   type Command,
+  listColor,
+  listColors,
 } from "@even/todo-core/workspace";
 import { InlineName } from "@/components/inline-name";
 import { Sortable } from "@/components/sortable";
@@ -285,7 +287,7 @@ export function WorkspaceApp({
                     const board = list.kind === "board";
                     return <div className={cn("sidebar-row", list.role === "owner" && "has-menu")}>
                       <button className={cn("list-link", selected?.id === list.id && "is-selected")} onClick={() => selectList(list.id)} aria-current={selected?.id === list.id ? "page" : undefined}>
-                        <Icon className="size-4 shrink-0" aria-hidden="true" />
+                        <Icon className="size-4 shrink-0" style={{ color: listColor(list) }} aria-hidden="true" />
                         <span className="truncate">{list.name}</span>
                         {open > 0 && <span className="sr-only">{open}</span>}
                       </button>
@@ -301,6 +303,13 @@ export function WorkspaceApp({
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start" className="board-menu min-w-36">
+                            {/* The colour of its icon; the menu stays open, so the choice shows at once. */}
+                            <div className="list-swatches" role="group" aria-label={t.list.color}>
+                              {listColors.map((color, index) => <button key={color} type="button" className="list-swatch" style={{ background: color }}
+                                aria-label={`${t.list.color} ${index + 1}`} aria-pressed={listColor(list) === color}
+                                onClick={() => void run({ type: "color-list", id: list.id, color })} />)}
+                            </div>
+                            <DropdownMenuSeparator />
                             <DropdownMenuItem onSelect={() => setSharingList(list)}>
                               <Share aria-hidden="true" />{board ? bt.list.share : t.list.shareList}
                             </DropdownMenuItem>

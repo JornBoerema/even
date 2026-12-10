@@ -16,6 +16,8 @@ export type TodoList = {
   id: string;
   name: string;
   kind?: ListKind;
+  /** "#rrggbb", chosen for its icon in the sidebar; without one see {@link listColor}. */
+  color?: string | null;
   note?: { markdown: string; version: number };
   createdAt: string;
   role: "owner" | "editor" | "viewer";
@@ -66,6 +68,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("update-note"), id, markdown: z.string().max(100000, "note_too_long"), version: z.number().int().min(0) }),
   z.object({ type: z.literal("create-list"), id, workspaceId: id, name: listName, kind: z.enum(["todo", "note", "board"]).optional(), markdown: z.string().max(100000).optional() }).refine((value) => value.markdown === undefined || value.kind === "note", "content_notes_only"),
   z.object({ type: z.literal("rename-list"), id, name: listName }),
+  z.object({ type: z.literal("color-list"), id, color: color.nullable() }),
   z.object({ type: z.literal("delete-list"), id }),
   z.object({ type: z.literal("create-todo"), id, listId: id, title }),
   z
@@ -153,6 +156,19 @@ export function reorderIds(ids: string[], id: string, targetId: string, placemen
   return rest;
 }
 /** Lists are ordered per kind (the sidebar sections); `data.lists` is in display order. */
+/** The colours a list or board can have. */
+export const listColors = ["#eb5757", "#f2994a", "#f2c94c", "#4cb782", "#26b5ce", "#5e6ad2", "#bb87fc", "#95a2b3"];
+/**
+ * The colour of a list's icon: the one chosen for it, or else one of {@link listColors} that
+ * follows from its id, so lists nobody coloured still differ and each keeps its own.
+ */
+export function listColor(list: Pick<TodoList, "id" | "color">) {
+  if (list.color) return list.color;
+  let sum = 0;
+  for (const letter of list.id) sum = (sum * 31 + letter.charCodeAt(0)) >>> 0;
+  // Not the grey at the end: that one is only chosen.
+  return listColors[sum % (listColors.length - 1)];
+}
 export function moveList(lists: TodoList[], command: Extract<Command, { type: "move-list" }>) {
   const moving = lists.find((l) => l.id === command.id);
   const target = lists.find((l) => l.id === command.targetId);
@@ -364,6 +380,8 @@ export function optimisticUpdate(data: WorkspaceData, command: Command): Workspa
           l.id === command.id ? { ...l, name: command.name } : l,
         ),
       };
+    case "color-list":
+      return { ...data, lists: data.lists.map((l) => (l.id === command.id ? { ...l, color: command.color } : l)) };
     case "delete-list":
       return {
         ...data,
