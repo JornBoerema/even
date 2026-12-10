@@ -92,7 +92,7 @@ export const nl: Dictionary = {
     aiRequests: "Verzoeken",
     aiTokens: "Tokens",
     aiCost: "Kosten",
-    features: { summary: "Samenvattingen", replies: "Antwoordsuggesties", write: "Schrijven", translate: "Vertalen" } as Record<string, string>,
+    features: { summary: "Samenvattingen", replies: "Antwoordsuggesties", write: "Schrijven", translate: "Vertalen", parcels: "Pakketjes" } as Record<string, string>,
     loadFailed: "De statistieken konden niet geladen worden.",
     seeVisitors: "Alle bezoekcijfers",
     seeUsers: "Alle mensen",

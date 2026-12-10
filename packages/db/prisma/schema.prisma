@@ -571,6 +571,8 @@ model MailShipment {
   /// The shop's order number: mails about one order with different codes belong together.
   orderNumber  String?     @map("order_number")
   status       String?
+  /// The day it is expected, when the mail says.
+  expectedAt   DateTime?   @map("expected_at")
   subject      String
   receivedAt   DateTime    @map("received_at")
   /// Reported as recognised wrongly: out of the list, and not read again.
@@ -930,7 +932,7 @@ model AiUsage {
   userId       String @map("user_id")
   /// The calendar month in UTC, as "2026-11".
   month        String
-  /// "summary", "replies", "write" or "translate".
+  /// "summary", "replies", "write", "translate" or "parcels".
   feature      String
   requests     Int    @default(0)
   inputTokens  Int    @default(0) @map("input_tokens")

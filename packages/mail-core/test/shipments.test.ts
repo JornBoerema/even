@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { findShipment, findShipmentInThread, looksLikeShipment, statusOf } from "../src/shipments"
+import { candidateLinks, findShipment, findShipmentInThread, looksLikeShipment, mergeReading, probablyDelivered, statusOf } from "../src/shipments"
 
 const mail = (over: Partial<Parameters<typeof findShipment>[0]>) => ({
   subject: "",
@@ -220,4 +220,100 @@ it("knows bol's order numbers by their shape", () => {
     })
   )
   expect(found?.orderNumber).toBe("C000JNHN6X")
+})
+
+describe("test mail", () => {
+  it("drops a shop's test barcode", () => {
+    const found = findShipment(
+      mail({
+        subject: "Bestelling 1002 is onderweg",
+        fromName: "BRM Customs",
+        fromEmail: "noreply@brmcustoms.nl",
+        html: `<p>Barcode: 3STEST163141227</p><a href="https://jouw.postnl.nl/track-and-trace/3STEST163141227-NL-8431EN">Volg je pakket</a>`,
+      })
+    )
+    expect(found).toBeNull()
+  })
+})
+
+describe("mergeReading", () => {
+  const mails = [
+    mail({
+      subject: "Je bestelling is verzonden WP226-1266782",
+      fromName: "Winparts Klantenservice",
+      fromEmail: "klantenservice@winparts.nl",
+      html: `<p>Bestelling WP226-1266782 is overgedragen. Verwacht morgen.</p><a href="https://postnl.nl/tracktrace/?B=3STIWJ256534308&P=8431EN">https://postnl.nl/tracktrace/?B=3STIWJ256534308&P=8431EN</a><a href="https://winparts.nl/account">Mijn account</a>`,
+    }),
+  ]
+  const links = candidateLinks(mails)
+  const reading = {
+    kind: "shipment" as const,
+    carrier: "postnl",
+    trackingCode: "3STIWJ256534308",
+    trackingLink: 1,
+    merchant: "Winparts",
+    orderNumber: "WP226-1266782",
+    status: "in_transit",
+    expectedDelivery: "2026-12-04",
+  }
+  const now = new Date("2026-12-03T22:25:00Z")
+
+  it("keeps only tracking links", () => {
+    expect(links.map((link) => link.href)).toEqual(["https://postnl.nl/tracktrace/?B=3STIWJ256534308&P=8431EN"])
+  })
+
+  it("takes the model's reading when the mail holds it", () => {
+    expect(mergeReading(findShipmentInThread(mails), reading, { mails, links, now })).toMatchObject({
+      carrier: "postnl",
+      trackingCode: "3STIWJ256534308",
+      merchant: "Winparts",
+      orderNumber: "WP226-1266782",
+      status: "in_transit",
+      expectedAt: new Date("2026-12-04T12:00:00Z"),
+    })
+  })
+
+  it("ignores a code, order number or link the mail doesn't hold", () => {
+    const merged = mergeReading(
+      null,
+      { ...reading, trackingCode: "3SMADEUP1234567", orderNumber: "X999999", trackingLink: 7 },
+      { mails, links, now }
+    )
+    // Nothing left to follow it by.
+    expect(merged).toBeNull()
+    const withRules = mergeReading(
+      findShipmentInThread(mails),
+      { ...reading, trackingCode: "3SMADEUP1234567", orderNumber: "X999999" },
+      { mails, links, now }
+    )
+    expect(withRules?.trackingCode).toBe("3STIWJ256534308")
+    expect(withRules?.orderNumber).not.toBe("X999999")
+  })
+
+  it("drops what the model calls a test or not a parcel", () => {
+    expect(mergeReading(findShipmentInThread(mails), { ...reading, kind: "test" }, { mails, links, now })).toBeNull()
+    expect(mergeReading(findShipmentInThread(mails), { ...reading, kind: "not_shipment" }, { mails, links, now })).toBeNull()
+  })
+
+  it("ignores an unbelievable day", () => {
+    expect(mergeReading(null, { ...reading, expectedDelivery: "2031-01-01" }, { mails, links, now })?.expectedAt).toBeNull()
+  })
+})
+
+describe("probablyDelivered", () => {
+  const now = new Date("2026-12-10T12:00:00Z")
+  const daysBefore = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+
+  it("guesses after ten quiet days on the way", () =>
+    expect(probablyDelivered({ status: "in_transit", receivedAt: daysBefore(11), expectedAt: null }, now)).toBe(true))
+  it("guesses two days after out for delivery", () =>
+    expect(probablyDelivered({ status: "out_for_delivery", receivedAt: daysBefore(3), expectedAt: null }, now)).toBe(true))
+  it("guesses two days past the expected day", () =>
+    expect(probablyDelivered({ status: "in_transit", receivedAt: daysBefore(5), expectedAt: daysBefore(3) }, now)).toBe(true))
+  it("waits while it is recent", () =>
+    expect(probablyDelivered({ status: "in_transit", receivedAt: daysBefore(3), expectedAt: null }, now)).toBe(false))
+  it("never guesses for a parcel at a pickup point or in trouble", () => {
+    expect(probablyDelivered({ status: "pickup", receivedAt: daysBefore(20), expectedAt: null }, now)).toBe(false)
+    expect(probablyDelivered({ status: "problem", receivedAt: daysBefore(20), expectedAt: null }, now)).toBe(false)
+  })
 })

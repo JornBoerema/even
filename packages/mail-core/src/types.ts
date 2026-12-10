@@ -320,6 +320,10 @@ export type MailShipmentView = {
   trackingUrl: string | null
   merchant: string | null
   status: ShipmentStatus | null
+  /** Delivered only by guess: on its way, then quiet for long. */
+  assumed?: boolean
+  /** The day it is expected, when the mail says. */
+  expectedAt: string | null
   /** The newest mail about it: what the list line and the card describe. */
   subject: string
   receivedAt: string

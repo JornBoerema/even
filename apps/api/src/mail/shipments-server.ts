@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
 import { getDb, type MailAccount } from "@even/db"
-import { findShipmentInThread, looksLikeShipment, type FoundShipment } from "@even/mail-core/shipments"
+import { findShipmentInThread, looksLikeShipment, probablyDelivered, type ReadShipment, type ShipmentStatus } from "@even/mail-core/shipments"
 import type { MailShipmentView, MailThreadMessage } from "@even/mail-core/types"
 import { readInRounds } from "./scan-rounds"
+import { readShipment } from "./shipments-ai"
 import { readConversation, threadLines, type Conversation } from "./threads-server"
 import { visibleAccountIds, visibleAccounts, type MailViewer } from "./accounts-server"
 
@@ -11,7 +12,7 @@ const SCAN_DAYS = 30
 /** A delivered parcel leaves the list after this long. */
 const KEEP_DELIVERED_DAYS = 14
 /** Raised when the reading improves, so shipping mail already read is read again. */
-const READ_VERSION = 5
+const READ_VERSION = 6
 /** Reading mail takes a provider call each; the rest is picked up next time. */
 const SCAN_BUDGET_MS = 8_000
 
@@ -26,30 +27,48 @@ type ShipmentRow = {
   status: string | null
   subject: string
   receivedAt: Date
+  expectedAt: Date | null
   markedDeliveredAt: Date | null
 }
 
-const toView = (row: ShipmentRow): MailShipmentView => ({
-  carrier: row.carrier as MailShipmentView["carrier"],
-  trackingCode: row.trackingCode,
-  trackingUrl: row.trackingUrl,
-  merchant: row.merchant,
-  // Arrived by hand wins over whatever the mail says.
-  status: (row.markedDeliveredAt ? "delivered" : row.status) as MailShipmentView["status"],
-  subject: row.subject,
-  receivedAt: row.receivedAt.toISOString(),
-})
+/**
+ * Arrived by hand wins over whatever the mail says; still on its way after
+ * long quiet, it most likely arrived without a mail saying so.
+ */
+function statusOf(row: ShipmentRow): { status: ShipmentStatus | null; assumed: boolean } {
+  if (row.markedDeliveredAt) return { status: "delivered", assumed: false }
+  const status = row.status as ShipmentStatus | null
+  if (probablyDelivered({ status, receivedAt: row.receivedAt, expectedAt: row.expectedAt }))
+    return { status: "delivered", assumed: true }
+  return { status, assumed: false }
+}
+
+const toView = (row: ShipmentRow): MailShipmentView => {
+  const { status, assumed } = statusOf(row)
+  return {
+    carrier: row.carrier as MailShipmentView["carrier"],
+    trackingCode: row.trackingCode,
+    trackingUrl: row.trackingUrl,
+    merchant: row.merchant,
+    status,
+    ...(assumed && { assumed }),
+    expectedAt: row.expectedAt?.toISOString() ?? null,
+    subject: row.subject,
+    receivedAt: row.receivedAt.toISOString(),
+  }
+}
 
 /** Keeps what was found in a conversation, or that nothing was, until it grows. */
 async function save(
   account: Pick<MailAccount, "id">,
   threadId: string,
   newest: { id: string; subject: string; receivedAt: Date },
-  found: FoundShipment | null
+  { found, final }: { found: ReadShipment | null; final: boolean }
 ) {
   const data = {
     messageId: newest.id,
-    readVersion: READ_VERSION,
+    // Read by the rules only because the model failed: read again next time.
+    readVersion: final ? READ_VERSION : 0,
     found: found !== null,
     carrier: found?.carrier ?? null,
     trackingCode: found?.trackingCode ?? null,
@@ -57,6 +76,7 @@ async function save(
     merchant: found?.merchant ?? null,
     orderNumber: found?.orderNumber ?? null,
     status: found?.status ?? null,
+    expectedAt: found?.expectedAt ?? null,
     subject: newest.subject,
     receivedAt: newest.receivedAt,
   }
@@ -67,16 +87,19 @@ async function save(
   })
 }
 
-const shipmentIn = (messages: MailThreadMessage[]) =>
-  findShipmentInThread(
-    messages.map((message) => ({
-      subject: message.subject,
-      fromName: message.from?.name ?? null,
-      fromEmail: message.from?.email ?? null,
-      html: message.html,
-      text: message.text,
-    }))
-  )
+/** The rules first, then the model reads it with their finding as a hint. */
+async function shipmentIn(userId: string, messages: MailThreadMessage[]) {
+  const mails = messages.map((message) => ({
+    subject: message.subject,
+    fromName: message.from?.name ?? null,
+    fromEmail: message.from?.email ?? null,
+    html: message.html,
+    text: message.text,
+    receivedAt: message.receivedAt,
+  }))
+  const reading = await readShipment(userId, mails, findShipmentInThread(mails))
+  return { found: reading.found, final: reading.by !== "rules-for-now" }
+}
 
 /**
  * Reads the shipping mail of the last month that hasn't been read yet, or has
@@ -127,7 +150,7 @@ export async function scanShipments(viewer: MailViewer, budgetMs = SCAN_BUDGET_M
         account,
         message.threadId!,
         { id: message.providerMessageId, subject: message.subject, receivedAt: message.receivedAt },
-        shipmentIn(messages)
+        await shipmentIn(viewer.userId, messages)
       )
     },
     "Shipment"
@@ -176,6 +199,7 @@ function asLine(mails: Row[]): Row {
     trackingUrl: withCarrierLink?.trackingUrl ?? first("trackingUrl"),
     merchant: first("merchant"),
     orderNumber: first("orderNumber"),
+    expectedAt: first("expectedAt"),
     status: delivered ? "delivered" : (newest.status ?? first("status")),
   }
 }
@@ -217,7 +241,7 @@ export async function listShipments(viewer: MailViewer): Promise<MailShipmentVie
   })
   const shown = deliveries(rows)
     .map(asLine)
-    .filter((row) => !(row.status === "delivered" && row.receivedAt < daysAgo(KEEP_DELIVERED_DAYS)))
+    .filter((row) => !(statusOf(row).status === "delivered" && row.receivedAt < daysAgo(KEEP_DELIVERED_DAYS)))
     .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime())
   // The conversation each line opens: its newest mail's.
   const threads = await threadLines(viewer, shown)
@@ -248,7 +272,7 @@ export async function shipmentForConversation(conversation: Conversation): Promi
     account,
     threadId,
     { id: newest.id, subject: newest.subject, receivedAt: new Date(newest.receivedAt) },
-    shipmentIn(messages)
+    await shipmentIn(conversation.userId, messages)
   )
   return saved.found ? toView(saved) : null
 }

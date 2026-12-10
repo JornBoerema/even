@@ -264,7 +264,10 @@ function merchantIn(text: string) {
   return match ? match[1].trim() : null
 }
 
-const plainText = (mail: Mail) =>
+/** A made-up code, as shops and carriers' sandboxes print in test mail. */
+export const isTestCode = (code: string) => /TEST|DUMMY|SAMPLE|EXAMPLE|^(.)\1+$|^0+$/i.test(code)
+
+export const plainText = (mail: Mail) =>
   (mail.text?.trim() || (mail.html ?? "").replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " "))
     .replace(/&nbsp;/g, " ")
     .replace(/[ \t]+/g, " ")
@@ -292,6 +295,8 @@ export function findShipment(mail: Mail): FoundShipment | null {
   const trackingCode = linkCode ?? printed?.code ?? subjectCode ?? spelledOutCode(raw) ?? amazonOrder
   const trackingUrl = link?.url.toString() ?? (carrier && trackingCode ? trackingUrlFor(carrier, trackingCode) : null)
   if (!trackingUrl && !trackingCode) return null
+  // A shop testing its own shipping mail: 3STEST163141227 and the like.
+  if (trackingCode && isTestCode(trackingCode)) return null
   // A code alone is only followable from a carrier's own mail.
   if (!trackingUrl && !carrier) return null
   // Amazon mails about much more than parcels; without a tracking link it isn't one.
@@ -328,4 +333,130 @@ export function findShipmentInThread(messages: Mail[]): FoundShipment | null {
     }
   }
   return found
+}
+
+// Reading by a language model. The rules above find what is plainly there;
+// the model reads the mail as a person would: whether it is about a real
+// parcel at all, where it is, and when it comes. Whatever it answers is
+// checked against the mail, so it can only pick from what the mail holds.
+
+/** What a mail's links offer the model: numbered, so it answers with a number, never a web address. */
+export type CandidateLink = { href: string; label: string }
+
+/** The links in a conversation that might lead to the parcel, at most `max`, newest mail first. */
+export function candidateLinks(mails: Mail[], max = 30): CandidateLink[] {
+  const seen = new Set<string>()
+  const links: CandidateLink[] = []
+  for (const mail of [...mails].reverse()) {
+    for (const link of linksIn(mail.html ?? "")) {
+      const url = parseUrl(link.href)
+      if (!url || seen.has(link.href)) continue
+      const likely =
+        carrierOfDomain(url.hostname) !== null ||
+        TRACKING_WORDS.test(url.pathname + url.search) ||
+        TRACKING_WORDS.test(link.label) ||
+        WRAPPED_LABEL.test(link.label) ||
+        LABEL_IS_CODE.test(link.label)
+      if (!likely) continue
+      seen.add(link.href)
+      links.push({ href: link.href, label: link.label.slice(0, 80) })
+      if (links.length >= max) return links
+    }
+  }
+  return links
+}
+
+/** What the model is asked to answer, before it is checked. */
+export type ModelReading = {
+  kind: "shipment" | "not_shipment" | "test"
+  carrier: string | null
+  trackingCode: string | null
+  /** The number of the link in the list it was given. */
+  trackingLink: number | null
+  merchant: string | null
+  orderNumber: string | null
+  status: string | null
+  /** The day it is expected, as YYYY-MM-DD. */
+  expectedDelivery: string | null
+}
+
+export type ReadShipment = FoundShipment & { expectedAt: Date | null }
+
+const compact = (value: string) => value.replace(/[\s-]/g, "").toUpperCase()
+
+/**
+ * The rules' finding and the model's reading as one. The model decides whether
+ * it is a parcel at all, its status and its expected day; a code, order number
+ * or link it names only counts when the mail holds it, and a carrier's own
+ * link found by the rules stays.
+ */
+export function mergeReading(
+  rules: FoundShipment | null,
+  reading: ModelReading,
+  { mails, links, now = new Date() }: { mails: Mail[]; links: CandidateLink[]; now?: Date }
+): ReadShipment | null {
+  if (reading.kind !== "shipment") return null
+  const haystack = compact(
+    mails.map((mail) => `${mail.subject}\n${plainText(mail)}\n${mail.html ?? ""}`).join("\n") +
+      links.map((link) => link.href).join("\n")
+  )
+  const inMail = (value: string | null) =>
+    value && value.trim().length >= 4 && haystack.includes(compact(value)) ? value.replace(/\s/g, "").toUpperCase() : null
+
+  const code = inMail(reading.trackingCode)
+  const trackingCode = code && !isTestCode(code) ? code : rules?.trackingCode ?? null
+  if (trackingCode && isTestCode(trackingCode)) return null
+
+  const picked =
+    reading.trackingLink !== null && Number.isInteger(reading.trackingLink) ? links[reading.trackingLink - 1] : undefined
+  const pickedUrl = picked ? parseUrl(picked.href) : null
+  const rulesUrl = rules?.trackingUrl ? parseUrl(rules.trackingUrl) : null
+  const rulesHasCarrierLink = rulesUrl !== null && carrierOfDomain(rulesUrl.hostname) !== null
+
+  const modelCarrier = CARRIERS.find((carrier) => carrier === reading.carrier?.toLowerCase()) ?? null
+  const linkCarrier = pickedUrl ? carrierOfDomain(pickedUrl.hostname) : null
+  const carrier = (rulesHasCarrierLink ? rules?.carrier : null) ?? linkCarrier ?? modelCarrier ?? rules?.carrier ?? null
+
+  const trackingUrl = rulesHasCarrierLink
+    ? rules!.trackingUrl
+    : (pickedUrl?.toString() ?? rules?.trackingUrl ?? (carrier && trackingCode ? trackingUrlFor(carrier, trackingCode) : null))
+  if (!trackingUrl && !trackingCode) return null
+
+  const status = SHIPMENT_STATUSES.find((status) => status === reading.status) ?? rules?.status ?? null
+  const merchant = reading.merchant?.trim().slice(0, 40) || rules?.merchant || null
+  const expected = reading.expectedDelivery?.match(/^\d{4}-\d{2}-\d{2}$/) ? new Date(`${reading.expectedDelivery}T12:00:00Z`) : null
+  // Only a day within a few weeks either way of now is believable.
+  const expectedAt =
+    expected && !Number.isNaN(expected.getTime()) && Math.abs(expected.getTime() - now.getTime()) < 60 * DAY ? expected : null
+
+  return {
+    carrier,
+    trackingCode,
+    trackingUrl,
+    merchant: shopName(merchant),
+    orderNumber: inMail(reading.orderNumber) ?? rules?.orderNumber ?? null,
+    status,
+    expectedAt,
+  }
+}
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** Statuses that say the parcel is still coming to the door. */
+const COMING: (ShipmentStatus | null)[] = [null, "announced", "in_transit", "out_for_delivery"]
+
+/**
+ * Most shops never mail that a parcel arrived. Still on its way after this
+ * much quiet, it most likely has: out for delivery two days ago, two days past
+ * its expected day, or ten days after the last mail about it.
+ */
+export function probablyDelivered(
+  { status, receivedAt, expectedAt }: { status: ShipmentStatus | null; receivedAt: Date; expectedAt: Date | null },
+  now = new Date()
+) {
+  if (!COMING.includes(status)) return false
+  const quiet = now.getTime() - receivedAt.getTime()
+  if (status === "out_for_delivery" && quiet > 2 * DAY) return true
+  if (expectedAt && now.getTime() - expectedAt.getTime() > 2 * DAY) return true
+  return quiet > 10 * DAY
 }

@@ -22,14 +22,28 @@ import { CARRIER_NAMES, STATUS_TONE, useChangeShipment, useConversationShipment 
 export const carrierName = (shipment: MailShipmentView, fallback: string) =>
   shipment.carrier ? CARRIER_NAMES[shipment.carrier] : fallback
 
-/** A coloured dot and the status in words. */
+/** The day it is expected, when it is still coming: "do 12 dec". */
+function expectedDay(shipment: MailShipmentView, locale: string) {
+  if (!shipment.expectedAt || shipment.status === "delivered" || shipment.status === "pickup") return null
+  return new Date(shipment.expectedAt).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+}
+
+/** A coloured dot and the status in words, with the day it is expected. */
 export function Status({ shipment }: { shipment: MailShipmentView }) {
-  const t = useI18n().t.parcels
+  const { t, locale } = useI18n()
+  const p = t.parcels
   const status = shipment.status ?? "unknown"
+  const expected = expectedDay(shipment, locale)
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_TONE[status])} aria-hidden="true" />
-      {t.status[status]}
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <span
+        className={cn("size-1.5 shrink-0 rounded-full", STATUS_TONE[status], shipment.assumed && "opacity-50")}
+        aria-hidden="true"
+      />
+      <span className="truncate">
+        {shipment.assumed ? p.probablyDelivered : p.status[status]}
+        {expected && <span className="text-muted-foreground"> · {p.expected(expected)}</span>}
+      </span>
     </span>
   )
 }

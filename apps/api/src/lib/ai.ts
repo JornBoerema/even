@@ -3,7 +3,7 @@ import { defer } from "./defer"
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-export type AiFeature = "summary" | "replies" | "write" | "translate"
+export type AiFeature = "summary" | "replies" | "write" | "translate" | "parcels"
 
 /** What OpenRouter reports with an answer. `cost` is in US dollars. */
 export type AiUsageReport = { prompt_tokens?: number; completion_tokens?: number; cost?: number }

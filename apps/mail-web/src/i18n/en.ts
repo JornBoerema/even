@@ -410,7 +410,7 @@ export const en = {
     pinsHelp: "Pin a conversation to the top of the inbox (P) until you unpin, archive or delete it.",
     parcels: "Parcels",
     parcelsHelp:
-      "Track & trace from shipping mail, in a list of its own and on top of the mail. Turned off, shipping mail isn't read and what was found is removed.",
+      "Track & trace from shipping mail, in a list of its own and on top of the mail. Evi reads shipping mail along: is it a real parcel, where is it and when does it come. Turned off, shipping mail isn't read and what was found is removed.",
   },
   parcels: {
     title: "Parcels",
@@ -429,6 +429,8 @@ export const en = {
     copyCode: "Copy tracking code",
     codeCopied: "Tracking code copied",
     unknownCarrier: "Parcel",
+    probablyDelivered: "Probably delivered",
+    expected: (day: string) => `expected ${day}`,
     markDelivered: "Mark as delivered",
     markedDelivered: "Marked as delivered",
     remove: "Remove from list",

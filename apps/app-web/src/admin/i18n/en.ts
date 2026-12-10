@@ -91,7 +91,7 @@ export const en = {
     aiRequests: "Requests",
     aiTokens: "Tokens",
     aiCost: "Cost",
-    features: { summary: "Summaries", replies: "Reply suggestions", write: "Writing", translate: "Translating" } as Record<string, string>,
+    features: { summary: "Summaries", replies: "Reply suggestions", write: "Writing", translate: "Translating", parcels: "Parcels" } as Record<string, string>,
     loadFailed: "The statistics couldn't be loaded.",
     seeVisitors: "All visitor statistics",
     seeUsers: "All people",

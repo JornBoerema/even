@@ -411,7 +411,7 @@ export const nl: typeof en = {
     pinsHelp: "Pin een gesprek bovenaan de inbox (P), tot je hem losmaakt, archiveert of verwijdert.",
     parcels: "Pakketjes",
     parcelsHelp:
-      "Track & trace uit verzendmail, in een eigen lijst en bovenaan de mail. Uitgezet wordt verzendmail niet meer gelezen en wordt wat gevonden was verwijderd.",
+      "Track & trace uit verzendmail, in een eigen lijst en bovenaan de mail. Evi leest verzendmail mee: is het een echt pakket, waar is het en wanneer komt het. Uitgezet wordt verzendmail niet meer gelezen en wordt wat gevonden was verwijderd.",
   },
   parcels: {
     title: "Pakketjes",
@@ -430,6 +430,8 @@ export const nl: typeof en = {
     copyCode: "Trackingcode kopiëren",
     codeCopied: "Trackingcode gekopieerd",
     unknownCarrier: "Pakket",
+    probablyDelivered: "Waarschijnlijk bezorgd",
+    expected: (day: string) => `verwacht ${day}`,
     markDelivered: "Markeren als bezorgd",
     markedDelivered: "Gemarkeerd als bezorgd",
     remove: "Uit de lijst halen",
