@@ -9,6 +9,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { useQueryClient } from "@tanstack/react-query";
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core";
 import { Button } from "@even/ui/components/button";
 import { Alert, AlertDescription } from "@even/ui/components/alert";
 import type { TodoList } from "@even/todo-core/workspace";
@@ -66,10 +67,58 @@ const showBubble: NonNullable<React.ComponentProps<typeof BubbleMenu>["shouldSho
   if (!editor.isEditable || !editor.isFocused || state.selection.empty || state.selection instanceof NodeSelection) return false;
   return !editor.isActive("codeBlock") && !!state.doc.textBetween(from, to).trim();
 };
-/** Tells the editor a drag of `pos`'s block began (or, with null, ended): dropping it in the text then moves it. */
-function setDragging(editor: Editor, pos: number | null) {
-  const { view } = editor;
-  view.dragging = pos === null ? null : { slice: NodeSelection.create(view.state.doc, pos).content(), move: true };
+/** Where in the text the block drawn as `element` starts, or null when it is not a block of the text. */
+function posOf(editor: Editor, element: Element) {
+  try {
+    const inside = editor.state.doc.resolve(editor.view.posAtDOM(element, 0));
+    const pos = inside.depth ? inside.before() : inside.pos;
+    return editor.state.doc.nodeAt(pos) ? pos : null;
+  } catch { return null; }
+}
+/** A place a dragged block can land: between two blocks, drawn as a line. */
+type Drop = { pos: number; top: number; left: number; width: number };
+/**
+ * The nearest place for the block at `from` to land, with the pointer at height `y`. A block of
+ * the text lands between such blocks; an item of a list between the items of lists of its kind.
+ */
+function dropAt(editor: Editor, from: number, y: number): Drop | null {
+  const { doc } = editor.state;
+  const moved = doc.nodeAt(from);
+  const wrap = editor.view.dom.closest(".note-editor")?.getBoundingClientRect();
+  if (!moved || !wrap) return null;
+  const item = moved.type.name === "listItem" || moved.type.name === "taskItem";
+  let best: (Drop & { distance: number }) | null = null;
+  for (const element of item ? editor.view.dom.querySelectorAll("li") : editor.view.dom.children) {
+    const pos = posOf(editor, element);
+    const node = pos === null ? null : doc.nodeAt(pos);
+    // Not into itself, and an item only among items of its own kind.
+    if (pos === null || !node || (item && node.type !== moved.type) || (pos > from && pos < from + moved.nodeSize)) continue;
+    const box = element.getBoundingClientRect();
+    for (const place of [{ pos, edge: box.top }, { pos: pos + node.nodeSize, edge: box.bottom }]) {
+      const distance = Math.abs(y - place.edge);
+      if (!best || distance < best.distance) best = { pos: place.pos, top: place.edge - wrap.top, left: box.left - wrap.left, width: box.width, distance };
+    }
+  }
+  return best;
+}
+/** Moves the block at `from` to `to` (a place from {@link dropAt}); a list left empty goes with it. */
+function moveBlock(editor: Editor, from: number, to: number) {
+  const { state } = editor;
+  const node = state.doc.nodeAt(from);
+  if (!node || (to >= from && to <= from + node.nodeSize)) return;
+  const $from = state.doc.resolve(from);
+  const alone = $from.depth > 0 && $from.parent.childCount === 1;
+  try {
+    const tr = alone ? state.tr.delete($from.before(), $from.after()) : state.tr.delete(from, from + node.nodeSize);
+    const at = tr.mapping.map(to);
+    tr.insert(at, node).setSelection(TextSelection.near(tr.doc.resolve(at + 1)));
+    editor.view.dispatch(tr);
+  } catch { /* A place the text cannot take this block: it stays where it was. */ }
+}
+/** The grip beside a block: click selects the block, dragging (dnd-kit) moves it. */
+function BlockGrip({ label, onClick }: { label: string; onClick: () => void }) {
+  const { setNodeRef, listeners } = useDraggable({ id: "block" });
+  return <button ref={setNodeRef} type="button" className="note-grip" aria-label={label} title={label} onClick={onClick} {...listeners}><Grip aria-hidden="true" /></button>;
 }
 /** The block a pointer is next to: a top-level block, or one item of a list. */
 type Hover = { pos: number; top: number; left: number };
@@ -82,12 +131,8 @@ function blockAt(editor: Editor, y: number): Hover | null {
   let element = pick(root);
   if (!element) return null;
   if (element.tagName === "UL" || element.tagName === "OL") element = pick(element) ?? element;
-  let pos: number;
-  try {
-    const inside = editor.state.doc.resolve(editor.view.posAtDOM(element, 0));
-    pos = inside.depth ? inside.before() : inside.pos;
-  } catch { return null; }
-  if (!editor.state.doc.nodeAt(pos)) return null;
+  const pos = posOf(editor, element);
+  if (pos === null) return null;
   const wrap = root.closest(".note-editor")!.getBoundingClientRect();
   const box = element.getBoundingClientRect();
   const style = getComputedStyle(element);
@@ -324,16 +369,43 @@ export default function NoteEditor({ list, identity, endpoint, saveRef, download
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)));
     editor.view.focus();
   }
-  function startDrag(event: React.DragEvent, pos: number) {
+  // A block being dragged: what follows the pointer, and the line where it would land.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const [ghost, setGhost] = useState<{ html: string; width: number; x: number; y: number } | null>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const dragging = useRef<{ pos: number; drop: Drop | null; stop: () => void } | null>(null);
+  function startDrag(pos: number) {
     if (!editor) return;
-    const { view } = editor;
-    const selection = NodeSelection.create(view.state.doc, pos);
-    view.dispatch(view.state.tr.setSelection(selection));
-    const element = view.nodeDOM(pos);
-    if (element instanceof HTMLElement) event.dataTransfer.setDragImage(element, 0, 0);
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", selection.node.textContent);
-    setDragging(editor, pos);
+    const element = editor.view.nodeDOM(pos);
+    const grip = document.querySelector(".note-grip")?.getBoundingClientRect();
+    if (!(element instanceof HTMLElement) || !grip) return;
+    selectBlock(pos);
+    const box = element.getBoundingClientRect();
+    // An item is drawn inside a list of its kind, so it keeps its bullet, number or box.
+    const list = element.tagName === "LI" ? element.parentElement : null;
+    const html = list ? `<${list.tagName} data-type="${list.dataset.type ?? ""}" style="padding:0">${element.outerHTML}</${list.tagName}>` : element.outerHTML;
+    setGhost({ html, width: box.width, x: box.left - grip.left, y: box.top - grip.top });
+    // The pointer is followed here, not through dnd-kit's own numbers: the page may scroll under it.
+    let y = grip.top;
+    const update = () => {
+      if (!dragging.current) return;
+      const next = dropAt(editor, pos, y);
+      dragging.current.drop = next;
+      setDrop((current) => current && next && current.pos === next.pos && current.top === next.top ? current : next);
+    };
+    const move = (event: PointerEvent) => { y = event.clientY; update(); };
+    const scroller = editor.view.dom.closest(".note-content");
+    window.addEventListener("pointermove", move);
+    scroller?.addEventListener("scroll", update, { passive: true });
+    dragging.current = { pos, drop: null, stop: () => { window.removeEventListener("pointermove", move); scroller?.removeEventListener("scroll", update); } };
+  }
+  function endDrag(place: boolean) {
+    const current = dragging.current;
+    if (!current) return;
+    current.stop();
+    dragging.current = null;
+    if (place && current.drop && editor) moveBlock(editor, current.pos, current.drop.pos);
+    setGhost(null); setDrop(null); setHover(null);
   }
   function applyLink() {
     if (!editor || linking === null) return;
@@ -360,16 +432,19 @@ export default function NoteEditor({ list, identity, endpoint, saveRef, download
       const next = blockAt(editor, event.clientY);
       setHover((current) => current && next && current.pos === next.pos && current.top === next.top && current.left === next.left ? current : next);
     }}
-    onMouseLeave={() => setHover(null)}>
+    onMouseLeave={() => { if (!dragging.current) setHover(null); }}>
     {error && <Alert variant="destructive"><AlertDescription>{error}<div className="flex flex-wrap gap-2 mt-2">{conflict ? <><Button variant="outline" size="sm" onClick={() => void resolveConflict(false)}>{t.useLatest}</Button><Button variant="outline" size="sm" onClick={() => void resolveConflict(true)}>{t.keepMine}</Button></> : <Button variant="outline" size="sm" onClick={() => void save()}>{t.retrySave}</Button>}<Button variant="outline" size="sm" onClick={download}>{t.downloadDraft}</Button></div></AlertDescription></Alert>}
     <EditorContent editor={editor} />
-    {hover && canEdit && !slash && <div className="note-handle" style={{ top: hover.top, left: hover.left }}>
-      <button type="button" aria-label={t.addBelow} title={t.addBelow} onMouseDown={(event) => event.preventDefault()} onClick={() => addBelow(hover.pos)}><Plus aria-hidden="true" /></button>
-      <button type="button" className="note-grip" draggable aria-label={t.moveBlock} title={t.moveBlock}
-        onClick={() => selectBlock(hover.pos)}
-        onDragStart={(event) => startDrag(event, hover.pos)}
-        onDragEnd={() => { if (editor) setDragging(editor, null); setHover(null); }}><Grip aria-hidden="true" /></button>
-    </div>}
+    {canEdit && <DndContext sensors={sensors} onDragStart={() => { if (hover) startDrag(hover.pos); }} onDragEnd={() => endDrag(true)} onDragCancel={() => endDrag(false)}>
+      {hover && !slash && <div className={ghost ? "note-handle is-dragging" : "note-handle"} style={{ top: hover.top, left: hover.left }}>
+        <button type="button" aria-label={t.addBelow} title={t.addBelow} onMouseDown={(event) => event.preventDefault()} onClick={() => addBelow(hover.pos)}><Plus aria-hidden="true" /></button>
+        <BlockGrip label={t.moveBlock} onClick={() => selectBlock(hover.pos)} />
+      </div>}
+      {drop && <div className="note-drop" style={{ top: drop.top, left: drop.left, width: drop.width }} />}
+      <DragOverlay dropAnimation={null} zIndex={40}>
+        {ghost && <div className="note-prose note-ghost" style={{ width: ghost.width, marginLeft: ghost.x, marginTop: ghost.y }} dangerouslySetInnerHTML={{ __html: ghost.html }} />}
+      </DragOverlay>
+    </DndContext>}
     {editor && canEdit && <BubbleMenu editor={editor} className="note-bubble" options={bubbleOptions} shouldShow={showBubble}>
       {linking === null ? <>
         {marks.map((mark) => <button type="button" key={mark.id} aria-label={mark.label} title={`${mark.label} (${mark.keys})`} aria-pressed={editor.isActive(mark.id)}

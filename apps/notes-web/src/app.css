@@ -446,6 +446,12 @@ a.todo-mail:focus-visible {
 .note-handle svg { width: 16px; height: 16px; }
 .note-handle .note-grip { width: 18px; cursor: grab; }
 @media (hover: none) { .note-handle { display: none; } }
+/* A block on its way: a copy of it under the pointer, and a line where it would land. */
+.note-handle.is-dragging { opacity: 0; }
+.note-handle .note-grip { touch-action: none; }
+.note-ghost { min-height: 0; padding: 0; flex: none; opacity: 0.75; pointer-events: none; cursor: grabbing; }
+.note-ghost .ProseMirror-selectednode { background: none; box-shadow: none; }
+.note-drop { position: absolute; z-index: 3; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--primary); pointer-events: none; transition: top 0.12s ease, left 0.12s ease, width 0.12s ease; }
 /* Over a selection: how the words look, and a link. */
 .note-bubble { z-index: 30; display: flex; align-items: center; gap: 1px; padding: 4px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
 .note-bubble button { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 6px; color: var(--muted-foreground); transition: background-color 0.12s, color 0.12s; }
