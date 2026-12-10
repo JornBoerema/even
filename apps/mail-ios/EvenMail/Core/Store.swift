@@ -141,6 +141,7 @@ final class MailStore {
     }
 
     func loadAccounts() async {
+        guard !Demo.enabled else { return }
         do {
             let answer: Accounts = try await API.get("/api/mail/accounts")
             accounts = answer.accounts
@@ -680,7 +681,12 @@ final class MailStore {
 
     // MARK: Mailboxes
 
-    private struct ConnectStart: Encodable { let returnTo = "ios" }
+    private struct ConnectStart: Encodable {
+        let returnTo = "ios"
+        /// The address of a mailbox shared with whoever signs in.
+        var shared: String?
+    }
+    private struct SplitStart: Encodable { let email: String }
     private struct ConnectURL: Decodable { let url: String }
     private struct ConnectFinish: Encodable {
         let state: String
@@ -692,8 +698,8 @@ final class MailStore {
     /// Connects (or reconnects) a mailbox: the provider's own page in a browser
     /// sheet, finished here. Answers whether a mailbox was connected; a refusal
     /// comes back as the error to show.
-    func connect(_ provider: MailProvider) async throws -> Bool {
-        let start: ConnectURL = try await API.post("/api/mail/connect/\(provider.rawValue)", ConnectStart())
+    func connect(_ provider: MailProvider, shared: String? = nil) async throws -> Bool {
+        let start: ConnectURL = try await API.post("/api/mail/connect/\(provider.rawValue)", ConnectStart(shared: shared))
         guard let url = URL(string: start.url) else { throw APIError(message: connectErrorText("failed"), status: 0) }
         let flow = WebFlow()
         self.flow = flow
@@ -746,6 +752,16 @@ final class MailStore {
     func disconnectMoneybird() async {
         do { try await API.run("/api/connections/moneybird", method: "DELETE") } catch { show(error) }
         await loadConnections()
+    }
+
+    /// Splits an address (a group, a distribution list, an alias) off a mailbox,
+    /// so mail that came in on it shows as a mailbox of its own.
+    func split(_ account: MailAccount, address: String) async throws {
+        try await API.run("/api/mail/accounts/\(account.id)/splits", SplitStart(email: address))
+        lists = [:]
+        await loadAccounts()
+        await load(shownPlace)
+        await refreshCounts()
     }
 
     func disconnect(_ account: MailAccount) async {
@@ -844,7 +860,8 @@ final class MailStore {
 
     /// Only Outlook can delete for good (`components/empty-trash.tsx`).
     var emptiableAccounts: [MailAccount] {
-        accounts.filter { $0.isActive && $0.canDeleteForever && (accountFilter.isEmpty || $0.id == accountFilter) }
+        // A split-off address shares its mailbox's trash, which is emptied from the mailbox.
+        accounts.filter { $0.isActive && !$0.isSplit && $0.canDeleteForever && (accountFilter.isEmpty || $0.id == accountFilter) }
     }
 
     func emptyTrash() async {

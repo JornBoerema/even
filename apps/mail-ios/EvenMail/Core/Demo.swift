@@ -12,6 +12,7 @@ enum Demo {
     static let accounts = [
         MailAccount(id: "a1", provider: "gmail", email: "sam@example.com", displayName: "Sam de Vries", status: "active", color: 0, signatures: nil),
         MailAccount(id: "a2", provider: "outlook", email: "sam@studio.example", displayName: "Studio", status: "active", color: 1, signatures: nil),
+        MailAccount(id: "a3", provider: "outlook", email: "info@studio.example", displayName: nil, status: "active", color: 3, signatures: nil, kind: "split", parentId: "a2"),
     ]
 
     private static func line(_ index: Int, _ account: String, _ name: String, _ email: String, _ subject: String, _ snippet: String, minutes: Double, read: Bool = true, star: Bool = false, files: Bool = false, count: Int = 1) -> MailThread {

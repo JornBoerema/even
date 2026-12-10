@@ -12,6 +12,14 @@ struct MailAccount: Codable, Identifiable, Hashable {
     var signatures: SignatureChoice?
     /// Whether new mail here notifies; absent from an older API, where every mailbox did.
     var notify: Bool?
+    /// "own", "shared" (a mailbox shared with whoever signed in) or "split" (an
+    /// address taken out of the mailbox its mail arrives in); absent from an older API.
+    var kind: String?
+    /// For a split: the mailbox its mail arrives in.
+    var parentId: String?
+
+    var isSplit: Bool { kind == "split" }
+    var isShared: Bool { kind == "shared" }
 
     struct SignatureChoice: Codable, Hashable {
         var newId: String?

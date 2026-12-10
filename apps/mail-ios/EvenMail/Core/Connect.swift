@@ -64,6 +64,8 @@ func connectErrorText(_ code: String) -> String {
     case "expired": t("That took too long. Try connecting again.", "Dat duurde te lang. Probeer opnieuw te koppelen.")
     case "missing_scope": t("Even mailen needs permission to read and send mail. Tick every box on Google's screen.", "Even mailen heeft toestemming nodig om mail te lezen en te versturen. Vink op het scherm van Google alles aan.")
     case "admin_consent": t("Your organization only lets its IT admin approve apps. Send them the approval link.", "Je organisatie laat alleen de IT-beheerder apps goedkeuren. Stuur diegene de goedkeuringslink.")
+    case "shared_denied": t("You have no access to this mailbox, or it isn't a shared mailbox. Ask your admin for full access.", "Je hebt geen toegang tot deze mailbox, of het is geen gedeelde mailbox. Vraag je beheerder om volledige toegang.")
+    case "shared_group": t("This address is a group or distribution list, not a shared mailbox. Its mail arrives in your own inbox: split the address off under \"Group address or alias\".", "Dit adres is een groep of distributielijst, geen gedeelde mailbox. De mail komt in je eigen inbox binnen: splits het adres af bij 'Groepsadres of alias'.")
     default: t("Connecting failed. Try again.", "Koppelen is mislukt. Probeer het opnieuw.")
     }
 }

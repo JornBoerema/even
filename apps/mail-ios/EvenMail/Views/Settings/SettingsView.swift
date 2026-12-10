@@ -132,7 +132,8 @@ struct MailboxesPage: View {
                                 AccountDot(color: account.color, size: 12).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(account.email).font(.inter(16)).foregroundStyle(Theme.foreground).lineLimit(1)
-                                    Text(account.isActive ? (account.provider == "gmail" ? "Gmail" : "Outlook") : t("Needs reconnecting", "Opnieuw koppelen nodig"))
+                                    Text(account.isActive ? kindLine(account) : t("Needs reconnecting", "Opnieuw koppelen nodig"))
+                                        .lineLimit(1)
                                         .font(.inter(13, relativeTo: .footnote))
                                         .foregroundStyle(account.isActive ? Theme.mutedForeground : Theme.destructive)
                                 }
@@ -154,9 +155,135 @@ struct MailboxesPage: View {
                     .padding(.horizontal, 6)
                 ConnectMailbox { store.present(Toast(message: t("Mailbox connected", "Mailbox gekoppeld"))) }
             }
+            Card {
+                NavigationLink { SharedMailboxPage() } label: {
+                    Row(icon: "user-group", title: t("Shared Outlook mailbox", "Gedeelde Outlook-mailbox"), detail: t("A mailbox shared with you, such as info@.", "Een mailbox die met je gedeeld is, zoals info@.")) { Chevron() }
+                }
+                .buttonStyle(RowPressStyle())
+                if store.accounts.contains(where: { !$0.isSplit && $0.isActive }) {
+                    NavigationLink { SplitAddressPage() } label: {
+                        Row(icon: "mail-01", title: t("Group address or alias", "Groepsadres of alias"), detail: t("Mail for another address that arrives in your own inbox.", "Mail voor een ander adres die in je eigen inbox binnenkomt.")) { Chevron() }
+                    }
+                    .buttonStyle(RowPressStyle())
+                }
+            }
         }
         .page(t("Mailboxes", "Mailboxen"))
         .task { await store.loadAccounts() }
+    }
+
+    /// What kind of mailbox this is, under its address.
+    private func kindLine(_ account: MailAccount) -> String {
+        let provider = account.provider == "gmail" ? "Gmail" : "Outlook"
+        if account.isShared { return "\(provider) · \(t("Shared mailbox", "Gedeelde mailbox"))" }
+        if account.isSplit, let parent = store.accounts.first(where: { $0.id == account.parentId }) {
+            return t("Split off \(parent.email)", "Afgesplitst van \(parent.email)")
+        }
+        return provider
+    }
+}
+
+/// Adds a mailbox shared with the person: they name it, then sign in as themselves.
+struct SharedMailboxPage: View {
+    @Environment(MailStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        GroupedScreen {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(t("Enter the address of the shared mailbox. You then sign in at Microsoft with your own account and allow access to mailboxes shared with you.", "Vul het adres van de gedeelde mailbox in. Daarna log je bij Microsoft in met je eigen account en geef je toegang tot mailboxen die met je gedeeld zijn."))
+                    .font(.inter(14, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.mutedForeground)
+                Field(label: t("Email address", "E-mailadres"), text: $address, prompt: "info@example.com", keyboard: .emailAddress, content: .emailAddress, submit: .go) { Task { await add() } }
+                ErrorLine(text: error)
+                PrimaryButton(title: t("Continue to Microsoft", "Verder naar Microsoft"), busy: busy, disabled: trimmed.isEmpty) { Task { await add() } }
+            }
+            .padding(.horizontal, 6)
+        }
+        .page(t("Shared mailbox", "Gedeelde mailbox"))
+    }
+
+    private var trimmed: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func add() async {
+        guard !trimmed.isEmpty, !busy, !Demo.enabled else { return }
+        error = nil
+        busy = true
+        defer { busy = false }
+        do {
+            if try await store.connect(.outlook, shared: trimmed) {
+                store.present(Toast(message: t("Mailbox connected", "Mailbox gekoppeld")))
+                dismiss()
+            }
+        } catch let failure as APIError {
+            withAnimation { error = failure.message }
+        } catch {
+            withAnimation { self.error = errorText(error) }
+        }
+    }
+}
+
+/// Splits a group address or an alias off the mailbox its mail arrives in.
+struct SplitAddressPage: View {
+    @Environment(MailStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var chosen: String?
+    @State private var busy = false
+    @State private var error: String?
+
+    private var mailboxes: [MailAccount] { store.accounts.filter { !$0.isSplit && $0.isActive } }
+    private var mailbox: MailAccount? { mailboxes.first { $0.id == chosen } ?? mailboxes.first }
+    private var trimmed: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        GroupedScreen {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(t("Mail that arrives on this address leaves the mailbox itself and shows on its own from now on. Nothing changes at your provider.", "Mail die op dit adres binnenkomt gaat uit de mailbox zelf en staat voortaan apart. Bij je provider verandert niets."))
+                    .font(.inter(14, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.mutedForeground)
+                Field(label: t("Email address", "E-mailadres"), text: $address, prompt: "info@example.com", keyboard: .emailAddress, content: .emailAddress, submit: .done) { Task { await split() } }
+            }
+            .padding(.horizontal, 6)
+            if mailboxes.count > 1 {
+                Card(t("Arrives in", "Komt binnen in")) {
+                    ForEach(mailboxes) { account in
+                        Button { chosen = account.id } label: {
+                            Row(title: account.email) {
+                                if mailbox?.id == account.id { Icon("tick-02", size: 18).foregroundStyle(Theme.accentText) }
+                            }
+                        }
+                        .buttonStyle(RowPressStyle())
+                        .accessibilityAddTraits(mailbox?.id == account.id ? .isSelected : [])
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ErrorLine(text: error)
+                PrimaryButton(title: t("Split off", "Afsplitsen"), busy: busy, disabled: trimmed.isEmpty || mailbox == nil) { Task { await split() } }
+            }
+            .padding(.horizontal, 6)
+        }
+        .page(t("Group address or alias", "Groepsadres of alias"))
+    }
+
+    private func split() async {
+        guard let mailbox, !trimmed.isEmpty, !busy, !Demo.enabled else { return }
+        error = nil
+        busy = true
+        defer { busy = false }
+        do {
+            try await store.split(mailbox, address: trimmed)
+            store.present(Toast(message: t("Address split off", "Adres afgesplitst")))
+            dismiss()
+        } catch let failure as APIError {
+            withAnimation { error = failure.message }
+        } catch {
+            withAnimation { self.error = errorText(error) }
+        }
     }
 }
 
@@ -222,7 +349,9 @@ struct MailboxPage: View {
                     }
                     Button(t("Cancel", "Annuleren"), role: .cancel) {}
                 } message: {
-                    Text(t("Its mail leaves Even. Nothing changes at Gmail or Outlook.", "De mail verdwijnt uit Even. Bij Gmail of Outlook verandert er niets."))
+                    Text(account.isSplit
+                        ? t("Mail for this address then shows in the mailbox it arrives in again.", "De mail van dit adres staat daarna weer in de mailbox waar hij binnenkomt.")
+                        : t("Its mail leaves Even. Nothing changes at Gmail or Outlook.", "De mail verdwijnt uit Even. Bij Gmail of Outlook verandert er niets."))
                 }
             }
         }
@@ -254,7 +383,10 @@ struct MailboxPage: View {
         busy = true
         defer { busy = false }
         do {
-            if try await store.connect(provider) { store.present(Toast(message: t("Connected again", "Opnieuw gekoppeld"))) }
+            // A shared mailbox is asked for by its address; a split-off one comes back with its mailbox.
+            if try await store.connect(provider, shared: account.isShared ? account.email : nil) {
+                store.present(Toast(message: t("Connected again", "Opnieuw gekoppeld")))
+            }
         } catch { store.show(error) }
     }
 }
