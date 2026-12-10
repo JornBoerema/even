@@ -131,6 +131,18 @@ export function WorkspaceApp({
     setFresh(id);
     void selectNote(id);
   }
+  // C makes something new, as in every Even app; letters typed in a field or a dialog stay there.
+  useEffect(() => {
+    if (!inFront || shareToken) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "c" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]")) return;
+      event.preventDefault();
+      createNote();
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
   const download = (note: TodoList) =>
     note.id === selected?.id && noteDownload.current
       ? noteDownload.current()
@@ -166,7 +178,7 @@ export function WorkspaceApp({
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
         {/* Nothing but notes in this sidebar, so no heading over them; a new one starts beside the search. */}
         <ShellSidebarHead fallback={<Brand />}>
-          <ShellNewButton label={t.sidebar.newNote} onClick={createNote} disabled={!!disabled} />
+          <ShellNewButton label={t.sidebar.newNote} shortcut="C" onClick={createNote} disabled={!!disabled} />
         </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           <section className="sidebar-list-section">

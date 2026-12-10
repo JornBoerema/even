@@ -116,6 +116,7 @@ export function WorkspaceApp({
   const navigate = useNavigate();
   const selectedId = searchParams.get("list");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sharingList, setSharingList] = useState<TodoList | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
@@ -158,6 +159,18 @@ export function WorkspaceApp({
   // In the Even shell only the app in front names the tab.
   const shellApp = useAppSwitcher()?.active;
   const inFront = !shellApp || shellApp === "todo";
+  // C makes something new, as in every Even app; letters typed in a field or a dialog stay there.
+  useEffect(() => {
+    if (!inFront || shareToken) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "c" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]")) return;
+      event.preventDefault();
+      if (!disabled) setNewOpen(true);
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
   useEffect(() => {
     if (inFront) document.title = selected?.name ? t.pageTitle(selected.name) : t.appName;
   }, [selected?.name, t, inFront]);
@@ -244,9 +257,9 @@ export function WorkspaceApp({
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
         <ShellSidebarHead fallback={<Brand />}>
           {/* Two things start here, so the button asks which. */}
-          <DropdownMenu>
+          <DropdownMenu open={newOpen} onOpenChange={setNewOpen}>
             <DropdownMenuTrigger asChild>
-              <ShellNewButton label={t.sidebar.newList} disabled={disabled} />
+              <ShellNewButton label={t.sidebar.newList} shortcut="C" disabled={disabled} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-40">
               <DropdownMenuItem onSelect={() => setEditor({ type: "create-list", value: "", kind: "todo" })}><ListTodo aria-hidden="true" />{t.sidebar.newList}</DropdownMenuItem>
