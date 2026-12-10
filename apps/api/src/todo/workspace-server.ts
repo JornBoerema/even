@@ -4,6 +4,7 @@ import { KeyedError } from "../i18n"
 import {
   moveTodo,
   reorderIds,
+  sectionKinds,
   taskStatus,
   taskStatePatch,
   moveIssue,
@@ -242,9 +243,9 @@ export async function executeCommand(
       const recipients = await workspaceMemberIds(tx, command.workspaceId, userId)
       if (!recipients.length) throw new NotFoundError()
       const kind = command.kind ?? "todo"
-      // New lists go to the end of their sidebar section.
+      // New lists go to the end of their sidebar section; task lists and boards share one.
       const last = await tx.list.aggregate({
-        where: { workspaceId: command.workspaceId, kind },
+        where: { workspaceId: command.workspaceId, kind: { in: sectionKinds(kind) } },
         _max: { position: true },
       })
       await tx.list.create({
@@ -349,7 +350,7 @@ export async function executeCommand(
         break
       case "move-list": {
         const section = await tx.list.findMany({
-          where: { workspaceId: list.workspaceId, kind: list.kind },
+          where: { workspaceId: list.workspaceId, kind: { in: sectionKinds(list.kind) } },
           orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
           select: { id: true },
         })
@@ -362,7 +363,7 @@ export async function executeCommand(
         )
         changed = await tx.$executeRaw`
           update lists set position = case id ${cases} else position end
-          where workspace_id = ${list.workspaceId} and kind::text = ${list.kind}`
+          where workspace_id = ${list.workspaceId} and id in (${Prisma.join(ids)})`
         break
       }
       case "move-todo": {

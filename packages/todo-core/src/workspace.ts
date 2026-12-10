@@ -169,16 +169,28 @@ export function listColor(list: Pick<TodoList, "id" | "color">) {
   // Not the grey at the end: that one is only chosen.
   return listColors[sum % (listColors.length - 1)];
 }
+/**
+ * Which sidebar a list sits in: task lists and boards share one ordered run in the tasks app,
+ * notes have their own in the notes app. A list moves only within its own run.
+ */
+export function listSection(kind: TodoList["kind"]) {
+  return kind === "note" ? "note" : "tasks";
+}
+/** The kinds that share a sidebar run with `kind`. */
+export function sectionKinds(kind: TodoList["kind"]): NonNullable<TodoList["kind"]>[] {
+  return listSection(kind) === "note" ? ["note"] : ["todo", "board"];
+}
 export function moveList(lists: TodoList[], command: Extract<Command, { type: "move-list" }>) {
   const moving = lists.find((l) => l.id === command.id);
   const target = lists.find((l) => l.id === command.targetId);
-  if (!moving || !target || (moving.kind ?? "todo") !== (target.kind ?? "todo")) return lists;
-  const kind = moving.kind ?? "todo";
-  const section = lists.filter((l) => (l.kind ?? "todo") === kind);
-  const order = reorderIds(section.map((l) => l.id), command.id, command.targetId, command.placement);
-  const sorted = order.map((listId) => section.find((l) => l.id === listId)!);
+  if (!moving || !target || listSection(moving.kind) !== listSection(target.kind)) return lists;
+  const section = listSection(moving.kind);
+  const inSection = (l: TodoList) => listSection(l.kind) === section;
+  const sectionLists = lists.filter(inSection);
+  const order = reorderIds(sectionLists.map((l) => l.id), command.id, command.targetId, command.placement);
+  const sorted = order.map((listId) => sectionLists.find((l) => l.id === listId)!);
   let next = 0;
-  return lists.map((l) => ((l.kind ?? "todo") === kind ? sorted[next++] : l));
+  return lists.map((l) => (inSection(l) ? sorted[next++] : l));
 }
 /** Board columns are in status order; within one, issues are in `position` order. */
 export function sortIssues(items: Todo[]) {

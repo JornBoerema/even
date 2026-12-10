@@ -146,6 +146,12 @@ describe("list order", () => {
       .toEqual(["t3", "n1", "t1", "t2", "n2"]);
     expect(moveList(lists, { type: "move-list", id: u("t1"), targetId: u("n1"), placement: "before" })).toBe(lists);
   });
+  it("puts task lists and boards in one run", () => {
+    const list = (id: string, kind?: "board" | "note"): TodoList => ({ id, name: id, kind, createdAt: "", role: "owner" });
+    const lists = [list("t1"), list("n1", "note"), list("t2"), list("b1", "board")];
+    expect(moveList(lists, { type: "move-list", id: "b1", targetId: "t1", placement: "before" }).map((l) => l.id))
+      .toEqual(["b1", "n1", "t1", "t2"]);
+  });
 });
 
 describe("validation codes", () => {

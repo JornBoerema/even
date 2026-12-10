@@ -270,21 +270,16 @@ export function WorkspaceApp({
           </DropdownMenu>
         </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
-          {(["todo", "board"] as const).map((kind) => {
-            const sectionLists = lists.filter((list) => (list.kind ?? "todo") === kind);
-            const Icon = kind === "board" ? Kanban : ListTodo;
-            const heading = kind === "board" ? bt.sidebar.boards : t.sidebar.lists;
-            const newLabel = kind === "board" ? bt.sidebar.newBoard : t.sidebar.newList;
-            // One run of rows, lists first and boards after them, told apart by their icon; no
-            // headings. Each kind keeps its own order, so a row moves among its own kind.
-            if (kind === "board" && !sectionLists.length) return null;
-            return <section className="sidebar-list-section" key={kind}>
-              <nav aria-label={kind === "todo" ? t.sidebar.taskLists : heading}>
-                <Sortable className="sidebar-section-links" items={sectionLists} label={(list) => list.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>
+          {/* One run of rows, task lists and boards mixed in the order they were dragged to, told
+              apart by their icon. */}
+          <section className="sidebar-list-section">
+            <nav aria-label={t.sidebar.taskLists}>
+                <Sortable className="sidebar-section-links" items={lists} label={(list) => list.name} keyboard="content" itemClassName="sidebar-sortable-item" disabled={disabled} onMove={(move) => run({ type: "move-list", ...move })}>
                   {(list) => {
                     // Only show a count when there is something left to do.
                     const open = data.todos.filter((item) => item.listId === list.id && !item.completed && !item.parentId).length;
                     const board = list.kind === "board";
+                    const Icon = board ? Kanban : ListTodo;
                     return <div className={cn("sidebar-row", list.role === "owner" && "has-menu")}>
                       <button className={cn("list-link", selected?.id === list.id && "is-selected")} onClick={() => selectList(list.id)} aria-current={selected?.id === list.id ? "page" : undefined}>
                         <Icon className="size-4 shrink-0" style={{ color: listColor(list) }} aria-hidden="true" />
@@ -323,15 +318,14 @@ export function WorkspaceApp({
                     </div>;
                   }}
                 </Sortable>
-                {!sectionLists.length && (
-                  <button className="list-link is-ghost" onClick={() => setEditor({ type: "create-list", value: "", kind })} disabled={disabled}>
+                {!lists.length && (
+                  <button className="list-link is-ghost" onClick={() => setEditor({ type: "create-list", value: "", kind: "todo" })} disabled={disabled}>
                     <Plus className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{newLabel}</span>
+                    <span>{t.sidebar.newList}</span>
                   </button>
                 )}
-              </nav>
-            </section>;
-          })}
+            </nav>
+          </section>
         </div>
         {user && activeWorkspace && onSelectWorkspace && (
           <WorkspaceSettings user={user} workspaces={workspaces} activeWorkspace={activeWorkspace} onSelectWorkspace={onSelectWorkspace} board={{ data, run, disabled }} />
