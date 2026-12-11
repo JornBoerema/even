@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process"
+
 /** Each web app's package and the Vercel project it goes live in. */
 export const WEB_APPS = {
   "@even/api": "prj_jTtXW7HKEV9KhiFi9Ql1rN1RBcFy", // jornboerema-api, api.jornboerema.nl
@@ -6,4 +8,48 @@ export const WEB_APPS = {
   "@even/status": "prj_krds1UwqZcakfOLMViV9vgts45PG", // even-status, status.jornboerema.nl: the uptime page
 }
 
-export const TAG_PREFIX = "web-v"
+/** A release is the tag release-vN. Until release-v60 they were web-vN, for the web apps only. */
+export const TAG_PREFIX = "release-v"
+const OLD_TAG_PREFIX = "web-v"
+
+/** The Trigger.dev tasks: deployed when one of these changed. */
+export const TRIGGER_PATHS = ["apps/api/trigger", "apps/api/trigger.config.ts"]
+/** Applied to the production database, before anything that needs them goes live. */
+export const MIGRATIONS_PATH = "packages/db/prisma/migrations"
+/** Even, the desktop app: where its version is written, and the tag each version gets. */
+export const DESKTOP = { package: "@even/desktop", config: "apps/desktop/src-tauri/tauri.conf.json", tagPrefix: "even-v" }
+
+export const run = (command, args, options = {}) =>
+  execFileSync(command, args, { encoding: "utf8", ...options, env: { ...process.env, ...options.env } })?.trim?.() ?? ""
+
+/** The number in release-v61 (and web-v59). */
+export const releaseNumber = (tag) => Number(tag.replace(TAG_PREFIX, "").replace(OLD_TAG_PREFIX, "")) || 0
+
+/** Every release so far, newest first; `merged` leaves out those not in HEAD's history. */
+export function releaseTags({ merged = false } = {}) {
+  const list = (prefix) =>
+    run("git", ["tag", "--list", `${prefix}*`, ...(merged ? ["--merged", "HEAD"] : [])]).split("\n").filter(Boolean)
+  return [...list(TAG_PREFIX), ...list(OLD_TAG_PREFIX)].sort((a, b) => releaseNumber(b) - releaseNumber(a))
+}
+
+/** Whether anything under these paths differs between the tag and HEAD. */
+export function changedSince(base, paths) {
+  if (!base) return true
+  try {
+    run("git", ["diff", "--quiet", base, "HEAD", "--", ...paths])
+    return false
+  } catch {
+    return true
+  }
+}
+
+/** The packages turbo counts as changed since the tag: their own files or anything they are built from. */
+export function affectedSince(base) {
+  const listed = JSON.parse(
+    run("pnpm", ["-s", "turbo", "ls", "--affected", "--output=json"], {
+      env: { TURBO_SCM_BASE: base, TURBO_SCM_HEAD: "HEAD" },
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+  )
+  return listed.packages.items.map((item) => item.name)
+}

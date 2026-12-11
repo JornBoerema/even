@@ -1,32 +1,65 @@
-# Puts the web apps live. Pushing to main deploys nothing (Vercel's own Git
-# builds are off in each app's vercel.json); an update does, made with
-# `pnpm web:update`, which checks everything locally and pushes a `web-vN` tag.
+# Puts a release live: everything that changed, in one run and in a fixed order.
+# Pushing to main deploys nothing (Vercel's own Git builds are off in each
+# app's vercel.json); a release does, made with `pnpm release`, which checks
+# everything locally, applies new database migrations to production and pushes
+# a `release-vN` tag.
 #
-# Only apps changed since the previous web-v tag are built: here, on GitHub's
-# free runners, and handed to Vercel ready-made (`vercel deploy --prebuilt`), so
-# Vercel bills no build minutes. The API goes first, so the apps never call an
-# endpoint that isn't live yet.
+#   plan ─┬─ Trigger.dev tasks ── API ── web apps
+#         └─ Even (desktop): release ── build ×3 ──┐
+#                              API live ───────────┴─ publish
 #
-# Secret: VERCEL_TOKEN, a Vercel access token for the team.
-name: Update web apps
+# A step that fails stops what comes after it. The API goes before the web
+# apps, and Even is only offered to running apps once the API it needs is
+# live. Clients that are still on the previous release keep working meanwhile:
+# the API stays compatible with them (see apps/api/src/lib/clients.ts).
+#
+# Web apps: only those changed since the previous release are built, here on
+# GitHub's free runners, and handed to Vercel ready-made (`vercel deploy
+# --prebuilt`), so Vercel bills no build minutes.
+#
+# Even (the desktop app with Even mailen, doen, noteren and plannen) is built
+# for macOS (Apple Silicon and Intel) and Windows when the version in
+# apps/desktop/src-tauri/tauri.conf.json isn't out yet. Even vastleggen owns
+# this repo's "latest" release (its website and updater read releases/latest),
+# so Even never takes it. Instead:
+# - each version gets its own release `even-vX.Y.Z`, created as not-latest;
+# - the release `even-updates` always holds the newest latest.json (which
+#   running apps check) and the installers under stable names:
+#   .../releases/download/even-updates/Even-mac-apple-silicon.dmg etc.
+#
+# Secrets:
+# - VERCEL_TOKEN, a Vercel access token for the team.
+# - TRIGGER_ACCESS_TOKEN, a personal access token from cloud.trigger.dev.
+# - TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) sign the update files (shared
+#   with Even vastleggen, like the Apple ones).
+# - APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and
+#   APPLE_SIGNING_IDENTITY: the Developer ID Application certificate.
+# - APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_P8: an App Store
+#   Connect API key, to have Apple notarize the macOS app, so it opens
+#   without a warning.
+name: Release
 
 on:
   push:
-    tags: ["web-v*"]
+    tags: ["release-v*"]
   workflow_dispatch:
     inputs:
       apps:
-        description: "'affected' (since the previous update), 'all', or package names separated by commas"
+        description: "'affected' (since the previous release), 'all', or names separated by commas: package names and 'trigger'"
         default: affected
 
-# One update at a time, and never cut one off halfway.
+# One release at a time, and never cut one off halfway.
 concurrency:
-  group: web-update
+  group: release
   cancel-in-progress: false
+
+permissions:
+  contents: write
 
 env:
   VERCEL_ORG_ID: team_XMBssRBkvmEYHszjKgWSKYOf
   VERCEL_CLI: vercel@65.15.0
+  UPDATES_TAG: even-updates
 
 jobs:
   plan:
@@ -34,6 +67,9 @@ jobs:
     outputs:
       api: ${{ steps.plan.outputs.api }}
       web: ${{ steps.plan.outputs.web }}
+      trigger: ${{ steps.plan.outputs.trigger }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,11 +83,33 @@ jobs:
       - id: plan
         env:
           CHOICE: ${{ inputs.apps || 'affected' }}
-        run: node scripts/web-plan.mjs "$CHOICE" >> "$GITHUB_OUTPUT"
+        run: node scripts/release-plan.mjs "$CHOICE" >> "$GITHUB_OUTPUT"
+
+  # The tasks in apps/api/trigger (project "Even"). They only knock on the API
+  # at the right moment; the work is in the API, which goes live after them.
+  trigger:
+    needs: plan
+    if: needs.plan.outputs.trigger != ''
+    runs-on: ubuntu-latest
+    name: deploy Trigger.dev tasks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy
+        working-directory: apps/api
+        env:
+          TRIGGER_ACCESS_TOKEN: ${{ secrets.TRIGGER_ACCESS_TOKEN }}
+        run: pnpm exec trigger deploy --skip-update-check
 
   api:
-    needs: plan
-    if: needs.plan.outputs.api != ''
+    needs: [plan, trigger]
+    # After the tasks, unless they failed; also when there were none to deploy.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.api != '' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled'
     runs-on: ubuntu-latest
     name: deploy @even/api
     steps:
@@ -71,9 +129,9 @@ jobs:
           npx -y "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
   web:
-    needs: [plan, api]
-    # After the API, unless that failed; also when there was no API to deploy.
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.web != '[]' && needs.api.result != 'failure' && needs.api.result != 'cancelled'
+    needs: [plan, trigger, api]
+    # After the API, unless that or the tasks failed; also when there was no API to deploy.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.web != '[]' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled' && needs.api.result != 'failure' && needs.api.result != 'cancelled'
     runs-on: ubuntu-latest
     name: deploy ${{ matrix.package }}
     strategy:
@@ -91,6 +149,8 @@ jobs:
         env:
           VERCEL_PROJECT_ID: ${{ matrix.project }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # Built into the web app, which tells the API which release it is.
+          EVEN_RELEASE: ${{ needs.plan.outputs.release }}
         run: |
           npx -y "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
           # A Sensitive variable comes down as "[SENSITIVE]"; Vite would bake that
@@ -102,3 +162,152 @@ jobs:
           fi
           npx -y "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
           npx -y "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  # Created here, not by tauri-action, so it is never marked as latest.
+  desktop-release:
+    needs: plan
+    if: needs.plan.outputs.desktop != ''
+    runs-on: ubuntu-latest
+    name: desktop release
+    env:
+      VERSION: ${{ needs.plan.outputs.desktop }}
+    steps:
+      - name: Create the release and the updates release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "even-v$VERSION" >/dev/null 2>&1 ||
+            gh release create "even-v$VERSION" --target "$GITHUB_SHA" --latest=false \
+              --title "Even $VERSION" \
+              --notes "Even: Even mailen, Even doen, Even noteren and Even plannen in one desktop app. Installed apps update themselves."
+          gh release view "$UPDATES_TAG" >/dev/null 2>&1 ||
+            gh release create "$UPDATES_TAG" --target main --latest=false \
+              --title "Even: newest version" \
+              --notes "Always the newest Even installers and update manifest. Versions have their own even-v* releases."
+
+  desktop-build:
+    needs: [plan, desktop-release]
+    name: desktop build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Macs build on the user's own Mac (a runner with the label
+          # even-mac, in ~/actions-runner-even), which never queues. Only
+          # this workflow uses it, started by a tag or by hand, so no pull
+          # request reaches it.
+          - runner: [self-hosted, even-mac]
+            target: aarch64-apple-darwin
+            bundle: dmg/*.dmg
+            asset: Even-mac-apple-silicon.dmg
+            config: --config src-tauri/tauri.macos-release.conf.json
+          - runner: [self-hosted, even-mac]
+            target: x86_64-apple-darwin
+            bundle: dmg/*.dmg
+            asset: Even-mac-intel.dmg
+            config: --config src-tauri/tauri.macos-release.conf.json
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: nsis/*-setup.exe
+            asset: Even-windows-setup.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.target }}
+          # On the user's own Mac, ~/.cargo/bin is theirs: the cache's clean-up
+          # there once deleted rustup itself.
+          cache-bin: ${{ !contains(matrix.runner, 'self-hosted') }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # Notarization reads the App Store Connect API key from a file.
+      - name: Write the notarization key
+        if: runner.os == 'macOS'
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          printf '%s' "$P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # Uploads to the release made above (found by its tag) and adds this
+      # platform to its latest.json.
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS: Tauri imports the certificate, signs with it and notarizes.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+        with:
+          projectPath: apps/desktop
+          tagName: even-v${{ needs.plan.outputs.desktop }}
+          releaseName: Even __VERSION__
+          releaseDraft: false
+          prerelease: false
+          updaterJsonPreferNsis: true
+          args: --target ${{ matrix.target }} ${{ matrix.config }}
+
+      # The same installer under a name that stays the same across versions.
+      - name: Upload with a stable name
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          file=$(ls apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }} | head -n 1)
+          cp "$file" "$RUNNER_TEMP/${{ matrix.asset }}"
+          gh release upload "$UPDATES_TAG" "$RUNNER_TEMP/${{ matrix.asset }}" --clobber
+
+  # Only once every platform is in latest.json, and the API this version talks
+  # to is live, do running apps get to see it.
+  desktop-publish:
+    needs: [plan, desktop-build, trigger, api]
+    if: always() && needs.desktop-build.result == 'success' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled' && needs.api.result != 'failure' && needs.api.result != 'cancelled'
+    runs-on: ubuntu-latest
+    name: desktop publish
+    env:
+      TAG: even-v${{ needs.plan.outputs.desktop }}
+    steps:
+      - name: Move latest.json to the updates release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir "$RUNNER_TEMP"
+          jq -e '.platforms | has("darwin-aarch64") and has("darwin-x86_64") and has("windows-x86_64")' "$RUNNER_TEMP/latest.json"
+          # tauri-action writes api.github.com asset links, which allow 60
+          # requests an hour per IP without a token: one busy network and
+          # every Even there fails its update check. Point them at the
+          # github.com download links, which have no such limit.
+          gh release view "$TAG" --json assets \
+            -q '[.assets[] | {key: .apiUrl, value: .url}] | from_entries' > "$RUNNER_TEMP/links.json"
+          jq --slurpfile links "$RUNNER_TEMP/links.json" \
+            '.platforms |= map_values(.url = ($links[0][.url] // error("no download link for \(.url)")))' \
+            "$RUNNER_TEMP/latest.json" > "$RUNNER_TEMP/latest.fixed.json"
+          mv "$RUNNER_TEMP/latest.fixed.json" "$RUNNER_TEMP/latest.json"
+          jq -e '[.platforms[].url | startswith("https://github.com/")] | all' "$RUNNER_TEMP/latest.json"
+          gh release upload "$UPDATES_TAG" "$RUNNER_TEMP/latest.json" --clobber
+          # Even vastleggen keeps the latest release.
+          [ "$(gh release view --json tagName -q .tagName)" != "$TAG" ] || {
+            echo "The Even release became latest" >&2
+            exit 1
+          }

@@ -1,17 +1,36 @@
-// `pnpm web:update`: puts the changed web apps live.
+// `pnpm release`: puts everything that changed live, in one go.
 //
-// Checks the apps changed since the previous update here first (typecheck,
-// tests, build), then pushes main and a new `web-vN` tag. The tag starts
-// .github/workflows/web-update.yml, which builds those apps and hands them to Vercel.
+// Checks what changed since the previous release here first (typecheck, tests,
+// build), applies new database migrations to production, gives Even (the
+// desktop app) its next version when it changed, then pushes main and a new
+// `release-vN` tag. The tag starts .github/workflows/release.yml, which
+// deploys in order: Trigger.dev tasks, the API, the web apps, and builds Even
+// meanwhile, offered to running apps once the API it needs is live.
 //
-//   pnpm web:update            check, then tag and push
-//   pnpm web:update --dry-run  only check, and say what would go live
+//   pnpm release                         check, then release
+//   pnpm release "with a calmer editor"  the same; the words end the desktop release's commit title
+//   pnpm release --dry-run               only check, and say what would go live
+//   pnpm release --desktop=0.2.0         give Even this version instead of the next patch
+//   pnpm release --no-desktop            leave Even as it is, though it changed
 import { execFileSync } from "node:child_process"
-import { TAG_PREFIX } from "./web-apps.mjs"
+import { readFileSync, readdirSync, writeFileSync } from "node:fs"
+import {
+  DESKTOP,
+  MIGRATIONS_PATH,
+  TAG_PREFIX,
+  TRIGGER_PATHS,
+  WEB_APPS,
+  affectedSince,
+  changedSince,
+  releaseNumber,
+  releaseTags,
+  run,
+} from "./release-apps.mjs"
 
-const dryRun = process.argv.includes("--dry-run")
-const run = (command, args, options = {}) =>
-  execFileSync(command, args, { encoding: "utf8", ...options })?.trim?.() ?? ""
+const options = process.argv.slice(2).filter((argument) => argument.startsWith("--"))
+const words = process.argv.slice(2).filter((argument) => !argument.startsWith("--")).join(" ").trim()
+const dryRun = options.includes("--dry-run")
+const desktopVersion = options.find((option) => option.startsWith("--desktop="))?.slice("--desktop=".length)
 const show = (command, args, env = {}) =>
   execFileSync(command, args, { stdio: "inherit", env: { ...process.env, ...env } })
 const fail = (message) => {
@@ -19,23 +38,45 @@ const fail = (message) => {
   process.exit(1)
 }
 
-if (run("git", ["status", "--porcelain"])) fail("Commit or stash your changes first: an update is made from main as committed.")
-if (run("git", ["branch", "--show-current"]) !== "main") fail("Updates are made from main.")
+if (run("git", ["status", "--porcelain"])) fail("Commit or stash your changes first: a release is made from main as committed.")
+if (run("git", ["branch", "--show-current"]) !== "main") fail("Releases are made from main.")
 run("git", ["fetch", "--tags", "--quiet", "origin"])
 if (run("git", ["rev-list", "--count", "HEAD..origin/main"]) !== "0") fail("main is behind origin/main: pull first.")
 
-const tags = run("git", ["tag", "--list", `${TAG_PREFIX}*`, "--sort=-v:refname"]).split("\n").filter(Boolean)
-const base = tags[0] ?? null
+const base = releaseTags()[0] ?? null
 if (base && run("git", ["rev-list", "-n", "1", base]) === run("git", ["rev-parse", "HEAD"]))
   fail(`Nothing new since ${base}.`)
 
-const plan = run("node", ["scripts/web-plan.mjs", "affected"], { stdio: ["ignore", "pipe", "ignore"] })
-const api = plan.match(/^api=(.*)$/m)?.[1] ?? ""
-const web = JSON.parse(plan.match(/^web=(.*)$/m)?.[1] ?? "[]")
-const apps = [...(api ? ["@even/api"] : []), ...web.map((app) => app.package)]
-if (!apps.length) fail(`No web app changed since ${base}. Nothing to put live.`)
+// What goes live.
+const affected = base ? affectedSince(base) : [...Object.keys(WEB_APPS), DESKTOP.package]
+const web = affected.filter((name) => name in WEB_APPS)
+const trigger = changedSince(base, TRIGGER_PATHS)
+const migrations = base
+  ? run("git", ["diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", MIGRATIONS_PATH])
+      .split("\n")
+      .filter((file) => file.endsWith("migration.sql"))
+      .map((file) => file.split("/").at(-2))
+  : readdirSync(MIGRATIONS_PATH, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
 
-console.log(`Changed since ${base ?? "the start"}: ${apps.join(", ")}\n`)
+// Even gets a new version when it, or anything it is built from, changed since its last one.
+const current = JSON.parse(readFileSync(DESKTOP.config, "utf8")).version
+const desktopTag = `${DESKTOP.tagPrefix}${current}`
+const desktopReleased = run("git", ["tag", "--list", desktopTag]) === desktopTag
+const desktopChanged = !desktopReleased || affectedSince(desktopTag).includes(DESKTOP.package)
+const nextPatch = current.replace(/\d+$/, (patch) => String(Number(patch) + 1))
+// A version set by hand and not yet out goes as it is.
+const desktop = options.includes("--no-desktop") || !desktopChanged ? null : (desktopVersion ?? (desktopReleased ? nextPatch : current))
+if (desktop && !/^\d+\.\d+\.\d+$/.test(desktop)) fail(`Not a version: ${desktop}`)
+
+const parts = [
+  ...(migrations.length ? [`${migrations.length} database migration${migrations.length > 1 ? "s" : ""}`] : []),
+  ...(trigger ? ["Trigger.dev tasks"] : []),
+  ...web,
+  ...(desktop ? [`Even ${desktop}`] : []),
+]
+if (!parts.length) fail(`Nothing changed since ${base}. Nothing to put live.`)
+
+console.log(`Changed since ${base ?? "the start"}: ${parts.join(", ")}\n`)
 console.log("Checking: typecheck, tests and build of everything that changed…\n")
 try {
   const filter = base ? ["--affected"] : []
@@ -44,12 +85,40 @@ try {
   fail("The checks failed, so nothing went live.")
 }
 
-const next = `${TAG_PREFIX}${(Number(base?.slice(TAG_PREFIX.length)) || 0) + 1}`
+const next = `${TAG_PREFIX}${releaseNumber(base ?? "") + 1}`
 if (dryRun) {
-  console.log(`\n✓ All good. ${next} would put live: ${apps.join(", ")}`)
+  console.log(`\n✓ All good. ${next} would put live: ${parts.join(", ")}`)
+  if (migrations.length) console.log(`  Migrations: ${migrations.join(", ")}`)
   process.exit(0)
 }
-run("git", ["tag", "-a", next, "-m", `Web update ${next}: ${apps.join(", ")}`])
+
+// The database first: what goes live after it may need the new tables and
+// columns. Migrations only add (see apps/api/src/lib/clients.ts), so what is
+// live now keeps working on them.
+if (migrations.length) {
+  console.log(`\nApplying to the production database: ${migrations.join(", ")}\n`)
+  try {
+    show("pnpm", ["db:deploy:prod"])
+  } catch {
+    fail("The migrations failed, so nothing went live.")
+  }
+}
+
+if (desktop && desktop !== current) {
+  const replace = (file, pattern, replacement) => {
+    const text = readFileSync(file, "utf8")
+    if (!pattern.test(text)) fail(`Could not find the version in ${file}.`)
+    writeFileSync(file, text.replace(pattern, replacement))
+  }
+  const version = /("version": ")[^"]+(")/
+  replace(DESKTOP.config, version, `$1${desktop}$2`)
+  replace("apps/desktop/package.json", version, `$1${desktop}$2`)
+  replace("apps/desktop/src-tauri/Cargo.toml", /(\[package\]\nname = "even"\nversion = ")[^"]+(")/, `$1${desktop}$2`)
+  replace("apps/desktop/src-tauri/Cargo.lock", /(\[\[package\]\]\nname = "even"\nversion = ")[^"]+(")/, `$1${desktop}$2`)
+  run("git", ["commit", "--quiet", "--all", "--message", `release(desktop): Even ${desktop}${words ? `, ${words}` : ""}`])
+}
+
+run("git", ["tag", "-a", next, "-m", `Release ${next}: ${parts.join(", ")}`])
 show("git", ["push", "--quiet", "origin", "main", next])
-console.log(`\n✓ ${next} is on its way: ${apps.join(", ")}`)
-console.log("  Follow it with: gh run list --workflow web-update.yml --limit 1")
+console.log(`\n✓ ${next} is on its way: ${parts.join(", ")}`)
+console.log("  Follow it with: gh run watch $(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')")

@@ -1,8 +1,8 @@
 import { env } from "../env"
 
 /**
- * What the admin dashboard shows: GitHub Actions runs, the web updates (each
- * `web-vN` run of web-update.yml, with a deploy job per app) and which version
+ * What the admin dashboard shows: GitHub Actions runs, the releases (each
+ * `release-vN` run of release.yml, with a deploy job per app) and which version
  * of every app is out. Everything comes from GitHub, so one read-only token
  * (GITHUB_TOKEN) is all it needs.
  */
@@ -35,7 +35,7 @@ export type Build = {
 
 export type Commit = {
   sha: string
-  /** The web update's tag, such as web-v3. */
+  /** The release's tag, such as release-v61. */
   label: string
   message: string
   author: string | null
@@ -78,7 +78,7 @@ export class GithubError extends Error {
 }
 
 /**
- * The web apps a web update puts live, by the package its deploy job is named
+ * The web apps a release puts live, by the package its deploy job is named
  * after ("deploy @even/mail-web"), in the order the dashboard lists them.
  */
 const PROJECTS = [
@@ -93,9 +93,15 @@ const DESKTOP = [
   { id: "capture", name: "Even vastleggen", prefix: "capture-v", config: "apps/capture-desktop/src-tauri/tauri.conf.json" },
 ] as const
 
-const TRIGGER_WORKFLOW = "trigger-deploy.yml"
-const WEB_WORKFLOW = "web-update.yml"
-/** Web updates listed. */
+const RELEASE_WORKFLOW = "release.yml"
+/** The job in a release that deploys the Trigger.dev tasks, and the jobs that build Even. */
+const TRIGGER_JOB = "deploy Trigger.dev tasks"
+const DESKTOP_JOBS = "desktop "
+// Until release-v60 the web apps and the tasks each had their own workflow;
+// their runs still say what is live until a release replaces it.
+const OLD_WEB_WORKFLOW = "web-update.yml"
+const OLD_TRIGGER_WORKFLOW = "trigger-deploy.yml"
+/** Releases listed. */
 const UPDATES = 8
 /** How far back to look for the update a web app still runs. */
 const HISTORY = 30
@@ -207,25 +213,28 @@ const versionOf = (json: string | null) => {
 }
 
 async function load(): Promise<Status> {
-  const [runs, releases, webRuns, triggerRuns, ...configs] = await Promise.all([
+  const noRuns = { workflow_runs: [] as GhRun[] }
+  const [runs, releases, releaseRuns, oldWebRuns, oldTriggerRuns, ...configs] = await Promise.all([
     github<{ workflow_runs: GhRun[] }>("/actions/runs?per_page=25"),
     github<GhRelease[]>("/releases?per_page=60"),
-    github<{ workflow_runs: GhRun[] }>(`/actions/workflows/${WEB_WORKFLOW}/runs?per_page=${HISTORY}`).catch(() => ({
-      workflow_runs: [],
-    })),
-    github<{ workflow_runs: GhRun[] }>(`/actions/workflows/${TRIGGER_WORKFLOW}/runs?branch=main&per_page=10`).catch(
-      () => ({ workflow_runs: [] })
+    github<{ workflow_runs: GhRun[] }>(`/actions/workflows/${RELEASE_WORKFLOW}/runs?per_page=${HISTORY}`).catch(() => noRuns),
+    github<{ workflow_runs: GhRun[] }>(`/actions/workflows/${OLD_WEB_WORKFLOW}/runs?per_page=${HISTORY}`).catch(() => noRuns),
+    github<{ workflow_runs: GhRun[] }>(`/actions/workflows/${OLD_TRIGGER_WORKFLOW}/runs?branch=main&per_page=10`).catch(
+      () => noRuns
     ),
     ...DESKTOP.map((app) => rawFile(app.config)),
   ])
 
-  // Each web update and the apps it deployed. Older runs only until every app has a live one.
+  // Each release and the apps it deployed. Older runs only until every app has a live one.
   const jobsOf = (run: GhRun) => github<{ jobs: GhJob[] }>(`/actions/runs/${run.id}/jobs?per_page=50`)
   // The newest updates at once; older ones, a few at a time, only until every app has a live one.
   const updates: Commit[] = []
   const allLive = () =>
     PROJECTS.every((project) => updates.some((update) => update.builds.some((b) => b.project === project.project && b.state === "ready")))
-  const queue = webRuns.workflow_runs
+  const queue = [...releaseRuns.workflow_runs, ...oldWebRuns.workflow_runs]
+  // The tasks' deploys and Even's builds, as the releases looked at had them.
+  const taskDeploys: { run: GhRun; job: GhJob }[] = []
+  let desktopBuilding = false
   const jobsFor = new Map<number, Promise<{ jobs: GhJob[] }>>()
   const prefetch = (from: number, count: number) =>
     queue.slice(from, from + count).forEach((run) => {
@@ -236,6 +245,10 @@ async function load(): Promise<Status> {
     if (updates.length >= UPDATES && allLive()) break
     if (index >= UPDATES) prefetch(index, 4)
     const { jobs } = await jobsFor.get(run.id)!
+    for (const job of jobs) {
+      if (job.name === TRIGGER_JOB && jobState(job) !== "skipped") taskDeploys.push({ run, job })
+      if (job.name.startsWith(DESKTOP_JOBS) && job.status !== "completed") desktopBuilding = true
+    }
     const builds = jobs
       .map((job) => ({ job, project: PROJECTS.find((item) => job.name === `deploy ${item.project}`) }))
       .filter((item) => item.project)
@@ -265,9 +278,11 @@ async function load(): Promise<Status> {
       .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))[0]
     const released = release?.tag_name.slice(app.prefix.length) ?? null
     const onMain = versionOf(configs[index] ?? null)
-    const building = runs.workflow_runs.some(
-      (run) => run.head_branch?.startsWith(app.prefix) && run.status !== "completed"
-    )
+    // Even is built by a release; Even vastleggen by a run for its own tag.
+    const building =
+      app.id === "even"
+        ? desktopBuilding
+        : runs.workflow_runs.some((run) => run.head_branch?.startsWith(app.prefix) && run.status !== "completed")
     return {
       id: app.id,
       name: app.name,
@@ -304,22 +319,29 @@ async function load(): Promise<Status> {
     }
   })
 
-  const triggerRun = triggerRuns.workflow_runs.find((run) => run.status === "completed" && run.conclusion === "success")
-  const triggerBusy = triggerRuns.workflow_runs[0]
+  // The tasks run what their newest successful deploy put live: a release's, or one from before releases.
+  const oldTaskDeploy = oldTriggerRuns.workflow_runs.find((run) => run.status === "completed" && run.conclusion === "success")
+  const taskDeploy = taskDeploys.find(({ job }) => jobState(job) === "ready")
+  const newestTaskDeploy = taskDeploys[0]
+  const tasksLive = taskDeploy
+    ? { sha: taskDeploy.run.head_sha, date: taskDeploy.job.completed_at ?? taskDeploy.run.updated_at, url: taskDeploy.job.html_url }
+    : oldTaskDeploy
+      ? { sha: oldTaskDeploy.head_sha, date: oldTaskDeploy.updated_at, url: oldTaskDeploy.html_url }
+      : null
   const jobs: AppVersion = {
     id: "trigger",
     name: "Trigger.dev tasks",
     kind: "jobs",
-    version: triggerRun ? triggerRun.head_sha.slice(0, 7) : null,
-    sha: triggerRun?.head_sha ?? null,
-    date: triggerRun?.updated_at ?? null,
-    url: triggerRun?.html_url ?? null,
+    version: tasksLive ? tasksLive.sha.slice(0, 7) : null,
+    sha: tasksLive?.sha ?? null,
+    date: tasksLive?.date ?? null,
+    url: tasksLive?.url ?? null,
     state:
-      triggerBusy && triggerBusy.status !== "completed"
+      newestTaskDeploy && jobState(newestTaskDeploy.job) === "building"
         ? "building"
-        : triggerBusy && triggerBusy.conclusion === "failure"
+        : newestTaskDeploy && jobState(newestTaskDeploy.job) === "failed"
           ? "failed"
-          : triggerRun
+          : tasksLive
             ? "live"
             : "unknown",
     unreleased: null,

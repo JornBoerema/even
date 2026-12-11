@@ -1,48 +1,64 @@
-// Which web apps an update puts live, for .github/workflows/web-update.yml.
-// Prints `api=<project id or nothing>` and `web=<matrix JSON>` for $GITHUB_OUTPUT.
+// What a release puts live, for .github/workflows/release.yml. Prints for $GITHUB_OUTPUT:
+//   api=<Vercel project id, or nothing>
+//   web=<matrix JSON of the web apps>
+//   trigger=<true, or nothing>      the Trigger.dev tasks
+//   desktop=<version, or nothing>   Even, the desktop app, when that version isn't out yet
+//   release=<N>                     of release-vN, built into the web app
 //
-//   node scripts/web-plan.mjs affected   apps changed since the previous web-v tag (all, if there is none)
-//   node scripts/web-plan.mjs all
-//   node scripts/web-plan.mjs @even/mail-web,@even/api
-import { execFileSync } from "node:child_process"
-import { TAG_PREFIX, WEB_APPS } from "./web-apps.mjs"
+//   node scripts/release-plan.mjs affected   what changed since the previous release (everything, if there is none)
+//   node scripts/release-plan.mjs all
+//   node scripts/release-plan.mjs @even/app-web,@even/api,trigger
+import { readFileSync } from "node:fs"
+import { DESKTOP, TRIGGER_PATHS, WEB_APPS, affectedSince, changedSince, releaseNumber, releaseTags, run } from "./release-apps.mjs"
 
-const run = (command, args, env = {}) =>
-  execFileSync(command, args, { encoding: "utf8", env: { ...process.env, ...env } }).trim()
-
-/** The update before this one: the newest web-v tag that isn't the commit itself. */
+/** The release before this one: the newest release tag that isn't the commit itself. */
 function previousTag() {
   const head = run("git", ["rev-parse", "HEAD"])
-  const tags = run("git", ["tag", "--list", `${TAG_PREFIX}*`, "--merged", "HEAD", "--sort=-v:refname"])
-    .split("\n")
-    .filter(Boolean)
-  return tags.find((tag) => run("git", ["rev-list", "-n", "1", tag]) !== head) ?? null
+  return releaseTags({ merged: true }).find((tag) => run("git", ["rev-list", "-n", "1", tag]) !== head) ?? null
 }
 
 function chosen(choice) {
-  if (choice === "all") return Object.keys(WEB_APPS)
+  if (choice === "all") return [...Object.keys(WEB_APPS), "trigger"]
   if (choice !== "affected") {
     const names = choice.split(",").map((name) => name.trim()).filter(Boolean)
-    const unknown = names.filter((name) => !(name in WEB_APPS))
+    const unknown = names.filter((name) => !(name in WEB_APPS) && name !== "trigger")
     if (unknown.length) throw new Error(`Not a web app: ${unknown.join(", ")}`)
     return names
   }
   const base = previousTag()
-  if (!base) return Object.keys(WEB_APPS)
+  if (!base) return [...Object.keys(WEB_APPS), "trigger"]
   console.error(`Changed since ${base}:`)
-  const listed = JSON.parse(
-    run("pnpm", ["-s", "turbo", "ls", "--affected", "--output=json"], {
-      TURBO_SCM_BASE: base,
-      TURBO_SCM_HEAD: "HEAD",
-    })
-  )
-  return listed.packages.items.map((item) => item.name).filter((name) => name in WEB_APPS)
+  return [
+    ...affectedSince(base).filter((name) => name in WEB_APPS),
+    ...(changedSince(base, TRIGGER_PATHS) ? ["trigger"] : []),
+  ]
+}
+
+/**
+ * The desktop version in this commit, unless running apps are already offered
+ * it. Asked of the update manifest itself, not of a tag, so a build that
+ * failed halfway is picked up again by the next run.
+ */
+async function desktopToBuild() {
+  const { version } = JSON.parse(readFileSync(DESKTOP.config, "utf8"))
+  const repo =
+    process.env.GITHUB_REPOSITORY ?? run("git", ["remote", "get-url", "origin"]).replace(/^.*github\.com[:/]/, "").replace(/\.git$/, "")
+  const response = await fetch(`https://github.com/${repo}/releases/download/even-updates/latest.json`)
+  if (response.status === 404) return version
+  if (!response.ok) throw new Error(`Could not read the desktop update manifest: ${response.status}`)
+  return (await response.json()).version === version ? "" : version
 }
 
 const apps = chosen(process.argv[2] ?? "affected")
-console.error(apps.length ? apps.join("\n") : "nothing")
+const desktop = await desktopToBuild()
+console.error([...apps, ...(desktop ? [`Even ${desktop}`] : [])].join("\n") || "nothing")
+
+const tag = process.env.GITHUB_REF_NAME ?? ""
 const web = apps
-  .filter((name) => name !== "@even/api")
+  .filter((name) => name in WEB_APPS && name !== "@even/api")
   .map((name) => ({ package: name, project: WEB_APPS[name] }))
 console.log(`api=${apps.includes("@even/api") ? WEB_APPS["@even/api"] : ""}`)
 console.log(`web=${JSON.stringify(web)}`)
+console.log(`trigger=${apps.includes("trigger") ? "true" : ""}`)
+console.log(`desktop=${desktop}`)
+console.log(`release=${releaseNumber(releaseTags({ merged: true }).find((item) => item === tag) ?? releaseTags({ merged: true })[0] ?? "")}`)

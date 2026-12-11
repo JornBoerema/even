@@ -11,7 +11,7 @@
     "typecheck": "turbo typecheck",
     "test": "turbo test",
     "check": "turbo typecheck test build",
-    "web:update": "node scripts/web-update.mjs",
+    "release": "node scripts/release.mjs",
     "db:generate": "pnpm --filter @even/db db:generate",
     "db:migrate": "pnpm --filter @even/db db:migrate",
     "db:deploy": "pnpm --filter @even/db db:deploy",
