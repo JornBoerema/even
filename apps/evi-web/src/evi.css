@@ -1084,10 +1084,17 @@
 /* A long note fades out at the bottom; the rest is a click away in Even noteren. */
 .evi-note-body {
   max-height: 260px;
-  padding: 2px 16px 10px;
+  padding: 14px 16px;
   overflow: hidden;
   font-size: 13.5px;
   mask-image: linear-gradient(to bottom, black 200px, transparent 260px);
+}
+/* Even room above and below, whatever the note starts or ends with. */
+.evi-note-body > * > :first-child {
+  margin-top: 0;
+}
+.evi-note-body > * > :last-child {
+  margin-bottom: 0;
 }
 
 /* ---------- An event to add ---------- */
