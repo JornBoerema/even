@@ -49,7 +49,6 @@ export const nl: typeof en = {
     copyCode: "Code kopiëren",
     sources: "Bronnen",
     openMail: "Openen in Even mailen",
-    mailFrom: "Van",
     mailTo: "Aan",
     mailGone: "Deze mail is hier niet meer te zien. Misschien wel in Even mailen.",
     imagesHidden: "Afbeeldingen van buiten zijn verborgen.",

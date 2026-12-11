@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n"
 import { api } from "@/lib/api"
 import type { ChatSource } from "@/lib/chats"
 import type { MailThreadMessage } from "@even/mail-core/types"
+import { ContactAvatar } from "./contact-avatar"
 import { MailBody } from "./mail-body"
 
 /** Clicking a source shows the mail here first; from there it opens in Even mailen. */
@@ -30,9 +31,6 @@ type MailPreview = {
   date: string
   body: string
 }
-
-const sender = (name: string | null, email: string | null) =>
-  name && email && name !== email ? `${name} <${email}>` : (name ?? email ?? "")
 
 /**
  * A quick look at a mail Evi pointed at. Its header comes at once from the text
@@ -61,32 +59,40 @@ function MailPreviewDialog({ source, onClose }: { source: ChatSource | null; onC
     gcTime: 5 * 60_000,
     retry: false,
   })
-  const date = shown
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(new Date(preview.data?.date ?? shown.date))
-    : ""
   const message = full.data
+  const when = new Date(message?.receivedAt ?? preview.data?.date ?? shown?.date ?? Date.now())
+  const received = when.toLocaleString(locale, {
+    day: "numeric",
+    month: "short",
+    // This year's mail needs no year.
+    year: when.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+  const fromName = message?.from ? message.from.name : (preview.data?.fromName ?? null)
+  const fromEmail = message?.from?.email ?? preview.data?.fromEmail ?? ""
+  const name = fromName || fromEmail || shown?.from || ""
+  const to = message?.to.length
+    ? message.to.map((address) => address.name ?? address.email).join(", ")
+    : (preview.data?.to?.replace(/ <[^>]+>/g, "") ?? "")
   return (
     <Dialog open={Boolean(source)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="evi-mail-dialog sm:max-w-3xl">
         <div className="evi-mail-head">
           <DialogTitle className="evi-mail-subject">{message?.subject || preview.data?.subject || shown?.subject}</DialogTitle>
           <DialogDescription asChild>
-            <div className="evi-mail-meta">
-              <p>
-                <span>{t.message.mailFrom}</span>{" "}
-                {message?.from
-                  ? sender(message.from.name, message.from.email)
-                  : preview.data
-                    ? sender(preview.data.fromName, preview.data.fromEmail)
-                    : shown?.from}
-              </p>
-              {(message?.to.length || preview.data?.to) && (
+            <div className="evi-mail-sender">
+              <ContactAvatar name={fromName} email={fromEmail || name} />
+              <div className="evi-mail-sender-text">
                 <p>
-                  <span>{t.message.mailTo}</span>{" "}
-                  {message?.to.length ? message.to.map((to) => sender(to.name, to.email)).join(", ") : preview.data?.to}
+                  <strong>{name}</strong>
+                  {fromName && fromEmail && <span>{fromEmail}</span>}
                 </p>
-              )}
-              <p>{date}</p>
+                <p>
+                  {to && `${t.message.mailTo.toLowerCase()} ${to} · `}
+                  <time dateTime={when.toISOString()}>{received}</time>
+                </p>
+              </div>
             </div>
           </DialogDescription>
         </div>
