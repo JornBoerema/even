@@ -96,6 +96,37 @@ export function useShownCalendars(accounts: CalendarAccountView[] | undefined) {
   return { isShown, toggle, hidden }
 }
 
+/**
+ * The calendar new events go in, chosen on this device ("account:calendar").
+ * Evi reads the same key, so "put it in my calendar" lands there too.
+ */
+const DEFAULT_KEY = "even.plan.default"
+const defaultListeners = new Set<() => void>()
+
+export function readDefaultCalendar(): string | null {
+  try {
+    return localStorage.getItem(DEFAULT_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function useDefaultCalendar() {
+  const current = useSyncExternalStore((listener) => {
+    defaultListeners.add(listener)
+    return () => defaultListeners.delete(listener)
+  }, readDefaultCalendar)
+  const choose = useCallback((calendar: CalendarView) => {
+    try {
+      localStorage.setItem(DEFAULT_KEY, calendarKey(calendar.accountId, calendar.id))
+    } catch {
+      // Not kept; the main calendar stays the default.
+    }
+    for (const listener of defaultListeners) listener()
+  }, [])
+  return { current, choose }
+}
+
 type EventsAnswer = { events: CalendarEvent[]; failed: string[] }
 
 export function eventsQueryKey(from: Date, to: Date, hidden: string[]): QueryKey {

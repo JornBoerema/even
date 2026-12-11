@@ -8,7 +8,7 @@ import type { EviDraft } from "./mail-drafts"
  * tasks it added or found, a note, an event to add, a stretch of the agenda.
  * Kept with the answer (evi_messages.widgets), in the order they were made.
  */
-export type EviWidget = EviMailWidget | EviTasksWidget | EviNoteWidget | EviEventWidget | EviAgendaWidget
+export type EviWidget = EviMailWidget | EviTasksWidget | EviNoteWidget | EviEventWidget | EviAgendaWidget | EviChangeWidget
 
 export type EviMailWidget = { kind: "mail" } & EviDraft
 
@@ -75,6 +75,43 @@ export type EviAgendaWidget = {
   to: string
   timeZone: string
   events: EviAgendaEvent[]
+}
+
+/** An event as it was or became, enough to put it back. Times as in CalendarEventInput. */
+export type EviEventSnapshot = {
+  accountId: string
+  calendarId: string
+  calendarName: string
+  eventId: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  location: string
+  description: string
+  attendees: CalendarPerson[]
+}
+
+/**
+ * An event Evi changed, moved to another calendar or deleted. Done at once and
+ * taken back from the card, unless other people are invited: they would be
+ * mailed, so then the card asks first ("pending").
+ */
+export type EviChangeWidget = {
+  kind: "change"
+  id: string
+  action: "update" | "move" | "delete"
+  status: "pending" | "done" | "undone" | "cancelled"
+  timeZone: string
+  before: EviEventSnapshot
+  /** The event after an update or move. */
+  after?: EviEventSnapshot
+  /** Other people are invited, so they hear of it. */
+  guests: boolean
+  /** A delete of every occurrence of a series: can't be put back. */
+  series?: boolean
+  /** Someone else's invitation, deleted: can't be put back either. */
+  invitation?: boolean
 }
 
 /** Widgets kept before there were kinds other than mail have no kind. */
@@ -169,6 +206,11 @@ export function describeWidget(widget: EviWidget) {
       return `<note shown="${widget.mode}" title="${attr(widget.title)}" id="${widget.noteId}" />`
     case "event":
       return `<event status="${widget.status === "added" ? "added to the calendar" : "proposed, not added"}" title="${attr(widget.title)}" start="${widget.start}" end="${widget.end}" calendar="${attr(widget.calendarName)}" />`
+    case "change": {
+      const state = { pending: "waiting for the user to confirm", done: "done", undone: "undone by the user", cancelled: "cancelled by the user" }[widget.status]
+      const target = widget.after ?? widget.before
+      return `<event_${widget.action} status="${state}" title="${attr(target.title)}" start="${target.start}" end="${target.end}" calendar="${attr(target.calendarName)}"${widget.action === "move" ? ` from_calendar="${attr(widget.before.calendarName)}"` : ""} />`
+    }
     case "agenda":
       return `<agenda_shown from="${widget.from}" to="${widget.to}" events="${widget.events.length}" />`
   }

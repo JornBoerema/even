@@ -54,6 +54,32 @@ export type ChatWidget =
       eventId?: string
     }
   | { kind: "agenda"; id: string; from: string; to: string; timeZone: string; events: ChatAgendaEvent[] }
+  | {
+      kind: "change"
+      id: string
+      action: "update" | "move" | "delete"
+      status: "pending" | "done" | "undone" | "cancelled"
+      timeZone: string
+      before: ChatEventSnapshot
+      after?: ChatEventSnapshot
+      guests: boolean
+      series?: boolean
+      invitation?: boolean
+    }
+/** An event as it was or became after Evi changed it (EviEventSnapshot in the API). */
+export type ChatEventSnapshot = {
+  accountId: string
+  calendarId: string
+  calendarName: string
+  eventId: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  location: string
+  description: string
+  attendees: ChatPerson[]
+}
 export type WidgetOf<K extends ChatWidget["kind"]> = Extract<ChatWidget, { kind: K }>
 
 export type ChatMessage = {
@@ -136,6 +162,7 @@ export type ActivityKind =
   | "writingNote"
   | "calendar"
   | "planning"
+  | "changingEvent"
 
 /** One line of the answer stream. */
 type ReplyEvent =
@@ -334,16 +361,49 @@ export function updateWidget<W extends ChatWidget>(
 }
 
 /**
- * The person's time zone, and which calendars Even plannen shows on this device
- * (kept there under this key), so Evi reads the agenda as they see it.
+ * A change Evi made to an event, confirmed, cancelled or taken back from its
+ * card. The server does it and answers the card as it stands now.
+ */
+export async function applyChange(client: QueryClient, chatId: string, widget: WidgetOf<"change">, op: "confirm" | "cancel" | "undo") {
+  const { widget: next } = await api<{ widget: WidgetOf<"change"> }>(`/api/evi/chats/${chatId}/changes/${widget.id}`, {
+    method: "POST",
+    body: JSON.stringify({ op }),
+  })
+  client.setQueryData<ChatData>(chatKey(chatId), (data) =>
+    data
+      ? {
+          ...data,
+          messages: data.messages.map((message) =>
+            message.widgets?.some((item) => item.id === widget.id)
+              ? { ...message, widgets: message.widgets.map((item) => (item.id === widget.id ? next : item)) }
+              : message
+          ),
+        }
+      : data
+  )
+  // Even plannen shows the calendar as it is now.
+  void client.invalidateQueries({ queryKey: ["plan"] })
+  return next
+}
+
+/**
+ * The person's time zone, which calendars Even plannen shows on this device and
+ * which one new events go in (kept there under these keys), so Evi works with
+ * the calendars as they see them.
  */
 function whereAndWhen() {
   let shownCalendars: Record<string, boolean> | undefined
+  let defaultCalendar: string | undefined
   try {
     const stored = JSON.parse(localStorage.getItem("even.plan.shown") ?? "null") as unknown
     if (stored && typeof stored === "object") shownCalendars = stored as Record<string, boolean>
+    defaultCalendar = localStorage.getItem("even.plan.default") ?? undefined
   } catch {
     // Evi uses each calendar's own default.
   }
-  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(shownCalendars ? { shownCalendars } : {}) }
+  return {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...(shownCalendars ? { shownCalendars } : {}),
+    ...(defaultCalendar ? { defaultCalendar } : {}),
+  }
 }

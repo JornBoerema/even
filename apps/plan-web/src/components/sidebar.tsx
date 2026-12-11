@@ -6,6 +6,7 @@ import {
   ArrowRight01Icon,
   Calendar03Icon,
   MoreHorizontalIcon,
+  StarIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -23,7 +24,7 @@ import { useShortcutHint } from "@even/ui/lib/shortcuts"
 import { ProviderLogo } from "@even/ui/components/social-providers"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
-import { accountColor, calendarKey, connectCalendar, eventKey, useIcloudAccounts } from "@/lib/calendar"
+import { accountColor, calendarKey, connectCalendar, eventKey, useDefaultCalendar, useIcloudAccounts } from "@/lib/calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
 
@@ -115,6 +116,7 @@ function AccountCalendars({
   const { t: all } = useI18n()
   const t = all.sidebar
   const { disconnect } = useIcloudAccounts()
+  const defaults = useDefaultCalendar()
   // An iCloud account has no sign-in page to return to: its password is asked for here.
   const apple = account.provider === "icloud"
   const again = () => (account.provider === "icloud" ? onConnectApple(account.email) : void connectCalendar(account.provider))
@@ -144,22 +146,42 @@ function AccountCalendars({
       {account.state === "ok" &&
         account.calendars.map((calendar) => {
           const shown = isShown(calendar)
+          const key = calendarKey(account.id, calendar.id)
+          const isDefault = defaults.current === key
           return (
-            <label key={calendarKey(account.id, calendar.id)} className="plan-calendar-toggle">
-              <input
-                type="checkbox"
-                className="sr-only"
-                checked={shown}
-                onChange={() => onToggle(calendar)}
-                aria-label={t.show(calendar.name)}
-              />
-              <span
-                className={cn("plan-check", shown && "is-on")}
-                style={{ ["--event" as string]: calendar.color ?? accountColor(account.color) }}
-                aria-hidden="true"
-              />
-              <span className="truncate">{calendar.name}</span>
-            </label>
+            <div key={key} className="plan-calendar-row">
+              <label className="plan-calendar-toggle">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={shown}
+                  onChange={() => onToggle(calendar)}
+                  aria-label={t.show(calendar.name)}
+                />
+                <span
+                  className={cn("plan-check", shown && "is-on")}
+                  style={{ ["--event" as string]: calendar.color ?? accountColor(account.color) }}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate">{calendar.name}</span>
+              </label>
+              {calendar.canEdit && (
+                <button
+                  type="button"
+                  className={cn("plan-calendar-default", isDefault && "is-on")}
+                  aria-pressed={isDefault}
+                  title={isDefault ? t.isDefault : t.makeDefault}
+                  aria-label={isDefault ? t.isDefault : t.makeDefault}
+                  onClick={() => {
+                    if (isDefault) return
+                    defaults.choose(calendar)
+                    toast.success(t.defaultChosen(calendar.name))
+                  }}
+                >
+                  <HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           )
         })}
       {(account.state === "needs_access" || account.state === "reauth") && (

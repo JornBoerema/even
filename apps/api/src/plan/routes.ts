@@ -71,7 +71,7 @@ async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.o
   return parsed.success ? parsed.data : null
 }
 
-function failure(c: Context, error: unknown) {
+export function failure(c: Context, error: unknown) {
   if (error instanceof CalendarNotFoundError || (error instanceof ProviderError && [404, 410].includes(error.status ?? 0)))
     return c.json({ error: msg(c, "calendarGone") }, 404)
   if (error instanceof CalendarReadOnlyError) return c.json({ error: msg(c, "calendarReadOnly") }, 403)

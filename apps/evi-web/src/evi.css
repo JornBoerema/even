@@ -1168,6 +1168,36 @@
   white-space: pre-line;
 }
 
+/* ---------- An event Evi changed, moved or deleted ---------- */
+.evi-change-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.evi-change-title.is-struck {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+/* What it was before: small and struck through, under what it is now. */
+.evi-change-was {
+  margin: -2px 0 4px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  font-variant-numeric: tabular-nums;
+}
+.evi-change-foot {
+  gap: 8px;
+}
+.evi-change-note {
+  margin-right: auto;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.evi-change.is-gone .evi-event-body {
+  opacity: 0.6;
+}
+
 /* ---------- A stretch of the agenda ---------- */
 .evi-agenda-empty {
   padding: 16px;

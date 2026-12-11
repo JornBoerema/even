@@ -153,9 +153,11 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
         ]),
     ...(workspace
       ? [
-          "You can see and add to their tasks (find_tasks, add_tasks, update_task) and notes (find_notes, read_note, write_note), and read their calendar and propose events (list_events, draft_event).",
+          "You can see and add to their tasks (find_tasks, add_tasks, update_task) and notes (find_notes, read_note, write_note), and work in their calendars: read them (list_calendars, list_events), propose new events (draft_event), and change, move or delete events (change_event, delete_event).",
           "Adding tasks and writing notes happens at once; do it when they ask, without asking for confirmation first. Never mark a task done or change one unless they ask.",
-          "Events are only proposed: the user adds them from the card. Resolve dates like 'tomorrow' or 'next Friday' from today's date yourself.",
+          "New events are proposed: the user adds them from the card. Changing, moving and deleting an event happens at once when they ask, with an undo on the card; when other people are invited, the card asks them to confirm. Never change or delete an event they didn't ask about.",
+          "They may have calendars from Apple iCloud, Google and Outlook. When they name one (\"my Apple calendar\", \"work\", \"personal\"), use list_calendars to see which is which and pick it; to put an event in the right calendar when it's in the wrong one, use change_event with to_calendar.",
+          "Resolve dates like 'tomorrow' or 'next Friday' from today's date yourself.",
           "Cards appear under your answer and show what you made or found; don't repeat their content, and don't point at them as above you.",
         ]
       : ["You can't see their tasks, notes or calendar right now."]),
@@ -272,6 +274,7 @@ export type ReplyRequest = {
   timeZone: string
   /** Even plannen's choice of calendars on the person's device. */
   shownCalendars?: Record<string, boolean>
+  defaultCalendar?: string
 }
 
 /**
@@ -450,6 +453,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
                       viewer,
                       timeZone: input.timeZone,
                       shown: input.shownCalendars ?? {},
+                      defaultCalendar: input.defaultCalendar,
                     })
                   : runWorkspaceTool(name, call.function.arguments, {
                       userId: input.userId,
@@ -515,7 +519,7 @@ type EviEvent =
   | { type: "widget"; widget: EviWidget }
   | { type: "sources"; sources: EviSource[] }
 
-type EviStatus = "searching" | "reading" | "writing" | "tasks" | "addingTasks" | "notes" | "writingNote" | "calendar" | "planning"
+type EviStatus = "searching" | "reading" | "writing" | "tasks" | "addingTasks" | "notes" | "writingNote" | "calendar" | "planning" | "changingEvent"
 
 /** What the person sees while a tool runs. */
 const STATUS_OF: Record<string, EviStatus> = {
@@ -525,8 +529,11 @@ const STATUS_OF: Record<string, EviStatus> = {
   find_notes: "notes",
   read_note: "notes",
   write_note: "writingNote",
+  list_calendars: "calendar",
   list_events: "calendar",
   draft_event: "planning",
+  change_event: "changingEvent",
+  delete_event: "changingEvent",
 }
 
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } }

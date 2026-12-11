@@ -35,6 +35,9 @@ export const nl: typeof en = {
     apple: "Apple",
     accountMenu: (email: string) => `Opties voor ${email}`,
     disconnect: "Ontkoppelen",
+    makeDefault: "Gebruiken voor nieuwe afspraken",
+    isDefault: "Nieuwe afspraken komen hier",
+    defaultChosen: (name: string) => `Nieuwe afspraken komen nu in ${name}`,
     show: (name: string) => `${name} tonen`,
   },
   empty: {

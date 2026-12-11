@@ -33,6 +33,9 @@ export const en = {
     apple: "Apple",
     accountMenu: (email: string) => `Options for ${email}`,
     disconnect: "Disconnect",
+    makeDefault: "Use for new events",
+    isDefault: "New events go here",
+    defaultChosen: (name: string) => `New events now go in ${name}`,
     show: (name: string) => `Show ${name}`,
   },
   empty: {

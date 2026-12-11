@@ -19,6 +19,8 @@ import {
   renameChat,
   streamReply,
 } from "./chat-server"
+import { failure as calendarFailure } from "../plan/routes"
+import { applyChange, ChangeRefusedError } from "./calendar-changes"
 import { readMailMessage, readMailPreview } from "./mail-tools"
 import { updateWidget } from "./widgets"
 
@@ -33,7 +35,9 @@ const replyBody = z.object({
   content: z.string().trim().min(1).max(20_000).optional(),
   timeZone: z.string().max(100).optional(),
   shownCalendars: z.record(z.string().max(2200), z.boolean()).optional(),
+  defaultCalendar: z.string().max(2200).optional(),
 })
+const applyBody = z.object({ op: z.enum(["confirm", "cancel", "undo"]) })
 const renameBody = z.object({ title: z.string().trim().min(1).max(200) })
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
@@ -87,6 +91,28 @@ eviRoutes.get("/mail/:messageId/full", requireSession, async (c) => {
     return c.json({ message }, 200, noStore)
   } catch (error) {
     return failure(c, error)
+  }
+})
+
+// A change Evi made to an event: confirmed or cancelled when it waits, taken back when done.
+eviRoutes.post("/chats/:id/changes/:widgetId", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, applyBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  let id: string
+  try {
+    id = idOf(c)
+  } catch (error) {
+    return failure(c, error)
+  }
+  try {
+    const viewer = { userId: c.get("session").user.id, organizationId: await activeOrganization(c) }
+    const result = await applyChange(viewer, id, c.req.param("widgetId").slice(0, 100), body.op)
+    if (result === "missing") return failure(c, new EviChatNotFoundError())
+    if (result === "invalid") return c.json({ error: msg(c, "invalidRequest") }, 409)
+    return c.json({ widget: result })
+  } catch (error) {
+    if (error instanceof ChangeRefusedError) return c.json({ error: msg(c, "invalidRequest") }, 409)
+    return calendarFailure(c, error)
   }
 })
 
@@ -147,6 +173,7 @@ eviRoutes.post("/chats/:id/reply", requireTrustedOrigin, requireSession, async (
       organizationId: await activeOrganization(c),
       timeZone: body.timeZone && isTimeZone(body.timeZone) ? body.timeZone : "Europe/Amsterdam",
       shownCalendars: body.shownCalendars,
+      defaultCalendar: body.defaultCalendar,
     })
     // One JSON event per line as it is written, never buffered on the way.
     return c.body(stream, 200, { ...noStore, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" })

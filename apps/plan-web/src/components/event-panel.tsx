@@ -40,7 +40,7 @@ import { Textarea } from "@even/ui/components/textarea"
 import { isShortcut, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
-import { accountColor, calendarKey, refOf, useEventActions } from "@/lib/calendar"
+import { accountColor, calendarKey, readDefaultCalendar, refOf, useEventActions } from "@/lib/calendar"
 import { addDays, clockKey, dayKey, eventSpan, fromDayKey, fromParts, localTimeZone, wallTime } from "@/lib/dates"
 
 /** What the panel on the right shows: an event, or a form for a new or changed one. */
@@ -286,6 +286,9 @@ export function EventForm({
       // The main calendar then.
     }
     const keys = writable.map(({ calendar }) => calendarKey(calendar.accountId, calendar.id))
+    // The calendar chosen as default wins; else the one used last.
+    const chosen = readDefaultCalendar()
+    if (chosen && keys.includes(chosen)) return chosen
     if (last && keys.includes(last)) return last
     const primary = writable.find(({ calendar }) => calendar.primary)?.calendar
     return primary ? calendarKey(primary.accountId, primary.id) : (keys[0] ?? "")

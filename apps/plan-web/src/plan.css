@@ -134,6 +134,48 @@
 .plan-account-menu {
   margin: -4px -6px -4px 0;
 }
+/* A calendar: its switch, and the star that makes it the default for new events (shown on hover, or when it is). */
+.plan-calendar-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.plan-calendar-row > .plan-calendar-toggle {
+  flex: 1;
+  min-width: 0;
+  padding-right: 32px;
+}
+.plan-calendar-default {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+}
+.plan-calendar-default svg {
+  width: 13px;
+  height: 13px;
+}
+.plan-calendar-row:hover .plan-calendar-default,
+.plan-calendar-default:focus-visible,
+.plan-calendar-default.is-on {
+  opacity: 1;
+}
+.plan-calendar-default:hover {
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+.plan-calendar-default.is-on {
+  color: var(--primary);
+}
+.plan-calendar-default.is-on svg {
+  fill: currentColor;
+}
 .plan-calendar-toggle {
   display: flex;
   align-items: center;

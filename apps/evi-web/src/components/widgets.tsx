@@ -5,6 +5,7 @@ import {
   ArrowUpRight01Icon,
   Calendar03Icon,
   CalendarAdd01Icon,
+  CalendarRemove01Icon,
   CheckListIcon,
   Location01Icon,
   Note01Icon,
@@ -19,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/too
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
-import { updateWidget, type ChatAgendaEvent, type ChatTaskItem, type ChatWidget, type WidgetOf } from "@/lib/chats"
+import { applyChange, updateWidget, type ChatAgendaEvent, type ChatTaskItem, type ChatWidget, type WidgetOf } from "@/lib/chats"
 import { DraftCard } from "./draft-card"
 import { Markdown } from "./markdown"
 
@@ -36,6 +37,8 @@ export function Widget({ chatId, widget }: { chatId: string; widget: ChatWidget 
       return <EventCard chatId={chatId} widget={widget} />
     case "agenda":
       return <AgendaCard widget={widget} />
+    case "change":
+      return <ChangeCard chatId={chatId} widget={widget} />
   }
 }
 
@@ -335,6 +338,111 @@ function EventCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"event
           <Button size="sm" disabled={busy || !title.trim()} onClick={() => void add()}>
             <HugeiconsIcon icon={CalendarAdd01Icon} strokeWidth={2} aria-hidden="true" />
             {busy ? t.widgets.adding : t.widgets.addEvent}
+          </Button>
+        </footer>
+      )}
+    </section>
+  )
+}
+
+/* ---------- An event Evi changed, moved or deleted ---------- */
+
+function ChangeCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"change"> }) {
+  const { t } = useI18n()
+  const client = useQueryClient()
+  const openApp = useAppSwitcher()?.open
+  const when = useWhen()
+  const [busy, setBusy] = useState(false)
+  const { action, status, before } = widget
+  const after = widget.after ?? before
+  const pending = status === "pending"
+  const done = status === "done"
+  // What the calendar holds now: the new event once done, the old one otherwise.
+  const shown = done ? after : before
+  const gone = (action === "delete" && done) || status === "cancelled"
+  const canUndo = done && !widget.series && !widget.invitation
+
+  async function run(op: "confirm" | "cancel" | "undo") {
+    if (busy) return
+    setBusy(true)
+    try {
+      await applyChange(client, chatId, widget, op)
+      if (op === "undo") toast.success(t.widgets.undoneToast)
+      else if (op === "confirm") toast.success(t.widgets.doneToast)
+    } catch (error) {
+      toast.error(errorText(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const title = pending
+    ? action === "delete"
+      ? t.widgets.confirmDelete
+      : action === "move"
+        ? t.widgets.confirmMove(after.calendarName)
+        : t.widgets.confirmChange
+    : status === "undone"
+      ? t.widgets.undone
+      : status === "cancelled"
+        ? t.widgets.cancelled
+        : action === "delete"
+          ? t.widgets.deleted
+          : action === "move"
+            ? t.widgets.moved(after.calendarName)
+            : t.widgets.changed
+  const subtitle = done && !canUndo ? `${shown.calendarName} · ${t.widgets.noUndo}` : shown.calendarName
+  const timeChanged = action !== "delete" && (before.start !== after.start || before.end !== after.end || before.allDay !== after.allDay)
+  const open = () =>
+    openApp?.(
+      "plan",
+      `/?${new URLSearchParams({
+        date: shown.start.slice(0, 10),
+        ...(!gone ? { event: `${shown.accountId}:${shown.calendarId}:${shown.eventId}` } : {}),
+      })}`
+    )
+
+  return (
+    <section className={cn("evi-widget evi-event evi-change", done && "is-done", gone && "is-gone")} aria-label={t.widgets.event}>
+      <Head icon={action === "delete" ? CalendarRemove01Icon : Calendar03Icon} done={done} title={title} status={subtitle}>
+        {canUndo && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className="evi-action" aria-label={t.widgets.undo} disabled={busy} onClick={() => void run("undo")}>
+                <HugeiconsIcon icon={Undo02Icon} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t.widgets.undo}</TooltipContent>
+          </Tooltip>
+        )}
+        {openApp && <OpenButton label={t.widgets.openPlan} onClick={open} />}
+      </Head>
+      <div className="evi-widget-sheet evi-event-body">
+        <p className={cn("evi-change-title", action === "delete" && done && "is-struck")}>{after.title || t.widgets.untitled}</p>
+        {after.title !== before.title && <p className="evi-change-was">{before.title || t.widgets.untitled}</p>}
+        <p className="evi-event-when">{when.proposed(after.start, after.end, after.allDay)}</p>
+        {timeChanged && <p className="evi-change-was">{when.proposed(before.start, before.end, before.allDay)}</p>}
+        {after.location && (
+          <p className="evi-event-line">
+            <HugeiconsIcon icon={Location01Icon} strokeWidth={2} aria-hidden="true" />
+            <span>{after.location}</span>
+          </p>
+        )}
+        {before.attendees.length > 0 && (
+          <p className="evi-event-line">
+            <HugeiconsIcon icon={UserMultipleIcon} strokeWidth={2} aria-hidden="true" />
+            <span>{before.attendees.map((person) => person.name || person.email).join(", ")}</span>
+          </p>
+        )}
+      </div>
+      {pending && (
+        <footer className="evi-widget-foot evi-change-foot">
+          {widget.guests && <span className="evi-change-note">{t.widgets.guestsHear(before.attendees.length)}</span>}
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run("cancel")}>
+            {t.widgets.cancel}
+          </Button>
+          <Button size="sm" variant={action === "delete" ? "destructive" : "default"} disabled={busy} onClick={() => void run("confirm")}>
+            {busy ? t.widgets.working : action === "delete" ? t.widgets.remove : action === "move" ? t.widgets.move : t.widgets.change}
           </Button>
         </footer>
       )}
