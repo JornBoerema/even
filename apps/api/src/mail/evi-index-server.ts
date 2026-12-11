@@ -50,6 +50,11 @@ export async function eviIndexStatus(viewer: MailViewer): Promise<EviIndexStatus
     where coalesce(a.parent_id, a.id) = any(${holders})
     group by 1`
   const byHolder = new Map(counts.map((row) => [row.holder, row]))
+  // Someone watching the progress gets it moving again if it stopped.
+  for (const account of accounts) {
+    const row = byHolder.get(account.parentId ?? account.id)
+    if (account.eviIndex && row && row.indexed < row.total) defer(() => startEviIndex(account.parentId ?? account.id))
+  }
   return accounts.map((account) => {
     const row = byHolder.get(account.parentId ?? account.id)
     return {
@@ -83,11 +88,22 @@ export async function setEviIndex(viewer: MailViewer, accountId: string, enabled
  */
 export async function startEviIndex(holderId: string) {
   if (!process.env.TRIGGER_SECRET_KEY) {
+    // Without Trigger.dev (local development) this process reads, once per mailbox.
+    if (readingHere.has(holderId)) return
+    readingHere.add(holderId)
     defer(async () => {
-      for (let round = 0; round < 200; round++) {
-        const result = await indexRound(holderId)
-        if (result.done) return
-        if (result.rateLimited) await new Promise((resolve) => setTimeout(resolve, 15_000))
+      try {
+        for (let round = 0, failures = 0; round < 500 && failures < 5; round++) {
+          const result = await indexRound(holderId).catch((error: unknown) => {
+            failures++
+            console.error("Evi's reading round failed", error)
+            return { done: false, rateLimited: true, indexed: 0 }
+          })
+          if (result.done) return
+          if (result.rateLimited) await new Promise((resolve) => setTimeout(resolve, 15_000))
+        }
+      } finally {
+        readingHere.delete(holderId)
       }
     })
     return
@@ -97,7 +113,10 @@ export async function startEviIndex(holderId: string) {
     const idempotencyKey = await idempotencyKeys.create(`evi-index:${holderId}`, { scope: "global" })
     await tasks.trigger<typeof mailEviIndex>("mail-evi-index", { accountId: holderId }, {
       idempotencyKey,
-      idempotencyKeyTTL: "30s",
+      // Asked again within this time (each sync, the settings page watching) it is the same run;
+      // a run asked for later waits behind the one still reading (perKey: 1).
+      idempotencyKeyTTL: "2m",
+      concurrencyKey: holderId,
       tags: ["mail-evi-index"],
       region: "eu-central-1",
     })
@@ -107,8 +126,28 @@ export async function startEviIndex(holderId: string) {
 }
 
 /** New mail came in: Evi reads it too, if the mailbox allows. */
+/** Mailboxes this process is reading itself (without Trigger.dev). */
+const readingHere = new Set<string>()
+
+/** Whether a mailbox Evi may read still has mail Evi hasn't read. */
+async function hasUnread(holderId: string) {
+  const [row] = await getDb().$queryRaw<{ unread: boolean }[]>`
+    select exists (
+      select 1 from mail_accounts a
+      join mail_messages m on m.account_id = a.id and m.folder not in ('spam', 'trash')
+      left join mail_texts t on t.message_id = m.id
+      where coalesce(a.parent_id, a.id) = ${holderId} and t.message_id is null
+    ) as unread`
+  return Boolean(row?.unread)
+}
+
+/**
+ * After a sync: new mail is read, and reading that stopped halfway (a restart,
+ * a failed run) picks up again, so a mailbox never stays partly read.
+ */
 export async function afterSync(holder: MailAccount, changed: number) {
-  if (changed > 0 && holder.eviIndex) await startEviIndex(holder.id)
+  if (!holder.eviIndex) return
+  if (changed > 0 || (await hasUnread(holder.id))) await startEviIndex(holder.id)
 }
 
 const QUOTE_START = [

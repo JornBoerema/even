@@ -16,7 +16,8 @@ const MAX_ROUNDS = 1000
 export const mailEviIndex = task({
   id: "mail-evi-index",
   maxDuration: 3600,
-  queue: { concurrencyLimit: 5 },
+  // One run per mailbox at a time (concurrencyKey), five mailboxes together.
+  concurrency: { perKey: 1, total: 5 },
   retry: { maxAttempts: 4, factor: 3, minTimeoutInMs: 10_000, maxTimeoutInMs: 10 * 60_000, randomize: true },
   run: async ({ accountId }: MailEviIndex) => {
     const apiUrl = process.env.EVEN_API_URL
