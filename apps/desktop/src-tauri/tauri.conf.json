@@ -33,7 +33,8 @@
     ],
     "macOS": {
       "minimumSystemVersion": "12.3",
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     },
     "windows": {
       "nsis": {

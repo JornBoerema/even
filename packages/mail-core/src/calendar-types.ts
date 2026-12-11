@@ -100,8 +100,12 @@ export type CalendarEventInput = {
 
 export type CalendarAccountState = "ok" | "needs_access" | "reauth" | "failed"
 
-/** Where calendars come from: a connected mailbox, or an iCloud account connected for its calendars alone. */
-export type CalendarProviderId = "gmail" | "outlook" | "icloud"
+/**
+ * Where calendars come from: a connected mailbox, an iCloud account connected for
+ * its calendars alone, or ("device") the computer itself: what a Mac's Calendar
+ * app has, which the desktop app reads and the server never sees.
+ */
+export type CalendarProviderId = "gmail" | "outlook" | "icloud" | "device"
 
 /** A mailbox (or iCloud account) as the calendar app lists it, with its calendars once it may read them. */
 export type CalendarAccountView = {

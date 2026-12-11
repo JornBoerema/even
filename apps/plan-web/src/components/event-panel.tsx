@@ -289,6 +289,9 @@ export function EventForm({
     return primary ? calendarKey(primary.accountId, primary.id) : (keys[0] ?? "")
   })
 
+  // The system keeps the guests of this computer's calendars to itself.
+  const onDevice = target.startsWith("device:")
+
   const initial = editing ? eventSpan(editing) : { start: state.mode === "create" ? state.start : new Date(), end: state.mode === "create" ? state.end : new Date() }
   const initialAllDay = editing ? editing.allDay : state.mode === "create" && state.allDay
   const [title, setTitle] = useState(editing?.title ?? "")
@@ -494,34 +497,38 @@ export function EventForm({
         <Input id="plan-location" placeholder={t.form.locationPlaceholder} value={location} onChange={(event) => setLocation(event.target.value)} />
       </div>
 
-      <div className="plan-field">
-        <Label htmlFor="plan-guests">{t.form.guests}</Label>
-        <div className="plan-guest-input">
-          {guests.map((guest) => (
-            <span key={guest.email} className="plan-guest-token">
-              <span className="truncate">{guest.name || guest.email}</span>
-              <button
-                type="button"
-                aria-label={t.form.removeGuest(guest.email)}
-                onClick={() => setGuests(guests.filter((other) => other.email !== guest.email))}
-              >
-                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-3" aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-          <input
-            id="plan-guests"
-            type="email"
-            multiple
-            autoComplete="off"
-            placeholder={guests.length === 0 ? t.form.guestsPlaceholder : undefined}
-            value={guestInput}
-            onChange={(event) => setGuestInput(event.target.value)}
-            onKeyDown={onGuestKey}
-            onBlur={() => guestInput.trim() && addGuests(guestInput)}
-          />
+      {onDevice ? (
+        (editing?.attendees.length ?? 0) > 0 && <p className="plan-detail-quiet">{t.form.noGuestsOnDevice}</p>
+      ) : (
+        <div className="plan-field">
+          <Label htmlFor="plan-guests">{t.form.guests}</Label>
+          <div className="plan-guest-input">
+            {guests.map((guest) => (
+              <span key={guest.email} className="plan-guest-token">
+                <span className="truncate">{guest.name || guest.email}</span>
+                <button
+                  type="button"
+                  aria-label={t.form.removeGuest(guest.email)}
+                  onClick={() => setGuests(guests.filter((other) => other.email !== guest.email))}
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-3" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+            <input
+              id="plan-guests"
+              type="email"
+              multiple
+              autoComplete="off"
+              placeholder={guests.length === 0 ? t.form.guestsPlaceholder : undefined}
+              value={guestInput}
+              onChange={(event) => setGuestInput(event.target.value)}
+              onKeyDown={onGuestKey}
+              onBlur={() => guestInput.trim() && addGuests(guestInput)}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="plan-field">
         <Label htmlFor="plan-description">{t.form.description}</Label>

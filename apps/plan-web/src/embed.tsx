@@ -9,6 +9,8 @@ import { setPlanOrganization } from "@/lib/api"
 import { Root } from "./app"
 import "./plan.css"
 
+export { setDeviceCalendars, type DeviceCalendars } from "@/lib/device"
+
 /**
  * Even plannen inside the Even shell (the desktop app, and app.jornboerema.nl).
  * The shell provides the theme, the toaster and signing in; this keeps its own

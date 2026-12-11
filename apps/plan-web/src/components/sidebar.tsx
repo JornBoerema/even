@@ -20,7 +20,7 @@ import {
 import { cn } from "@even/ui/lib/utils"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
-import { accountColor, calendarKey, connectCalendar, eventKey, useIcloudAccounts } from "@/lib/calendar"
+import { accountColor, calendarKey, connectCalendar, eventKey, useDeviceCalendars, useIcloudAccounts } from "@/lib/calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
 
@@ -109,15 +109,21 @@ function AccountCalendars({
   const { t: all } = useI18n()
   const t = all.sidebar
   const { disconnect } = useIcloudAccounts()
+  const device = useDeviceCalendars()
   // An iCloud account has no sign-in page to return to: its password is asked for here.
   const apple = account.provider === "icloud"
-  const again = () => (account.provider === "icloud" ? onConnectApple(account.email) : void connectCalendar(account.provider))
+  const onDevice = account.provider === "device"
+  const again = () => {
+    if (account.provider === "icloud") onConnectApple(account.email)
+    else if (account.provider !== "device") void connectCalendar(account.provider)
+  }
+  const name = onDevice ? t.onDevice(account.email) : account.email
   return (
     <div className="plan-account">
-      <div className="plan-account-email" title={account.email}>
+      <div className="plan-account-email" title={name}>
         <span className="plan-dot" style={{ background: accountColor(account.color) }} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{account.email}</span>
-        {apple && (
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {(apple || onDevice) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-xs" className="plan-account-menu" aria-label={t.accountMenu(account.email)}>
@@ -125,12 +131,16 @@ function AccountCalendars({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => disconnect.mutate(account.id, { onSuccess: () => toast.success(all.connect.disconnected) })}
-              >
-                {t.disconnect}
-              </DropdownMenuItem>
+              {onDevice ? (
+                <DropdownMenuItem onSelect={() => void device.disconnect()}>{t.hideDevice}</DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => disconnect.mutate(account.id, { onSuccess: () => toast.success(all.connect.disconnected) })}
+                >
+                  {t.disconnect}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -200,6 +210,7 @@ export function PlanSidebar({
   selectedKey: string | null
 }) {
   const { t, locale } = useI18n()
+  const device = useDeviceCalendars()
   const when = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
   return (
     <aside className="list-sidebar plan-sidebar max-lg:hidden!" aria-label={t.shell.sidebar}>
@@ -243,6 +254,9 @@ export function PlanSidebar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {device.offered && (
+                  <DropdownMenuItem onSelect={() => void device.add(t.connect)}>{t.sidebar.device}</DropdownMenuItem>
+                )}
                 <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>{t.sidebar.outlook}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>{t.sidebar.gmail}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => onConnectApple()}>{t.sidebar.apple}</DropdownMenuItem>
