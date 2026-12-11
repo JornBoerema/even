@@ -22,7 +22,7 @@
         "rule": "overused-font",
         "value": "arial",
         "createdAt": "2026-11-13T14:22:50.809Z",
-        "reason": "agent triage: the outgoing mail's HTML wrapper, copied from the web's toEmailHtml (apps/mail-web/src/lib/email-compose.ts); mail clients need a system font, it is not interface type"
+        "reason": "Claude: Arial sits in the inline style of the sent mail's HTML (draft-card mailBody), matching how Even mailen writes mail; not UI typography"
       },
       {
         "rule": "side-tab",
