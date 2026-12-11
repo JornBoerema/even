@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@even/ui/components/dropdown-menu"
 import { cn } from "@even/ui/lib/utils"
+import { ProviderLogo } from "@even/ui/components/social-providers"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
 import { accountColor, calendarKey, connectCalendar, eventKey, useDeviceCalendars, useIcloudAccounts } from "@/lib/calendar"
@@ -253,12 +254,19 @@ export function PlanSidebar({
                   <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>{t.sidebar.outlook}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>{t.sidebar.gmail}</DropdownMenuItem>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>
+                  <ProviderLogo provider="microsoft" mono />
+                  {t.sidebar.outlook}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>
+                  <ProviderLogo provider="google" mono />
+                  {t.sidebar.gmail}
+                </DropdownMenuItem>
                 {/* One way in for Apple: on a Mac the system's own calendars, elsewhere iCloud with a password. */}
                 {!device.shown && (
                   <DropdownMenuItem onSelect={() => (device.offered ? void device.add(t.connect) : onConnectApple())}>
+                    <ProviderLogo provider="apple" mono />
                     {t.sidebar.apple}
                   </DropdownMenuItem>
                 )}
