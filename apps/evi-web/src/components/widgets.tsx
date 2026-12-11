@@ -61,7 +61,7 @@ function OpenButton({ label, onClick }: { label: string; onClick: () => void }) 
   )
 }
 
-const command = (body: Record<string, unknown>) => api("/api/todo/workspace", { method: "POST", body: JSON.stringify(body) })
+const command = (body: Record<string, unknown>) => api("/api/workspace", { method: "POST", body: JSON.stringify(body) })
 
 /* ---------- Tasks: added by Evi, or found to tick off ---------- */
 
