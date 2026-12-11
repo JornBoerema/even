@@ -215,3 +215,46 @@ export function describeWidget(widget: EviWidget) {
       return `<agenda_shown from="${widget.from}" to="${widget.to}" events="${widget.events.length}" />`
   }
 }
+
+/**
+ * The tool call that made a card, as near as the card tells: an earlier answer
+ * is read back as that call and its result, so the model sees it really did it
+ * and doesn't take the cards for something it made up.
+ */
+export function pastCall(widget: EviWidget): { name: string; args: Record<string, unknown> } {
+  const day = (wall: string) => wall.slice(0, 10)
+  const time = (wall: string) => wall.slice(11, 16) || undefined
+  switch (widget.kind) {
+    case "mail":
+      return { name: "draft_mail", args: { to: widget.to.map((to) => to.email), subject: widget.subject, body: widget.body } }
+    case "tasks":
+      return widget.mode === "added"
+        ? { name: "add_tasks", args: { titles: widget.items.map((task) => task.title), list: widget.items[0]?.listName } }
+        : { name: "find_tasks", args: { show: true } }
+    case "note":
+      return widget.mode === "found"
+        ? { name: "find_notes", args: { query: widget.title, show: true } }
+        : { name: "write_note", args: { title: widget.title, markdown: widget.markdown } }
+    case "event":
+      return {
+        name: "draft_event",
+        args: { title: widget.title, start: widget.start, end: widget.end, location: widget.location || undefined, calendar: widget.calendarName },
+      }
+    case "change": {
+      const find = { date: day(widget.before.start), find: widget.before.title, time: time(widget.before.start), in_calendar: widget.before.calendarName }
+      if (widget.action === "delete") return { name: "delete_event", args: { ...find, ...(widget.series ? { series: true } : {}) } }
+      const after = widget.after ?? widget.before
+      return {
+        name: "change_event",
+        args: {
+          ...find,
+          ...(after.title !== widget.before.title ? { title: after.title } : {}),
+          ...(after.start !== widget.before.start ? { start: after.start, end: after.end } : {}),
+          ...(widget.action === "move" ? { to_calendar: after.calendarName } : {}),
+        },
+      }
+    }
+    case "agenda":
+      return { name: "list_events", args: { from: widget.from, to: widget.to, show: true } }
+  }
+}

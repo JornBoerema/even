@@ -7,7 +7,7 @@ import { report } from "../lib/report"
 import { CALENDAR_TOOLS, isCalendarTool, runCalendarTool } from "./calendar-tools"
 import { DRAFT_TOOL, makeDraft, sendingAccounts, signingNote, type EviSender } from "./mail-drafts"
 import { MAIL_TOOLS, readableAccountIds, runMailTool, SourceList, type EviSource } from "./mail-tools"
-import { describeWidget, readWidgets, type EviWidget } from "./widgets"
+import { describeWidget, pastCall, readWidgets, type EviWidget } from "./widgets"
 import { isWorkspaceTool, NOTE_TOOLS, runWorkspaceTool, TASK_TOOLS, type ToolResult } from "./workspace-tools"
 
 /** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
@@ -176,18 +176,61 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
   ].join(" ")
 }
 
-/** The conversation as the model reads it: the newest part of a long one, starting with a question. */
-function history(messages: { role: string; content: string; sources: unknown; widgets: unknown }[]) {
-  const kept: { role: "user" | "assistant"; content: string }[] = []
+/**
+ * The conversation as the model reads it: the newest part of a long one, starting
+ * with a question. An answer that made cards is read back as the tool calls that
+ * made them, with the cards as they are now (a mail sent, an event added, a
+ * change undone) as their results: as bare text the model takes them for
+ * something it made up, and says so.
+ */
+function history(messages: { role: string; content: string; sources: unknown; widgets: unknown }[], offered: Set<string>) {
+  const turns: HistoryMessage[][] = []
   let size = 0
   for (const message of [...messages].reverse()) {
-    const content = withWidgets(withSources(message.content, message.sources), message.widgets)
-    size += content.length
-    if (size > MAX_HISTORY_CHARS && kept.length) break
-    kept.unshift({ role: message.role === "assistant" ? "assistant" : "user", content })
+    const turn = asHistory(message, offered)
+    size += turn.reduce((sum, part) => sum + (part.content?.length ?? 0), 0)
+    if (size > MAX_HISTORY_CHARS && turns.length) break
+    turns.unshift(turn)
   }
-  while (kept[0]?.role === "assistant") kept.shift()
-  return kept
+  while (turns[0]?.[0]?.role !== "user" && turns.length) turns.shift()
+  return turns.flat()
+}
+
+type HistoryMessage =
+  | { role: "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string }
+
+function asHistory(message: { role: string; content: string; sources: unknown; widgets: unknown }, offered: Set<string>): HistoryMessage[] {
+  if (message.role !== "assistant") {
+    // Next to the question, where a small model heeds it better than at the end of
+    // long instructions in English. The same for a message every turn, so the
+    // conversation read from the cache stays the same.
+    const language = languageOf(message.content)
+    return [{ role: "user", content: language ? `${message.content}\n\n(Answer in ${LANGUAGE_NAMES[language]}.)` : message.content }]
+  }
+  const content = withSources(message.content, message.sources)
+  const widgets = readWidgets(message.widgets)
+  const made = widgets.map((widget) => ({ widget, call: pastCall(widget) }))
+  // A card whose tool isn't offered now (that part switched off since) stays as text.
+  const called = made.filter(({ call }) => offered.has(call.name))
+  const left = made.filter(({ call }) => !offered.has(call.name)).map(({ widget }) => describeWidget(widget))
+  const text = left.length ? `${content}\n\n${left.join("\n")}` : content
+  if (!called.length) return [{ role: "assistant", content: text }]
+  const calls: ToolCall[] = called.map(({ widget, call }, index) => ({
+    id: `past_${widget.id ?? index}`.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64),
+    type: "function",
+    function: { name: call.name, arguments: JSON.stringify(call.args) },
+  }))
+  return [
+    { role: "assistant", content: null, tool_calls: calls },
+    ...called.map(({ widget }, index) => ({
+      role: "tool" as const,
+      tool_call_id: calls[index]!.id,
+      content: `Done. The card under your answer shows this, as it is now:\n${describeWidget(widget)}`,
+    })),
+    { role: "assistant", content: text },
+  ]
 }
 
 /** An earlier answer with the mails it pointed at, so a follow-up can open them again by id. */
@@ -199,22 +242,15 @@ function withSources(content: string, sources: unknown) {
   return `${content}\n\n<cited_mail>\n${list.join("\n")}\n</cited_mail>`
 }
 
-/** An earlier answer with the cards it made, as they are now: a mail sent or not, tasks ticked, an event added. */
-function withWidgets(content: string, stored: unknown) {
-  const widgets = readWidgets(stored)
-  if (!widgets.length) return content
-  return `${content}\n\n${widgets.map(describeWidget).join("\n")}`
-}
-
 /**
  * Marks where the model may keep what it read: after the instructions, and
  * after the newest question. The next turn reads the conversation so far from
  * that cache at a tenth of the price, which keeps long conversations cheap.
  */
-function cached(messages: { role: "system" | "user" | "assistant"; content: string }[]): ModelMessage[] {
+function cached(messages: ({ role: "system"; content: string } | HistoryMessage)[]): ModelMessage[] {
   const last = messages.length - 1
   return messages.map((message, index) =>
-    index === 0 || index === last
+    (index === 0 || index === last) && (message.role === "system" || message.role === "user")
       ? {
           role: message.role,
           content: [{ type: "text" as const, text: message.content, cache_control: { type: "ephemeral" as const } }],
@@ -322,8 +358,8 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
     select: { role: true, content: true, sources: true, widgets: true },
   })
   const reach = { readsMail: accountIds.length > 0, senders, workspace: Boolean(viewer) }
-  const past = history(stored)
-  const lastQuestion = past.at(-1)?.role === "user" ? past.at(-1)!.content : ""
+  const past = history(stored, new Set(tools.map((tool) => tool.function.name)))
+  const lastQuestion = stored.at(-1)?.role === "user" ? stored.at(-1)!.content : ""
   const conversation: ModelMessage[] = cached([
     { role: "system", content: systemPrompt(input.userName, input.language, input.timeZone, reach, languageOf(lastQuestion)) },
     ...past,
