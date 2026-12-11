@@ -952,23 +952,28 @@
   outline: none;
   overflow: hidden;
 }
+/* The signature reads as part of the mail: same type, one blank line above it. */
 .evi-draft-signature {
-  margin-top: -6px;
-  padding: 0 16px 16px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: color-mix(in oklch, var(--foreground) 75%, transparent);
+  padding: 8px 16px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--foreground);
   overflow-wrap: anywhere;
+}
+.evi-draft-signature :is(p, div) {
+  margin: 0;
+  min-height: 1.6em;
 }
 .evi-draft-signature img {
   max-width: 100%;
   height: auto;
 }
-.evi-draft-signature p {
-  margin: 0;
-}
 .evi-draft-signature a {
   color: var(--primary);
+}
+.evi-draft.is-sent .evi-draft-signature,
+.evi-draft.is-sent .evi-draft-body {
+  color: color-mix(in oklch, var(--foreground) 85%, transparent);
 }
 .evi-draft-body:disabled,
 .evi-draft-row > input:disabled {
