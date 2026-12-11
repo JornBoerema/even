@@ -7,7 +7,7 @@
   "outputDirectory": "public",
   "regions": ["fra1"],
   "functions": {
-    "api/index.js": { "maxDuration": 30 }
+    "api/index.js": { "maxDuration": 120 }
   },
   "crons": [{ "path": "/api/mail/cron/watches", "schedule": "0 4 * * *" }],
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]

@@ -101,7 +101,7 @@ const TEXTS = {
 }
 
 type Texts = (typeof TEXTS)["en"]
-type AppKey = "mail" | "todo" | "notes" | "plan"
+type AppKey = "evi" | "mail" | "todo" | "notes" | "plan"
 
 const normalize = (value: string) =>
   value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase()
@@ -376,7 +376,7 @@ function SearchBody({
       })),
     })
 
-  const results: Record<AppKey, Group[]> = { mail: [], todo: [], notes: [], plan: [] }
+  const results: Record<AppKey, Group[]> = { evi: [], mail: [], todo: [], notes: [], plan: [] }
   if (searching) {
     const offeredIds = new Set(commands.map((command) => command.id))
     const mailHits = rankSearchHits(trimmed, [...(found.everything?.mail ?? []), ...found.mail]).slice(0, 10)
@@ -471,7 +471,7 @@ function SearchBody({
       })
   }
   // What belongs to the app in front comes first.
-  const order: AppKey[] = [active, ...(["mail", "todo", "notes", "plan"] as const).filter((app) => app !== active)]
+  const order: AppKey[] = [active, ...(["evi", "mail", "todo", "notes", "plan"] as const).filter((app) => app !== active)]
   for (const app of order) groups.push(...results[app])
 
   const rows = groups.flatMap((group) => group.rows)

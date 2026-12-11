@@ -17,6 +17,7 @@
     "@even/mail-web": "workspace:*",
     "@even/notes-web": "workspace:*",
     "@even/plan-web": "workspace:*",
+    "@even/evi-web": "workspace:*",
     "@even/shell": "workspace:*",
     "@even/todo-web": "workspace:*",
     "@even/ui": "workspace:*",

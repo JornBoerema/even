@@ -6,9 +6,10 @@ Monorepo (Turborepo + pnpm) voor de Even-apps. Alle apps delen één account (Be
 
 ```
 apps/
-  api/          Hono API (Node): /api/auth/*, todo-, mail- en agenda-endpoints (/api/plan)
-  app-web/      app.jornboerema.nl — de Even web-app: mail, taken, notities en agenda (/mail, /todo, /notes, /plan), inloggen, het accountportaal en /admin (statistieken, mensen, toegang, builds)
-  mail-web/     Even mailen — geen eigen site; `./embed` wordt door de schil geladen
+  api/          Hono API (Node): /api/auth/*, todo-, mail-, agenda- (/api/plan) en Evi-endpoints (/api/evi)
+  app-web/      app.jornboerema.nl — de Even web-app: Evi, mail, taken, notities en agenda (/evi, /mail, /todo, /notes, /plan), inloggen, het accountportaal en /admin (statistieken, mensen, toegang, builds)
+  evi-web/      Evi — chatten met de assistent, de eerste app in de schil; gesprekken per persoon in de database; geen eigen site, `./embed` wordt door de schil geladen
+  mail-web/     Even mailen — idem
   todo-web/     Even doen — idem
   notes-web/    Even noteren — idem
   plan-web/     Even plannen — agenda's van de gekoppelde Gmail- en Outlook-mailboxen (live gelezen via de API, niets opgeslagen); idem

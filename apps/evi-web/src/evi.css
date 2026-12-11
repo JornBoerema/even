@@ -1,0 +1,792 @@
+/* Evi. Tokens come from @even/ui/globals.css; the sidebar from styles/sidebar.css. */
+
+.evi-shell {
+  --evi-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Sidebar ---------- */
+.evi-chats {
+  flex: 1;
+  gap: 14px;
+}
+.evi-sidebar-empty {
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.evi-chat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.evi-chat-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  border-radius: var(--radius-lg);
+  transition: background-color 0.15s;
+}
+.evi-chat-link:hover,
+.evi-chat-link:has([data-state="open"]) {
+  background: var(--muted);
+}
+.evi-chat-link.is-selected {
+  background: var(--sidebar-accent);
+}
+.evi-chat-link.is-new {
+  animation: evi-slide-in 320ms var(--evi-ease) both;
+}
+.evi-chat-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--sidebar-foreground);
+  border-radius: inherit;
+}
+.evi-chat-link.is-selected .evi-chat-open {
+  font-weight: 550;
+}
+.evi-chat-open:focus-visible,
+.evi-chat-more:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.evi-chat-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: evi-fade 260ms ease both;
+}
+/* Evi is still writing here. */
+.evi-chat-busy {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  animation: evi-pulse 1.2s ease-in-out infinite;
+}
+.evi-chat-more {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  margin-right: 3px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  opacity: 0;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s,
+    color 0.12s;
+}
+.evi-chat-more > svg {
+  width: 15px;
+  height: 15px;
+}
+.evi-chat-link:hover .evi-chat-more,
+.evi-chat-more:focus-visible,
+.evi-chat-more[data-state="open"] {
+  opacity: 1;
+}
+.evi-chat-more:hover,
+.evi-chat-more[data-state="open"] {
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+.evi-chat-link.is-editing {
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+.evi-chat-link.is-editing input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13.5px;
+  background: transparent;
+  outline: none;
+}
+
+/* ---------- Main ---------- */
+.evi-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* 1px on the left: the card's ring is a shadow, which would be clipped. */
+  padding: 8px 8px 8px 1px;
+}
+@media (max-width: 1023px) {
+  .evi-main {
+    padding-left: 8px;
+  }
+}
+.evi-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.evi-stage {
+  --column: min(740px, 100%);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: evi-fade 200ms ease both;
+}
+/* A new conversation: greeting and field together, a little above the middle. */
+.evi-stage.is-empty {
+  justify-content: center;
+  padding-bottom: 12vh;
+}
+.evi-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+}
+.evi-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: var(--column);
+  margin: 0 auto;
+  padding: 36px 24px 28px;
+}
+
+.evi-narrow-new {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--sidebar-border);
+}
+.evi-narrow-new > svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Greeting ---------- */
+.evi-greeting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 24px 26px;
+  text-align: center;
+}
+.evi-greeting-face {
+  width: 46px;
+  height: 46px;
+  margin-bottom: 16px;
+  filter: drop-shadow(0 6px 16px color-mix(in oklch, #f07a2b 35%, transparent));
+  animation: evi-pop 520ms var(--evi-ease) both;
+}
+.evi-greeting h1 {
+  font-size: 26px;
+  font-weight: 620;
+  letter-spacing: -0.6px;
+  animation: evi-rise 520ms var(--evi-ease) 60ms both;
+}
+.evi-greeting p {
+  font-size: 16px;
+  color: var(--muted-foreground);
+  animation: evi-rise 520ms var(--evi-ease) 110ms both;
+}
+
+/* ---------- Evi's face ---------- */
+.evi-face {
+  flex-shrink: 0;
+  overflow: visible;
+}
+.evi-face-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: evi-blink 5.5s ease-in-out 1.2s infinite;
+}
+.evi-face.is-thinking .evi-face-eyes {
+  animation:
+    evi-look 1.8s ease-in-out infinite,
+    evi-blink 2.6s ease-in-out 0.4s infinite;
+}
+.evi-face.is-thinking {
+  animation: evi-breathe 1.8s ease-in-out infinite;
+}
+
+/* ---------- Messages ---------- */
+.evi-message {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.evi-message.is-new {
+  animation: evi-rise 340ms var(--evi-ease) both;
+}
+.evi-message.is-user {
+  align-items: flex-end;
+}
+.evi-bubble {
+  max-width: min(78%, 560px);
+  padding: 9px 15px;
+  border-radius: 18px 18px 6px 18px;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evi-message.is-user.is-new {
+  animation: evi-send 380ms var(--evi-ease) both;
+}
+.evi-actions {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.evi-message.is-evi .evi-actions {
+  margin-left: -6px;
+}
+.evi-message:hover .evi-actions,
+.evi-actions:focus-within {
+  opacity: 1;
+}
+/* The newest answer keeps its actions in sight. */
+.evi-message.is-evi:nth-last-child(1 of .evi-message) .evi-actions {
+  opacity: 1;
+}
+.evi-action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.evi-action > svg {
+  width: 15px;
+  height: 15px;
+}
+.evi-action:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.evi-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.evi-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  font-size: 14px;
+}
+.evi-thinking > span {
+  background: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 35%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 65%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: evi-shimmer 2s linear infinite;
+}
+
+/* The end of what Evi is writing: a soft dot that breathes. */
+.evi-message.is-live .evi-prose > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  border-radius: 999px;
+  vertical-align: 0.05em;
+  background: var(--primary);
+  animation: evi-pulse 1s ease-in-out infinite;
+}
+.evi-message.is-live .evi-prose > :is(ul, ol, pre, div, table):last-child::after {
+  display: none;
+}
+
+.evi-ended {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--muted-foreground);
+}
+.evi-ended.is-failed {
+  color: var(--destructive);
+}
+.evi-ended.is-new {
+  animation: evi-rise 300ms var(--evi-ease) both;
+}
+
+.evi-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 8px;
+}
+.evi-loading > span {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--muted);
+  animation: evi-pulse 1.4s ease-in-out infinite;
+}
+.evi-loading > span:nth-child(1) {
+  width: 40%;
+  align-self: flex-end;
+  height: 36px;
+  border-radius: 18px;
+}
+.evi-loading > span:nth-child(2) {
+  width: 90%;
+  animation-delay: 0.15s;
+}
+.evi-loading > span:nth-child(3) {
+  width: 70%;
+  animation-delay: 0.3s;
+}
+
+.evi-gone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted-foreground);
+}
+.evi-no-access {
+  flex: 1;
+}
+
+/* ---------- Composer ---------- */
+.evi-dock {
+  position: relative;
+  width: var(--column);
+  margin: 0 auto;
+  padding: 0 24px 14px;
+}
+.evi-stage.is-empty .evi-dock {
+  padding-bottom: 0;
+}
+.evi-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 22px;
+  background: var(--background);
+  box-shadow:
+    0 0 0 1px var(--sidebar-border),
+    0 2px 6px color-mix(in oklch, var(--foreground) 5%, transparent),
+    0 12px 32px -12px color-mix(in oklch, var(--foreground) 14%, transparent);
+  cursor: text;
+  transition: box-shadow 200ms ease;
+}
+.evi-composer:focus-within {
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--primary) 45%, var(--sidebar-border)),
+    0 0 0 4px color-mix(in oklch, var(--primary) 10%, transparent),
+    0 12px 32px -12px color-mix(in oklch, var(--foreground) 16%, transparent);
+}
+.evi-composer textarea {
+  flex: 1;
+  min-height: 26px;
+  max-height: 40vh;
+  padding: 4px 0;
+  resize: none;
+  field-sizing: content;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.55;
+  outline: none;
+}
+.evi-composer textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.evi-composer-actions {
+  display: flex;
+  align-items: center;
+}
+.evi-send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms var(--evi-ease);
+}
+.evi-send > svg {
+  width: 17px;
+  height: 17px;
+}
+.evi-send.is-ready,
+.evi-send.is-stop {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.evi-send.is-ready {
+  animation: evi-ready 260ms var(--evi-ease);
+}
+.evi-send.is-ready:hover,
+.evi-send.is-stop:hover {
+  transform: scale(1.06);
+}
+.evi-send.is-ready:active,
+.evi-send.is-stop:active {
+  transform: scale(0.94);
+}
+.evi-send.is-stop {
+  animation: evi-pop 260ms var(--evi-ease);
+}
+.evi-send.is-stop > svg {
+  width: 14px;
+  height: 14px;
+}
+.evi-send:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.evi-hint {
+  padding-top: 8px;
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--muted-foreground);
+  animation: evi-fade 300ms ease both;
+}
+.evi-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 16px;
+}
+.evi-suggestion {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
+  animation: evi-rise 420ms var(--evi-ease) both;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.15s var(--evi-ease);
+}
+.evi-suggestion:hover {
+  color: var(--foreground);
+  background: var(--muted);
+  transform: translateY(-1px);
+}
+.evi-suggestion:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.evi-down {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--muted-foreground);
+  box-shadow:
+    0 0 0 1px var(--sidebar-border),
+    0 4px 12px color-mix(in oklch, var(--foreground) 10%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px) scale(0.9);
+  transition:
+    opacity 180ms ease,
+    transform 240ms var(--evi-ease),
+    color 0.15s;
+}
+.evi-down.is-shown {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+.evi-down:hover {
+  color: var(--foreground);
+}
+.evi-down > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Evi's writing ---------- */
+.evi-prose {
+  font-size: 15px;
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+}
+.evi-prose > :first-child {
+  margin-top: 0;
+}
+.evi-prose > :last-child {
+  margin-bottom: 0;
+}
+.evi-prose p,
+.evi-prose ul,
+.evi-prose ol,
+.evi-prose blockquote,
+.evi-prose .evi-code,
+.evi-prose .evi-table {
+  margin: 0 0 14px;
+}
+.evi-prose h1,
+.evi-prose h2,
+.evi-prose h3,
+.evi-prose h4 {
+  margin: 22px 0 8px;
+  font-weight: 620;
+  letter-spacing: -0.2px;
+  line-height: 1.35;
+}
+.evi-prose h1 {
+  font-size: 20px;
+}
+.evi-prose h2 {
+  font-size: 18px;
+}
+.evi-prose h3,
+.evi-prose h4 {
+  font-size: 16px;
+}
+.evi-prose ul,
+.evi-prose ol {
+  padding-left: 22px;
+}
+.evi-prose ul {
+  list-style: disc;
+}
+.evi-prose ol {
+  list-style: decimal;
+}
+.evi-prose li {
+  margin: 4px 0;
+  padding-left: 2px;
+}
+.evi-prose li::marker {
+  color: var(--muted-foreground);
+}
+.evi-prose li > ul,
+.evi-prose li > ol {
+  margin: 4px 0 0;
+}
+.evi-prose strong {
+  font-weight: 620;
+}
+.evi-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--primary) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.evi-prose a:hover {
+  text-decoration-color: currentColor;
+}
+.evi-prose blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+.evi-prose hr {
+  margin: 20px 0;
+  border-color: var(--border);
+}
+.evi-prose :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  font-size: 0.88em;
+}
+.evi-prose code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.evi-code {
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--foreground) 4%, var(--background));
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
+}
+.evi-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 8px 0 14px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--sidebar-border);
+}
+.evi-code-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.evi-code-head button:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.evi-code-head svg {
+  width: 13px;
+  height: 13px;
+}
+.evi-code pre {
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.evi-table {
+  overflow-x: auto;
+}
+.evi-prose table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.evi-prose th,
+.evi-prose td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.evi-prose th {
+  font-weight: 600;
+}
+
+/* ---------- Motion ---------- */
+@keyframes evi-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes evi-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes evi-send {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+    transform-origin: bottom right;
+  }
+}
+@keyframes evi-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@keyframes evi-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes evi-ready {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes evi-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes evi-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes evi-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes evi-look {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -1.6px -0.6px;
+  }
+  60% {
+    translate: 1.6px -0.6px;
+  }
+}
+@keyframes evi-breathe {
+  50% {
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .evi-shell *,
+  .evi-shell *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+  }
+}

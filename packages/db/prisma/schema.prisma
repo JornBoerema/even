@@ -53,6 +53,7 @@ model User {
   todoAssignments        TodoAssignee[]
   todoAttachments        TodoAttachment[]
   aiUsage                AiUsage[]
+  eviChats               EviChat[]
 
   @@map("user")
 }
@@ -981,7 +982,7 @@ model AiUsage {
   userId       String @map("user_id")
   /// The calendar month in UTC, as "2026-11".
   month        String
-  /// "summary", "replies", "write", "translate" or "parcels".
+  /// "summary", "replies", "write", "translate", "parcels" or "evi".
   feature      String
   requests     Int    @default(0)
   inputTokens  Int    @default(0) @map("input_tokens")
@@ -1084,4 +1085,33 @@ model UptimeIncident {
 
   @@index([monitor, startedAt], map: "uptime_incidents_monitor_started_idx")
   @@map("uptime_incidents")
+}
+
+/// A conversation with Evi, the assistant. Belongs to one person, whatever organization they look at.
+model EviChat {
+  id        String       @id
+  userId    String       @map("user_id")
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// A few words naming the conversation; the start of the first question until Evi names it.
+  title     String
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at")
+  messages  EviMessage[]
+
+  @@index([userId, updatedAt], map: "evi_chats_user_updated_idx")
+  @@map("evi_chats")
+}
+
+/// One turn in a conversation with Evi: what the person asked, or what Evi answered.
+model EviMessage {
+  id        String   @id
+  chatId    String   @map("chat_id")
+  chat      EviChat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  /// "user" or "assistant".
+  role      String
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([chatId, createdAt], map: "evi_messages_chat_created_idx")
+  @@map("evi_messages")
 }

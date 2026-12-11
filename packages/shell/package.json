@@ -19,6 +19,7 @@
     "@even/auth": "workspace:*",
     "@even/i18n": "workspace:*",
     "@even/mail-core": "workspace:*",
+    "@even/evi-web": "workspace:*",
     "@even/mail-web": "workspace:*",
     "@even/notes-web": "workspace:*",
     "@even/plan-web": "workspace:*",

@@ -18,6 +18,8 @@ import {
 } from "@even/todo-web/embed"
 import { NotesEmbed } from "@even/notes-web/embed"
 import { PlanEmbed } from "@even/plan-web/embed"
+import { EviEmbed } from "@even/evi-web/embed"
+import { EVI_ICON } from "@even/ui/components/evi"
 import {
   AppSwitcherProvider,
   type AppRequest,
@@ -53,12 +55,13 @@ import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
 
-export type AppId = "mail" | "todo" | "notes" | "plan"
+export type AppId = "evi" | "mail" | "todo" | "notes" | "plan"
 
 const isMac = navigator.userAgent.includes("Mac")
 
 /** The key that brings each app to the front. */
 const APP_SHORTCUTS = {
+  "general.app.evi": "evi",
   "general.app.mail": "mail",
   "general.app.todo": "todo",
   "general.app.notes": "notes",
@@ -74,6 +77,7 @@ const APP_LIST: {
   name: string
   icon: IconSvgElement
 }[] = [
+  { id: "evi", name: "Evi", icon: EVI_ICON },
   { id: "mail", name: "Even mailen", icon: Mail01Icon },
   { id: "todo", name: "Even doen", icon: CheckmarkSquare02Icon },
   { id: "notes", name: "Even noteren", icon: Note01Icon },
@@ -86,6 +90,7 @@ const UPCOMING = [
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
+  evi: "/evi",
   mail: "/mail",
   todo: "/todo",
   notes: "/notes",
@@ -104,7 +109,7 @@ const TEXTS = {
     close: "Close",
     soon: "Coming soon",
     download: "Even for desktop",
-    labels: { mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
+    labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
   },
   nl: {
     title: "Instellingen",
@@ -114,7 +119,7 @@ const TEXTS = {
     close: "Sluiten",
     soon: "Binnenkort",
     download: "Even voor desktop",
-    labels: { mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
+    labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
   },
 }
 
@@ -293,6 +298,13 @@ export function EvenShell({
                     web={web}
                   />
                   <div className="desktop-stage">
+                    {opened.includes("evi") && (
+                      <div className="desktop-pane" hidden={active !== "evi"}>
+                        <Activity mode={running("evi") ? "visible" : "hidden"}>
+                          <EviEmbed />
+                        </Activity>
+                      </div>
+                    )}
                     {/* Mail stays mounted from the start, so new mail notifies from any app. */}
                     <div className="desktop-pane" hidden={active !== "mail"}>
                       <MailEmbed active={running("mail")} />
