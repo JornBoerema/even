@@ -80,11 +80,25 @@ type ReplyEvent =
   | { type: "status"; status: "searching" | "reading"; query?: string }
   | { type: "sources"; sources: ChatSource[] }
 
-/** The mails an answer points at, in the order they are numbered. */
-export function citedSources(text: string, sources: ChatSource[] | undefined) {
-  if (!sources?.length) return []
-  const cited = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((match) => Number(match[1])))
-  return sources.filter((source) => cited.has(source.n))
+/**
+ * The answer with the mails it points at numbered 1, 2, 3 in the order they are
+ * first cited, and those mails alone (as the server keeps it).
+ */
+export function renumberSources(text: string, sources: ChatSource[] | undefined) {
+  if (!sources?.length) return { text, sources: [] as ChatSource[] }
+  const known = new Map(sources.map((source) => [source.n, source]))
+  const order = new Map<number, number>()
+  for (const match of text.matchAll(/\[(\d{1,2})\]/g)) {
+    const n = Number(match[1])
+    if (known.has(n) && !order.has(n)) order.set(n, order.size + 1)
+  }
+  return {
+    text: text.replace(/\[(\d{1,2})\](?!\()/g, (match, n: string) => {
+      const next = order.get(Number(n))
+      return next ? `[${next}]` : match
+    }),
+    sources: [...order].map(([n, next]) => ({ ...known.get(n)!, n: next })),
+  }
 }
 
 const replies = new Map<string, Reply>()
@@ -149,12 +163,12 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
   let sources: ChatSource[] | undefined
   let activity: Reply["activity"]
   const answer = (): ChatMessage => {
-    const cited = citedSources(text, sources)
+    const cited = renumberSources(text.trim(), sources)
     return {
       id: crypto.randomUUID(),
       role: "assistant",
-      content: text.trim(),
-      ...(cited.length ? { sources: cited } : {}),
+      content: cited.text,
+      ...(cited.sources.length ? { sources: cited.sources } : {}),
       createdAt: now(),
     }
   }

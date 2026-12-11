@@ -18,6 +18,7 @@ import {
   renameChat,
   streamReply,
 } from "./chat-server"
+import { readMailPreview } from "./mail-tools"
 
 /**
  * Evi, the assistant: conversations with a language model, kept per person.
@@ -58,6 +59,18 @@ eviRoutes.get("/chats", requireSession, async (c) =>
 
 // The person's own month: shown in the settings, so the limit is never a surprise.
 eviRoutes.get("/usage", requireSession, async (c) => c.json(await aiAllowance(c.get("session").user.id), 200, noStore))
+
+// A mail Evi pointed at, from the text kept for Evi, for a quick look before opening it in Even mailen.
+eviRoutes.get("/mail/:messageId", requireSession, async (c) => {
+  try {
+    const viewer = { userId: c.get("session").user.id, organizationId: await activeOrganization(c) }
+    const mail = await readMailPreview(viewer, c.req.param("messageId").slice(0, 300))
+    if (!mail) return c.json({ error: msg(c, "invalidRequest") }, 404)
+    return c.json(mail, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
 
 eviRoutes.get("/chats/:id", requireSession, async (c) => {
   try {

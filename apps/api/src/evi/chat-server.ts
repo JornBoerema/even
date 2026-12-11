@@ -78,13 +78,17 @@ const asMessage = (message: {
   content: string
   sources: unknown
   createdAt: Date
-}): EviChatMessage => ({
-  id: message.id,
-  role: message.role === "assistant" ? "assistant" : "user",
-  content: message.content,
-  ...(Array.isArray(message.sources) && message.sources.length ? { sources: message.sources as EviSource[] } : {}),
-  createdAt: message.createdAt.toISOString(),
-})
+}): EviChatMessage => {
+  const base = {
+    id: message.id,
+    role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+    createdAt: message.createdAt.toISOString(),
+  }
+  if (!Array.isArray(message.sources) || !message.sources.length) return { ...base, content: message.content }
+  // Answers kept before sources were numbered in order still read 1, 2, 3.
+  const cited = renumberSources(message.content, message.sources as EviSource[])
+  return { ...base, content: cited.content, sources: cited.sources }
+}
 
 export async function readChat(userId: string, chatId: string) {
   const chat = await ownedChat(userId, chatId)
@@ -298,14 +302,14 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
     if (saved || !answer.trim()) return
     saved = true
     const now = new Date()
-    const cited = citedSources(answer, sources.items)
+    const cited = renumberSources(answer.trim(), sources.items)
     await db.eviMessage.create({
       data: {
         id: randomUUID(),
         chatId: input.chatId,
         role: "assistant",
-        content: answer.trim(),
-        sources: cited.length ? cited : undefined,
+        content: cited.content,
+        sources: cited.sources.length ? cited.sources : undefined,
         createdAt: now,
       },
     })
@@ -414,10 +418,24 @@ const safeArgs = (raw: string): Record<string, unknown> => {
   }
 }
 
-/** The sources an answer points at as [n], in the order they are numbered. */
-export function citedSources(answer: string, sources: EviSource[]) {
-  const cited = new Set([...answer.matchAll(/\[(\d{1,2})\]/g)].map((match) => Number(match[1])))
-  return sources.filter((source) => cited.has(source.n))
+/**
+ * The answer with the mails it points at numbered 1, 2, 3 in the order they
+ * are first cited, and those mails alone: Evi may have found five and used two.
+ */
+export function renumberSources(answer: string, sources: EviSource[]) {
+  const known = new Map(sources.map((source) => [source.n, source]))
+  const order = new Map<number, number>()
+  for (const match of answer.matchAll(/\[(\d{1,2})\]/g)) {
+    const n = Number(match[1])
+    if (known.has(n) && !order.has(n)) order.set(n, order.size + 1)
+  }
+  return {
+    content: answer.replace(/\[(\d{1,2})\](?!\()/g, (match, n: string) => {
+      const next = order.get(Number(n))
+      return next ? `[${next}]` : match
+    }),
+    sources: [...order].map(([n, next]) => ({ ...known.get(n)!, n: next })),
+  }
 }
 
 /**

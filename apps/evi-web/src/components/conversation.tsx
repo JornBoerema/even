@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
 import {
   clearReply,
+  renumberSources,
   sendMessage,
   stopReply,
   useChat,
@@ -114,10 +115,12 @@ function LiveReply({ reply }: { reply: Reply }) {
     )
   }
   if (!writing) return null
+  // Numbered as it will be kept: 1, 2, 3 in the order they are cited.
+  const live = renumberSources(text, reply.sources)
   return (
     <div className="evi-message is-evi is-live" aria-live="polite" aria-busy="true">
-      <SourcesProvider sources={reply.sources}>
-        <Markdown text={linkCitations(text, reply.sources)} />
+      <SourcesProvider sources={live.sources}>
+        <Markdown text={linkCitations(live.text, live.sources)} />
       </SourcesProvider>
     </div>
   )

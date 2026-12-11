@@ -176,3 +176,40 @@ export async function runMailTool(
   }
   return `There is no tool named ${name}.`
 }
+
+/** A mail as the source dialog shows it: from the text Evi keeps, so it opens at once. */
+export type EviMailPreview = {
+  messageId: string
+  accountId: string
+  subject: string
+  fromName: string | null
+  fromEmail: string | null
+  to: string | null
+  date: string
+  body: string
+}
+
+/** One mail Evi may read, for the preview; null when it is not (or no longer) there. */
+export async function readMailPreview(viewer: MailViewer, messageId: string): Promise<EviMailPreview | null> {
+  const accountIds = await readableAccountIds(viewer)
+  if (accountIds.length === 0) return null
+  const [row] = await getDb().$queryRaw<Row[]>`
+    select m.id, t.account_id, m.subject, m.from_name, m.from_email, m.received_at, m.folder::text as folder, t.content
+    from mail_texts t join mail_messages m on m.id = t.message_id
+    where t.message_id = ${messageId} and t.account_id = any(${accountIds})`
+  if (!row) return null
+  // The stored text starts with its own header; the body is what follows the first blank line.
+  const split = row.content.indexOf("\n\n")
+  const header = split >= 0 ? row.content.slice(0, split) : ""
+  const to = /^To: (.*)$/m.exec(header)?.[1] ?? null
+  return {
+    messageId: row.id,
+    accountId: row.account_id,
+    subject: row.subject || "",
+    fromName: row.from_name,
+    fromEmail: row.from_email,
+    to,
+    date: row.received_at.toISOString(),
+    body: split >= 0 ? row.content.slice(split + 2) : row.content,
+  }
+}
