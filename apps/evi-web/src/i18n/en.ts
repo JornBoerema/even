@@ -61,6 +61,8 @@ export const en = {
     newMail: "New mail",
     reply: "Reply",
     sent: (time: string) => `Sent at ${time}`,
+    sentTitle: "Sent",
+    notSent: "Draft, not sent yet",
     sentToast: "Mail sent",
     from: "From",
     to: "To",

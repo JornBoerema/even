@@ -63,6 +63,8 @@ export const nl: typeof en = {
     newMail: "Nieuwe mail",
     reply: "Antwoord",
     sent: (time) => `Verzonden om ${time}`,
+    sentTitle: "Verzonden",
+    notSent: "Concept, nog niet verzonden",
     sentToast: "Mail verzonden",
     from: "Van",
     to: "Aan",
