@@ -19,6 +19,7 @@ import {
 import { isNews, pushEnabled, pushNewMail } from "./push-server"
 import { screenedIds, sweepBlocked } from "./screener-server"
 import type { mailBackfill } from "../../trigger/mail-backfill"
+import { afterSync } from "./evi-index-server"
 
 /** How far back mail is kept: a year, for every synced folder. */
 const WINDOW_MS = 365 * 24 * 60 * 60 * 1000
@@ -158,6 +159,7 @@ export async function syncMailbox(account: MailAccount): Promise<MailSyncResult>
     : account
   if (!holder) throw new MailAccountNotFoundError()
   const result = await syncRound(holder)
+  await afterSync(holder, result.changed)
   // New mail from someone blocked is put away at the provider too, so it is gone everywhere.
   if (result.changed > 0)
     await splitsOf(holder.id)

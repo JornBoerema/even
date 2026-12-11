@@ -3,7 +3,15 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { API_URL, ApiError, api, requestHeaders } from "./api"
 
 export type ChatSummary = { id: string; title: string; updatedAt: string }
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; createdAt: string }
+/** A mail Evi found or read; the answer points at it as [n]. */
+export type ChatSource = { n: number; messageId: string; accountId: string; subject: string; from: string; date: string }
+export type ChatMessage = {
+  id: string
+  role: "user" | "assistant"
+  content: string
+  sources?: ChatSource[]
+  createdAt: string
+}
 export type ChatData = { chat: { id: string; title: string }; messages: ChatMessage[] }
 
 const chatsKey = ["evi", "chats"] as const
@@ -59,7 +67,24 @@ export type Reply = {
   /** Waiting on the first word, writing, or ended without a whole answer. */
   status: "waiting" | "writing" | "failed" | "stopped"
   text: string
+  /** What Evi is looking up before it answers. */
+  activity?: { kind: "searching" | "reading"; query?: string }
+  sources?: ChatSource[]
   error?: string
+}
+
+/** One line of the answer stream. */
+type ReplyEvent =
+  | { type: "text"; text: string }
+  | { type: "discard" }
+  | { type: "status"; status: "searching" | "reading"; query?: string }
+  | { type: "sources"; sources: ChatSource[] }
+
+/** The mails an answer points at, in the order they are numbered. */
+export function citedSources(text: string, sources: ChatSource[] | undefined) {
+  if (!sources?.length) return []
+  const cited = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((match) => Number(match[1])))
+  return sources.filter((source) => cited.has(source.n))
 }
 
 const replies = new Map<string, Reply>()
@@ -121,6 +146,18 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
   }
   setReply(id, { status: "waiting", text: "" })
   let text = ""
+  let sources: ChatSource[] | undefined
+  let activity: Reply["activity"]
+  const answer = (): ChatMessage => {
+    const cited = citedSources(text, sources)
+    return {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: text.trim(),
+      ...(cited.length ? { sources: cited } : {}),
+      createdAt: now(),
+    }
+  }
   try {
     const response = await fetch(`${API_URL}/api/evi/chats/${id}/reply`, {
       method: "POST",
@@ -134,25 +171,40 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       throw new ApiError(body?.error ?? response.statusText, response.status, body)
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ""
+    const handle = (line: string) => {
+      if (!line.trim()) return
+      const event = JSON.parse(line) as ReplyEvent
+      if (event.type === "text") {
+        text += event.text
+        activity = undefined
+      } else if (event.type === "discard") text = ""
+      else if (event.type === "status") activity = { kind: event.status, query: event.query }
+      else if (event.type === "sources") sources = event.sources
+    }
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      text += value
-      setReply(id, { status: "writing", text })
+      buffer += value
+      const lines = buffer.split("\n")
+      buffer = lines.pop() ?? ""
+      for (const line of lines) handle(line)
+      setReply(id, { status: text ? "writing" : "waiting", text, activity, sources })
     }
+    handle(buffer)
     if (!text.trim()) throw new Error("empty")
-    appendMessage(client, id, { id: crypto.randomUUID(), role: "assistant", content: text.trim(), createdAt: now() })
+    appendMessage(client, id, answer())
     setReply(id, null)
   } catch (error) {
     if (controller.signal.aborted) {
       // What was written so far stays, here as on the server.
       if (text.trim()) {
-        appendMessage(client, id, { id: crypto.randomUUID(), role: "assistant", content: text.trim(), createdAt: now() })
+        appendMessage(client, id, answer())
         setReply(id, null)
       } else setReply(id, { status: "stopped", text: "" })
     } else {
       const message = error instanceof ApiError ? error.message : undefined
-      if (text.trim()) appendMessage(client, id, { id: crypto.randomUUID(), role: "assistant", content: text.trim(), createdAt: now() })
+      if (text.trim()) appendMessage(client, id, answer())
       setReply(id, { status: "failed", text: "", error: message })
     }
   } finally {

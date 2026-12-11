@@ -122,6 +122,11 @@ export const en = {
     repliesHelp: "Evi suggests three ready replies under mail that asks you for an answer, none under the rest. Through a language model on OpenRouter, like summaries.",
     codes: "Sign-in codes",
     codesHelp: "A verification code in a mail shown above it, ready to copy. Found by the app itself; nothing is sent anywhere for it.",
+    readTitle: "Let Evi read",
+    readIntro: "Per mailbox: Evi keeps the text of your mail from the past year, so a conversation with Evi answers at once, with links to the mails. Turning it off deletes that text right away.",
+    readOff: "Evi doesn't read this mailbox.",
+    reading: (percent: number) => `Evi is reading your mail… ${percent}%`,
+    read: (count: string) => `Evi can read ${count} mails.`,
   },
   appearance: {
     theme: "Theme and language",

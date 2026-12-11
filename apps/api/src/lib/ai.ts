@@ -104,7 +104,9 @@ export async function askModel(
   payload: Record<string, unknown>,
   timeoutMs: number,
   /** Whose part of the allowance this comes from; the whole month unless named. */
-  feature?: AiFeature
+  feature?: AiFeature,
+  /** Stops the request early, as when the reader goes away. */
+  signal?: AbortSignal
 ) {
   if (await overAiBudget(userId, feature)) throw new AiBudgetError()
   return fetch(OPENROUTER_URL, {
@@ -124,6 +126,6 @@ export async function askModel(
       usage: { include: true },
       ...payload,
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
   })
 }

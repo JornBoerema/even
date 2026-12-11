@@ -91,6 +91,7 @@ import {
 import { secretsMatch } from "@even/mail-core/secrets"
 import { NAV_ITEMS } from "@even/mail-core/sidebar"
 import type { Conversation } from "./threads-server"
+import { eviIndexStatus, indexRound, setEviIndex } from "./evi-index-server"
 import { streamMessage, WriteFailedError, WriteNotConfiguredError, type WriteRequest } from "./write-server"
 import { invoicesEnabled, parcelsEnabled, pinsEnabled, readPreferences, replySuggestionsEnabled, savePreferences } from "./preferences-server"
 import { invoiceForConversation, listInvoices, scanInvoices } from "./invoices-server"
@@ -987,6 +988,45 @@ mailRoutes.post("/jobs/backfill", async (c) => {
   if (account.status !== "active") return c.body(null, 409)
   try {
     return c.json(await syncMailbox(account), 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// Evi's reading of a mailbox (trigger/mail-evi-index.ts): one batch per call.
+mailRoutes.post("/jobs/evi-index", async (c) => {
+  const secret = process.env.MAIL_JOBS_SECRET
+  const header = c.req.header("authorization")
+  if (!secret || !header || !secretsMatch(header, `Bearer ${secret}`)) return c.body(null, 401)
+  const body = await readBody(c, backfillBody)
+  if (!body) return c.json({ error: "invalid job" }, 400)
+  const account = await getDb().mailAccount.findUnique({ where: { id: body.accountId } })
+  if (!account) return c.body(null, 404)
+  if (account.status !== "active") return c.body(null, 409)
+  try {
+    return c.json(await indexRound(account.id), 200, noStore)
+  } catch (error) {
+    if (error instanceof ReauthRequiredError) return c.body(null, 409)
+    return failure(c, error)
+  }
+})
+
+// Which mailboxes Evi may read, and how far along reading them is.
+mailRoutes.get("/evi-index", requireSession, async (c) => {
+  try {
+    return c.json({ mailboxes: await eviIndexStatus(await viewerOf(c)) }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// Allowing keeps the mailbox's text for Evi; stopping deletes it at once.
+mailRoutes.put("/accounts/:id/evi-index", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, z.object({ enabled: z.boolean() }))
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    await setEviIndex(await viewerOf(c), c.req.param("id"), body.enabled)
+    return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }

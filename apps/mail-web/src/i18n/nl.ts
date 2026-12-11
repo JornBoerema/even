@@ -123,6 +123,11 @@ export const nl: typeof en = {
     repliesHelp: "Evi stelt drie kant-en-klare antwoorden voor onder mail die om een antwoord vraagt, niet onder de rest. Via een taalmodel van OpenRouter, net als samenvattingen.",
     codes: "Inlogcodes",
     codesHelp: "Een verificatiecode uit een mail bovenaan, klaar om te kopiëren. De app vindt die zelf; er wordt niets voor verstuurd.",
+    readTitle: "Evi laten lezen",
+    readIntro: "Per postbus: Evi bewaart de tekst van je mail van het afgelopen jaar, zodat je in een gesprek met Evi meteen een antwoord krijgt, met links naar de mails. Uitzetten wist die tekst direct.",
+    readOff: "Evi leest deze postbus niet.",
+    reading: (percent) => `Evi leest je mail… ${percent}%`,
+    read: (count) => `Evi kan ${count} mails lezen.`,
   },
   appearance: {
     theme: "Thema en taal",

@@ -8,11 +8,20 @@ import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { ApiError } from "@/lib/api"
 import { authClient } from "@/lib/auth-client"
-import { clearReply, sendMessage, stopReply, useChat, useReply, type ChatMessage, type Reply } from "@/lib/chats"
+import {
+  clearReply,
+  sendMessage,
+  stopReply,
+  useChat,
+  useReply,
+  type ChatMessage,
+  type Reply,
+} from "@/lib/chats"
 import { useSmoothText } from "@/lib/smooth"
 import { Composer, type ComposerHandle } from "./composer"
 import { EviFace } from "./face"
 import { Markdown } from "./markdown"
+import { linkCitations, SourceList, SourcesProvider } from "./sources"
 
 /** Within this many pixels of the end, the view follows what Evi writes. */
 const FOLLOW_MARGIN = 96
@@ -68,7 +77,10 @@ function Message({ message, animate }: { message: ChatMessage; animate: boolean 
     )
   return (
     <div className={cn("evi-message is-evi", animate && "is-new")}>
-      <Markdown text={message.content} />
+      <SourcesProvider sources={message.sources}>
+        <Markdown text={linkCitations(message.content, message.sources)} />
+        <SourceList sources={message.sources ?? []} />
+      </SourcesProvider>
       <div className="evi-actions">
         <CopyButton text={message.content} />
       </div>
@@ -81,19 +93,32 @@ function LiveReply({ reply }: { reply: Reply }) {
   const { t } = useI18n()
   const writing = reply.status === "writing"
   const text = useSmoothText(reply.text, writing)
-  if (reply.status === "waiting" || (writing && !text))
+  if (reply.status === "waiting" || (writing && !text)) {
+    const activity = reply.activity
+    const label = !activity
+      ? t.message.thinking
+      : activity.kind === "reading"
+        ? t.message.reading
+        : activity.query
+          ? t.message.searchingFor(activity.query)
+          : t.message.searching
     return (
       <div className="evi-message is-evi is-new">
         <div className="evi-thinking" role="status">
           <EviFace thinking className="size-5" />
-          <span>{t.message.thinking}</span>
+          <span key={label} className="evi-thinking-label">
+            {label}
+          </span>
         </div>
       </div>
     )
+  }
   if (!writing) return null
   return (
     <div className="evi-message is-evi is-live" aria-live="polite" aria-busy="true">
-      <Markdown text={text} />
+      <SourcesProvider sources={reply.sources}>
+        <Markdown text={linkCitations(text, reply.sources)} />
+      </SourcesProvider>
     </div>
   )
 }

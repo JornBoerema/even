@@ -27,6 +27,11 @@ export function useSmoothText(text: string, live: boolean) {
     }
     let last = performance.now()
     let frame = requestAnimationFrame(function step(time) {
+      // Text taken back (a lead-in before looking something up) starts over.
+      if (position.current > target.current.length) {
+        position.current = target.current.length
+        setShown(position.current)
+      }
       const behind = target.current.length - position.current
       // Each step parses the Markdown again: about 30 a second is smooth enough.
       if (behind > 0 && time - last >= 30) {

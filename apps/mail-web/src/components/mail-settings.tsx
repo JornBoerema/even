@@ -32,9 +32,11 @@ import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/de
 import {
   SettingsDialog,
   SettingsRow,
+  SettingsRowSkeleton,
   SettingsSection,
   type SettingsPage,
 } from "@even/ui/components/settings-dialog"
+import { useEviMailboxes, useSetEviMailbox, type EviMailbox } from "@/lib/evi-index"
 import { Button } from "@even/ui/components/button"
 import { ShortcutSettings } from "@even/ui/components/shortcut-settings"
 import { Switch } from "@even/ui/components/switch"
@@ -302,6 +304,47 @@ function PrivacySettings() {
   )
 }
 
+/** How far Evi got reading a mailbox it may read. */
+function readingState(mailbox: EviMailbox, t: { reading: (percent: number) => string; read: (count: string) => string }, locale: string) {
+  if (mailbox.total > 0 && mailbox.indexed < mailbox.total)
+    return t.reading(Math.min(99, Math.floor((mailbox.indexed / mailbox.total) * 100)))
+  return t.read(new Intl.NumberFormat(locale).format(mailbox.indexed))
+}
+
+/** Per mailbox: may Evi read it to answer questions about it. */
+function EviMailboxes() {
+  const { t: strings, locale } = useI18n()
+  const t = strings.ai
+  const mailboxes = useEviMailboxes()
+  const setMailbox = useSetEviMailbox()
+  if (mailboxes.data?.length === 0) return null
+  return (
+    <SettingsSection title={t.readTitle} description={t.readIntro}>
+      {mailboxes.isPending ? (
+        <SettingsRowSkeleton />
+      ) : (
+        mailboxes.data?.map((mailbox) => {
+          const id = `evi-read-${mailbox.accountId}`
+          return (
+            <SettingsRow
+              key={mailbox.accountId}
+              title={mailbox.email}
+              htmlFor={id}
+              description={mailbox.enabled ? readingState(mailbox, t, locale) : t.readOff}
+            >
+              <Switch
+                id={id}
+                checked={mailbox.enabled}
+                onCheckedChange={(enabled) => setMailbox.mutate({ accountId: mailbox.accountId, enabled })}
+              />
+            </SettingsRow>
+          )
+        })
+      )}
+    </SettingsSection>
+  )
+}
+
 function AiSettings() {
   const t = useI18n().t.ai
   const summaries = useSummaries()
@@ -328,6 +371,7 @@ function AiSettings() {
           <Switch id="mail-codes" checked={codes} onCheckedChange={setFindCodes} />
         </SettingsRow>
       </SettingsSection>
+      <EviMailboxes />
     </>
   )
 }

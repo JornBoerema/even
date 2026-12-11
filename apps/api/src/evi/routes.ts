@@ -1,3 +1,4 @@
+import { activeOrganization } from "../lib/organization"
 import { Hono, type Context } from "hono"
 import { every } from "hono/combine"
 import { z } from "zod"
@@ -99,9 +100,10 @@ eviRoutes.post("/chats/:id/reply", requireTrustedOrigin, requireSession, async (
       language: languageOf(c),
       chatId: idOf(c),
       content: body.content,
+      organizationId: await activeOrganization(c),
     })
-    // Plain text as it is written, never buffered on the way.
-    return c.body(stream, 200, { ...noStore, "Content-Type": "text/plain; charset=utf-8", "X-Accel-Buffering": "no" })
+    // One JSON event per line as it is written, never buffered on the way.
+    return c.body(stream, 200, { ...noStore, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" })
   } catch (error) {
     return failure(c, error)
   }

@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm"
 import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useI18n } from "@/i18n"
+import { CitationChip } from "./sources"
 
 function CodeBlock({ children, ...props }: ComponentProps<"pre">) {
   const { t } = useI18n()
@@ -32,7 +33,11 @@ function CodeBlock({ children, ...props }: ComponentProps<"pre">) {
 
 const components: Components = {
   pre: ({ node: _node, ...props }) => <CodeBlock {...props} />,
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+  a: ({ node: _node, href, ...props }) => {
+    const cited = /^#evi-source-(\d+)$/.exec(href ?? "")
+    if (cited) return <CitationChip n={Number(cited[1])} />
+    return <a href={href} {...props} target="_blank" rel="noopener noreferrer" />
+  },
   table: ({ node: _node, ...props }) => (
     <div className="evi-table">
       <table {...props} />

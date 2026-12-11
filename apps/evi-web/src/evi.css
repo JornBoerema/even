@@ -688,6 +688,120 @@
 }
 
 /* ---------- Motion ---------- */
+/* ---------- Mails an answer points at ---------- */
+.evi-thinking-label {
+  animation: evi-fade 0.25s ease-out;
+}
+.evi-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 1px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: 2px;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+  animation: evi-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.evi-cite:not(.is-static):hover {
+  background: color-mix(in oklch, var(--primary) 16%, var(--muted));
+  color: var(--foreground);
+}
+.evi-cite:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.evi-cite-tip {
+  display: grid;
+  gap: 2px;
+  max-width: 280px;
+}
+.evi-cite-tip > strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evi-cite-tip > span {
+  opacity: 0.7;
+}
+.evi-sources {
+  margin-top: 14px;
+  animation: evi-rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.evi-sources-head {
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.evi-sources > ul {
+  display: grid;
+  gap: 2px;
+}
+.evi-source {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 13px;
+  transition: background-color 0.12s;
+}
+.evi-source:not(:disabled):hover {
+  background: var(--muted);
+}
+.evi-source:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.evi-source-n {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.evi-source:not(:disabled):hover .evi-source-n {
+  background: var(--background);
+}
+.evi-source-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+.evi-source-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evi-source-meta {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
 @keyframes evi-fade {
   from {
     opacity: 0;

@@ -43,6 +43,11 @@ export const en = {
     failed: "Evi couldn't answer just now.",
     toBottom: "Scroll to the newest message",
     copyCode: "Copy code",
+    sources: "Sources",
+    openMail: "Open in Even mailen",
+    searching: "Searching your mail",
+    searchingFor: (query: string) => `Searching your mail for “${query}”`,
+    reading: "Reading your mail",
   },
   chat: {
     gone: "This conversation no longer exists.",

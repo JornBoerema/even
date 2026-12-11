@@ -456,6 +456,8 @@ model MailAccount {
   syncCursor           String?             @map("sync_cursor")
   /// Oldest mail this account keeps. Fixed when a full sync starts.
   syncSince            DateTime?           @map("sync_since")
+  /// Evi may read this mailbox: its mail is kept as text in mail_texts, for answering questions about it.
+  eviIndex             Boolean             @default(false) @map("evi_index")
   /// Lease so two tabs or functions cannot advance the same cursor at once.
   syncLockedUntil      DateTime?           @map("sync_locked_until")
   /// Graph subscription id. Gmail watches have no id and are found by mailbox address.
@@ -819,6 +821,7 @@ model MailMessage {
   isRead            Boolean           @map("is_read")
   isStarred         Boolean           @map("is_starred")
   hasAttachments    Boolean           @map("has_attachments")
+  text              MailText?
 
   @@unique([accountId, providerMessageId], map: "mail_messages_account_provider_unique")
   @@index([accountId, receivedAt(sort: Desc), id(sort: Desc)], map: "mail_messages_account_received_idx")
@@ -1110,8 +1113,30 @@ model EviMessage {
   /// "user" or "assistant".
   role      String
   content   String
+  /// The mails an answer points at as [n] (see EviSource in apps/api/src/evi/mail-tools.ts).
+  sources   Json?
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([chatId, createdAt], map: "evi_messages_chat_created_idx")
   @@map("evi_messages")
+}
+
+/// A message's text for Evi, kept only while its mailbox allows Evi to read it
+/// (MailAccount.evi_index). Searched by meaning (embedding) and by word (tsv,
+/// a generated column made in the migration).
+/// Prisma can't describe the generated tsv column nor the GIN and HNSW indexes
+/// (migration 20261211150000_mail_texts): a generated migration that drops them
+/// must be edited to keep them.
+model MailText {
+  messageId String                       @id @map("message_id")
+  message   MailMessage                  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  accountId String                       @map("account_id")
+  /// Subject, sender and the plain text of the body, cut to a length a model reads well.
+  content   String
+  embedding Unsupported("halfvec(1024)")?
+  tsv       Unsupported("tsvector")?
+  indexedAt DateTime                     @default(now()) @map("indexed_at")
+
+  @@index([accountId], map: "mail_texts_account_idx")
+  @@map("mail_texts")
 }

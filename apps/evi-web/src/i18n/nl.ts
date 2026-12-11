@@ -45,6 +45,11 @@ export const nl: typeof en = {
     failed: "Evi kon nu even niet antwoorden.",
     toBottom: "Naar het nieuwste bericht",
     copyCode: "Code kopiëren",
+    sources: "Bronnen",
+    openMail: "Openen in Even mailen",
+    searching: "Zoekt in je mail",
+    searchingFor: (query) => `Zoekt in je mail naar “${query}”`,
+    reading: "Leest je mail",
   },
   chat: {
     gone: "Dit gesprek bestaat niet meer.",
