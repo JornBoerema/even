@@ -9,7 +9,7 @@
 //   node scripts/release-plan.mjs all
 //   node scripts/release-plan.mjs @even/app-web,@even/api,trigger
 import { readFileSync } from "node:fs"
-import { DESKTOP, TRIGGER_PATHS, WEB_APPS, affectedSince, changedSince, releaseNumber, releaseTags, run } from "./release-apps.mjs"
+import { DESKTOP, WEB_APPS, affectedSince, releaseNumber, releaseTags, run, triggerChanged } from "./release-apps.mjs"
 
 /** The release before this one: the newest release tag that isn't the commit itself. */
 function previousTag() {
@@ -28,10 +28,8 @@ function chosen(choice) {
   const base = previousTag()
   if (!base) return [...Object.keys(WEB_APPS), "trigger"]
   console.error(`Changed since ${base}:`)
-  return [
-    ...affectedSince(base).filter((name) => name in WEB_APPS),
-    ...(changedSince(base, TRIGGER_PATHS) ? ["trigger"] : []),
-  ]
+  const affected = affectedSince(base)
+  return [...affected.filter((name) => name in WEB_APPS), ...(triggerChanged(base, affected) ? ["trigger"] : [])]
 }
 
 /**

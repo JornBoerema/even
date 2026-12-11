@@ -18,10 +18,9 @@ import {
   DESKTOP,
   MIGRATIONS_PATH,
   TAG_PREFIX,
-  TRIGGER_PATHS,
+  triggerChanged,
   WEB_APPS,
   affectedSince,
-  changedSince,
   releaseNumber,
   releaseTags,
   run,
@@ -50,7 +49,7 @@ if (base && run("git", ["rev-list", "-n", "1", base]) === run("git", ["rev-parse
 // What goes live.
 const affected = base ? affectedSince(base) : [...Object.keys(WEB_APPS), DESKTOP.package]
 const web = affected.filter((name) => name in WEB_APPS)
-const trigger = changedSince(base, TRIGGER_PATHS)
+const trigger = triggerChanged(base, affected)
 const migrations = base
   ? run("git", ["diff", "--name-only", "--diff-filter=A", base, "HEAD", "--", MIGRATIONS_PATH])
       .split("\n")

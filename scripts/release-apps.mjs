@@ -12,7 +12,7 @@ export const WEB_APPS = {
 export const TAG_PREFIX = "release-v"
 const OLD_TAG_PREFIX = "web-v"
 
-/** The Trigger.dev tasks: deployed when one of these changed. */
+/** The Trigger.dev tasks: deployed when one of these changed, or anything the API is built from (see triggerChanged). */
 export const TRIGGER_PATHS = ["apps/api/trigger", "apps/api/trigger.config.ts"]
 /** Applied to the production database, before anything that needs them goes live. */
 export const MIGRATIONS_PATH = "packages/db/prisma/migrations"
@@ -41,6 +41,15 @@ export function changedSince(base, paths) {
   } catch {
     return true
   }
+}
+
+/**
+ * Whether the Trigger.dev tasks need deploying. They run the API's own code
+ * (apps/api/src, @even/mail-core, @even/db…), so any change to @even/api counts,
+ * not only the task files.
+ */
+export function triggerChanged(base, affected) {
+  return changedSince(base, TRIGGER_PATHS) || affected.includes("@even/api")
 }
 
 /** The packages turbo counts as changed since the tag: their own files or anything they are built from. */
