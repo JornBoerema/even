@@ -1,4 +1,5 @@
 import { activeOrganization } from "../lib/organization"
+import { isTimeZone } from "@even/mail-core/calendar-time"
 import { Hono, type Context } from "hono"
 import { every } from "hono/combine"
 import { z } from "zod"
@@ -19,7 +20,7 @@ import {
   streamReply,
 } from "./chat-server"
 import { readMailMessage, readMailPreview } from "./mail-tools"
-import { markDraftSent } from "./mail-drafts"
+import { updateWidget } from "./widgets"
 
 /**
  * Evi, the assistant: conversations with a language model, kept per person.
@@ -28,7 +29,11 @@ import { markDraftSent } from "./mail-drafts"
 const requireSession = every(signedIn, requireAppAccess("mail"))
 
 const chatId = z.uuid()
-const replyBody = z.object({ content: z.string().trim().min(1).max(20_000).optional() })
+const replyBody = z.object({
+  content: z.string().trim().min(1).max(20_000).optional(),
+  timeZone: z.string().max(100).optional(),
+  shownCalendars: z.record(z.string().max(2200), z.boolean()).optional(),
+})
 const renameBody = z.object({ title: z.string().trim().min(1).max(200) })
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
@@ -85,22 +90,13 @@ eviRoutes.get("/mail/:messageId/full", requireSession, async (c) => {
   }
 })
 
-const sentDraftBody = z.object({
-  accountId: z.string().min(1).max(200),
-  from: z.string().max(320),
-  to: z.array(z.object({ name: z.string().max(200).nullable(), email: z.email().max(320) })).max(100),
-  cc: z.array(z.object({ name: z.string().max(200).nullable(), email: z.email().max(320) })).max(100),
-  subject: z.string().max(900),
-  body: z.string().max(100_000),
-})
-
-// A mail Evi wrote went out (through Even mailen's send route): the card shows it as sent from now on.
-eviRoutes.post("/chats/:id/drafts/:draftId/sent", requireTrustedOrigin, requireSession, async (c) => {
-  const body = await readBody(c, sentDraftBody)
-  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+// What the person did with a card (a mail sent, a task ticked, an event added): it shows that way from now on.
+eviRoutes.post("/chats/:id/widgets/:widgetId", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await c.req.json().catch(() => null)
   try {
-    const found = await markDraftSent(c.get("session").user.id, idOf(c), c.req.param("draftId").slice(0, 100), body)
-    if (!found) throw new EviChatNotFoundError()
+    const result = await updateWidget(c.get("session").user.id, idOf(c), c.req.param("widgetId").slice(0, 100), body)
+    if (result === "missing") throw new EviChatNotFoundError()
+    if (result === "invalid") return c.json({ error: msg(c, "invalidRequest") }, 400)
     return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
@@ -149,6 +145,8 @@ eviRoutes.post("/chats/:id/reply", requireTrustedOrigin, requireSession, async (
       chatId: idOf(c),
       content: body.content,
       organizationId: await activeOrganization(c),
+      timeZone: body.timeZone && isTimeZone(body.timeZone) ? body.timeZone : "Europe/Amsterdam",
+      shownCalendars: body.shownCalendars,
     })
     // One JSON event per line as it is written, never buffered on the way.
     return c.body(stream, 200, { ...noStore, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" })

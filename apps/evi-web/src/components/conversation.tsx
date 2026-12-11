@@ -21,9 +21,9 @@ import {
 import { useSmoothText } from "@/lib/smooth"
 import { Composer, type ComposerHandle } from "./composer"
 import { EviFace } from "./face"
-import { DraftCard } from "./draft-card"
 import { Markdown } from "./markdown"
 import { linkCitations, SourceList, SourcesProvider } from "./sources"
+import { Widget } from "./widgets"
 
 /** Within this many pixels of the end, the view follows what Evi writes. */
 const FOLLOW_MARGIN = 96
@@ -81,7 +81,7 @@ function Message({ chatId, message, animate }: { chatId: string; message: ChatMe
     <div className={cn("evi-message is-evi", animate && "is-new")}>
       <SourcesProvider sources={message.sources}>
         {message.content && <Markdown text={linkCitations(message.content, message.sources)} />}
-        {message.drafts?.map((draft) => <DraftCard key={draft.id} chatId={chatId} draft={draft} />)}
+        {message.widgets?.map((widget) => <Widget key={widget.id} chatId={chatId} widget={widget} />)}
         <SourceList sources={message.sources ?? []} />
       </SourcesProvider>
       <div className="evi-actions">
@@ -96,18 +96,16 @@ function LiveReply({ chatId, reply }: { chatId: string; reply: Reply }) {
   const { t } = useI18n()
   const writing = reply.status === "writing"
   const text = useSmoothText(reply.text, writing)
-  const drafts = reply.drafts ?? []
-  if (reply.status === "waiting" || (writing && !text && drafts.length === 0)) {
+  const widgets = reply.widgets ?? []
+  if (reply.status === "waiting" || (writing && !text && widgets.length === 0)) {
     const activity = reply.activity
     const label = !activity
       ? t.message.thinking
-      : activity.kind === "reading"
-        ? t.message.reading
-        : activity.kind === "writing"
-          ? t.message.writingMail
-          : activity.query
+      : activity.kind === "searching"
+        ? activity.query
           ? t.message.searchingFor(activity.query)
           : t.message.searching
+        : t.message.activity[activity.kind]
     return (
       <div className="evi-message is-evi is-new">
         <div className="evi-thinking" role="status">
@@ -126,8 +124,8 @@ function LiveReply({ chatId, reply }: { chatId: string; reply: Reply }) {
     <div className="evi-message is-evi is-live" aria-live="polite" aria-busy="true">
       <SourcesProvider sources={live.sources}>
         {live.text && <Markdown text={linkCitations(live.text, live.sources)} />}
-        {drafts.map((draft) => (
-          <DraftCard key={draft.id} chatId={chatId} draft={draft} />
+        {widgets.map((widget) => (
+          <Widget key={widget.id} chatId={chatId} widget={widget} />
         ))}
       </SourcesProvider>
     </div>

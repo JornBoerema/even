@@ -1,0 +1,175 @@
+import { getDb } from "@even/db"
+import type { CalendarPerson } from "@even/mail-core/calendar-types"
+import { z } from "zod"
+import type { EviDraft } from "./mail-drafts"
+
+/**
+ * What Evi made or found in an answer, shown as a card under it: a mail to send,
+ * tasks it added or found, a note, an event to add, a stretch of the agenda.
+ * Kept with the answer (evi_messages.widgets), in the order they were made.
+ */
+export type EviWidget = EviMailWidget | EviTasksWidget | EviNoteWidget | EviEventWidget | EviAgendaWidget
+
+export type EviMailWidget = { kind: "mail" } & EviDraft
+
+export type EviTaskItem = { id: string; title: string; completed: boolean; listId: string; listName: string }
+/** Tasks Evi added (with a way to take them back), or found and shows to tick off. */
+export type EviTasksWidget = {
+  kind: "tasks"
+  id: string
+  mode: "added" | "found"
+  items: EviTaskItem[]
+  /** Added tasks taken back from the card. */
+  removed?: boolean
+}
+
+/** A note Evi wrote, added to, or points at. */
+export type EviNoteWidget = {
+  kind: "note"
+  id: string
+  mode: "created" | "added" | "found"
+  noteId: string
+  title: string
+  /** What the card shows: the note's start, or what was added to it. */
+  markdown: string
+}
+
+/** An event Evi proposes; added to the calendar from the card, never by Evi itself. */
+export type EviEventWidget = {
+  kind: "event"
+  id: string
+  status: "draft" | "added"
+  accountId: string
+  calendarId: string
+  calendarName: string
+  title: string
+  /** As in CalendarEventInput: local wall time "2026-11-16T09:30", or a date when all day (end exclusive). */
+  start: string
+  end: string
+  allDay: boolean
+  timeZone: string
+  location: string
+  description: string
+  attendees: CalendarPerson[]
+  /** The provider's id, once added. */
+  eventId?: string
+}
+
+export type EviAgendaEvent = {
+  id: string
+  accountId: string
+  calendarId: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  location: string | null
+  color: string | null
+}
+/** A stretch of the agenda, as it was when Evi read it. */
+export type EviAgendaWidget = {
+  kind: "agenda"
+  id: string
+  /** Dates in the person's time zone, `to` included. */
+  from: string
+  to: string
+  timeZone: string
+  events: EviAgendaEvent[]
+}
+
+/** Widgets kept before there were kinds other than mail have no kind. */
+export function readWidgets(stored: unknown): EviWidget[] {
+  if (!Array.isArray(stored)) return []
+  return stored.map((item) => ("kind" in item ? item : { ...item, kind: "mail" }) as EviWidget)
+}
+
+const person = z.object({ name: z.string().max(200).nullable(), email: z.email().max(320) })
+const wall = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/)
+
+/** What the card may change about each kind: that a mail went out, a task was ticked, an event was added. */
+const patches = {
+  mail: z.object({
+    status: z.literal("sent"),
+    accountId: z.string().min(1).max(200),
+    from: z.string().max(320),
+    to: z.array(person).max(100),
+    cc: z.array(person).max(100),
+    subject: z.string().max(900),
+    body: z.string().max(100_000),
+  }),
+  tasks: z.object({
+    items: z.array(z.object({ id: z.uuid(), title: z.string().max(1000), completed: z.boolean() })).max(200).optional(),
+    removed: z.boolean().optional(),
+  }),
+  event: z.object({
+    status: z.literal("added"),
+    eventId: z.string().min(1).max(2000),
+    accountId: z.string().min(1).max(200),
+    calendarId: z.string().min(1).max(2000),
+    calendarName: z.string().max(300),
+    title: z.string().max(1000),
+    start: wall,
+    end: wall,
+    allDay: z.boolean(),
+    location: z.string().max(1000),
+    description: z.string().max(20_000),
+  }),
+} as const
+
+/**
+ * Keeps what the person did with a card, so it shows that way when the
+ * conversation is opened again. Only the fields a card may change are taken.
+ */
+export async function updateWidget(userId: string, chatId: string, widgetId: string, raw: unknown) {
+  const db = getDb()
+  const chat = await db.eviChat.findUnique({ where: { id: chatId }, select: { userId: true } })
+  if (!chat || chat.userId !== userId) return "missing" as const
+  const messages = await db.eviMessage.findMany({ where: { chatId, role: "assistant" }, select: { id: true, widgets: true } })
+  for (const message of messages) {
+    const widgets = readWidgets(message.widgets)
+    const widget = widgets.find((item) => item.id === widgetId)
+    if (!widget) continue
+    const schema = patches[widget.kind as keyof typeof patches]
+    const parsed = schema?.safeParse(raw)
+    if (!parsed?.success) return "invalid" as const
+    const patch = parsed.data as Record<string, unknown>
+    const next = widgets.map((item): EviWidget => {
+      if (item.id !== widgetId) return item
+      if (item.kind === "mail") return { ...item, ...patch, sentAt: new Date().toISOString() } as EviWidget
+      if (item.kind === "tasks") {
+        const changed = new Map(((patch.items ?? []) as { id: string; title: string; completed: boolean }[]).map((task) => [task.id, task]))
+        return {
+          ...item,
+          items: item.items.map((task) => {
+            const update = changed.get(task.id)
+            return update ? { ...task, title: update.title, completed: update.completed } : task
+          }),
+          ...(patch.removed !== undefined ? { removed: patch.removed as boolean } : {}),
+        }
+      }
+      return { ...item, ...patch } as EviWidget
+    })
+    await db.eviMessage.update({ where: { id: message.id }, data: { widgets: next } })
+    return "ok" as const
+  }
+  return "missing" as const
+}
+
+/** How the model reads a widget back in a later turn. */
+export function describeWidget(widget: EviWidget) {
+  const attr = (value: string) => value.replace(/"/g, "'")
+  switch (widget.kind) {
+    case "mail":
+      return `<drafted_mail status="${widget.status}" from="${widget.from}" to="${widget.to.map((to) => to.email).join(", ")}" subject="${attr(widget.subject)}">\n${widget.body}\n</drafted_mail>`
+    case "tasks":
+      return `<tasks shown="${widget.mode}"${widget.removed ? ' removed="true"' : ""}>\n${widget.items
+        .map((task) => `- [${task.completed ? "x" : " "}] ${task.title} (list: ${task.listName}, id: ${task.id})`)
+        .join("\n")}\n</tasks>`
+    case "note":
+      return `<note shown="${widget.mode}" title="${attr(widget.title)}" id="${widget.noteId}" />`
+    case "event":
+      return `<event status="${widget.status === "added" ? "added to the calendar" : "proposed, not added"}" title="${attr(widget.title)}" start="${widget.start}" end="${widget.end}" calendar="${attr(widget.calendarName)}" />`
+    case "agenda":
+      return `<agenda_shown from="${widget.from}" to="${widget.to}" events="${widget.events.length}" />`
+  }
+}

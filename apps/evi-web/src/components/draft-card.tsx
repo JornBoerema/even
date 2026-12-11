@@ -27,7 +27,7 @@ import { sanitizeEmail } from "@even/ui/lib/email-html"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
-import { markDraftSent, type ChatDraft } from "@/lib/chats"
+import { updateWidget, type WidgetOf } from "@/lib/chats"
 
 type Address = { name: string | null; email: string }
 
@@ -155,7 +155,7 @@ export function DraftCard({
   draft,
 }: {
   chatId: string
-  draft: ChatDraft
+  draft: WidgetOf<"mail">
 }) {
   const { t, locale } = useI18n()
   const client = useQueryClient()
@@ -238,9 +238,13 @@ export function DraftCard({
             inline: [],
           }),
         })
-      await markDraftSent(client, chatId, { ...draft, ...fields() }).catch(
-        () => {}
-      )
+      await updateWidget(
+        client,
+        chatId,
+        draft,
+        { status: "sent", ...fields() },
+        { sentAt: new Date().toISOString() }
+      ).catch(() => {})
       toast.success(t.draft.sentToast)
     } catch (error) {
       toast.error(errorText(error))

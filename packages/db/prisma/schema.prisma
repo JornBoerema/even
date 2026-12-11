@@ -1115,8 +1115,8 @@ model EviMessage {
   content   String
   /// The mails an answer points at as [n] (see EviSource in apps/api/src/evi/mail-tools.ts).
   sources   Json?
-  /// Mails Evi wrote for the person to send from the conversation (see apps/api/src/evi/mail-drafts.ts).
-  drafts    Json?
+  /// What Evi made in the answer, shown as cards: a mail to send, tasks, a note, an event, an agenda (EviWidget in apps/api/src/evi/widgets.ts).
+  widgets   Json?
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([chatId, createdAt], map: "evi_messages_chat_created_idx")

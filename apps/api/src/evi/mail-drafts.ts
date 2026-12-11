@@ -133,26 +133,3 @@ export async function makeDraft(
     },
   }
 }
-
-/** What the person changed and that it went out, kept so the card shows it as sent. */
-export async function markDraftSent(
-  userId: string,
-  chatId: string,
-  draftId: string,
-  sent: Pick<EviDraft, "accountId" | "from" | "to" | "cc" | "subject" | "body">
-) {
-  const db = getDb()
-  const chat = await db.eviChat.findUnique({ where: { id: chatId }, select: { userId: true } })
-  if (!chat || chat.userId !== userId) return false
-  const messages = await db.eviMessage.findMany({ where: { chatId, role: "assistant" }, select: { id: true, drafts: true } })
-  for (const message of messages) {
-    const drafts = Array.isArray(message.drafts) ? (message.drafts as EviDraft[]) : []
-    if (!drafts.some((draft) => draft.id === draftId)) continue
-    const next = drafts.map((draft) =>
-      draft.id === draftId ? { ...draft, ...sent, status: "sent" as const, sentAt: new Date().toISOString() } : draft
-    )
-    await db.eviMessage.update({ where: { id: message.id }, data: { drafts: next } })
-    return true
-  }
-  return false
-}

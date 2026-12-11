@@ -18,12 +18,50 @@ export type ChatDraft = {
   status: "draft" | "sent"
   sentAt?: string
 }
+export type ChatTaskItem = { id: string; title: string; completed: boolean; listId: string; listName: string }
+export type ChatPerson = { name: string | null; email: string }
+export type ChatAgendaEvent = {
+  id: string
+  accountId: string
+  calendarId: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  location: string | null
+  color: string | null
+}
+/** What Evi made or found in an answer, shown as a card under it (EviWidget in the API). */
+export type ChatWidget =
+  | ({ kind: "mail" } & ChatDraft)
+  | { kind: "tasks"; id: string; mode: "added" | "found"; items: ChatTaskItem[]; removed?: boolean }
+  | { kind: "note"; id: string; mode: "created" | "added" | "found"; noteId: string; title: string; markdown: string }
+  | {
+      kind: "event"
+      id: string
+      status: "draft" | "added"
+      accountId: string
+      calendarId: string
+      calendarName: string
+      title: string
+      start: string
+      end: string
+      allDay: boolean
+      timeZone: string
+      location: string
+      description: string
+      attendees: ChatPerson[]
+      eventId?: string
+    }
+  | { kind: "agenda"; id: string; from: string; to: string; timeZone: string; events: ChatAgendaEvent[] }
+export type WidgetOf<K extends ChatWidget["kind"]> = Extract<ChatWidget, { kind: K }>
+
 export type ChatMessage = {
   id: string
   role: "user" | "assistant"
   content: string
   sources?: ChatSource[]
-  drafts?: ChatDraft[]
+  widgets?: ChatWidget[]
   createdAt: string
 }
 export type ChatData = { chat: { id: string; title: string }; messages: ChatMessage[] }
@@ -82,18 +120,29 @@ export type Reply = {
   status: "waiting" | "writing" | "failed" | "stopped"
   text: string
   /** What Evi is looking up before it answers. */
-  activity?: { kind: "searching" | "reading" | "writing"; query?: string }
+  activity?: { kind: ActivityKind; query?: string }
   sources?: ChatSource[]
-  drafts?: ChatDraft[]
+  widgets?: ChatWidget[]
   error?: string
 }
+
+export type ActivityKind =
+  | "searching"
+  | "reading"
+  | "writing"
+  | "tasks"
+  | "addingTasks"
+  | "notes"
+  | "writingNote"
+  | "calendar"
+  | "planning"
 
 /** One line of the answer stream. */
 type ReplyEvent =
   | { type: "text"; text: string }
   | { type: "discard" }
-  | { type: "status"; status: "searching" | "reading" | "writing"; query?: string }
-  | { type: "draft"; draft: ChatDraft }
+  | { type: "status"; status: ActivityKind; query?: string }
+  | { type: "widget"; widget: ChatWidget }
   | { type: "sources"; sources: ChatSource[] }
 
 /**
@@ -178,7 +227,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
   let text = ""
   let sources: ChatSource[] | undefined
   let activity: Reply["activity"]
-  const drafts: ChatDraft[] = []
+  const widgets: ChatWidget[] = []
   const answer = (): ChatMessage => {
     const cited = renumberSources(text.trim(), sources)
     return {
@@ -186,7 +235,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       role: "assistant",
       content: cited.text,
       ...(cited.sources.length ? { sources: cited.sources } : {}),
-      ...(drafts.length ? { drafts: [...drafts] } : {}),
+      ...(widgets.length ? { widgets: [...widgets] } : {}),
       createdAt: now(),
     }
   }
@@ -194,7 +243,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
     const response = await fetch(`${API_URL}/api/evi/chats/${id}/reply`, {
       method: "POST",
       headers: requestHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(content ? { content } : {}),
+      body: JSON.stringify({ ...(content ? { content } : {}), ...whereAndWhen() }),
       credentials: "include",
       signal: controller.signal,
     })
@@ -213,8 +262,8 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       } else if (event.type === "discard") text = ""
       else if (event.type === "status") activity = { kind: event.status, query: event.query }
       else if (event.type === "sources") sources = event.sources
-      else if (event.type === "draft") {
-        drafts.push(event.draft)
+      else if (event.type === "widget") {
+        widgets.push(event.widget)
         activity = undefined
       }
     }
@@ -225,22 +274,22 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       const lines = buffer.split("\n")
       buffer = lines.pop() ?? ""
       for (const line of lines) handle(line)
-      setReply(id, { status: text || drafts.length ? "writing" : "waiting", text, activity, sources, drafts: [...drafts] })
+      setReply(id, { status: text || widgets.length ? "writing" : "waiting", text, activity, sources, widgets: [...widgets] })
     }
     handle(buffer)
-    if (!text.trim() && drafts.length === 0) throw new Error("empty")
+    if (!text.trim() && widgets.length === 0) throw new Error("empty")
     appendMessage(client, id, answer())
     setReply(id, null)
   } catch (error) {
     if (controller.signal.aborted) {
       // What was written so far stays, here as on the server.
-      if (text.trim() || drafts.length) {
+      if (text.trim() || widgets.length) {
         appendMessage(client, id, answer())
         setReply(id, null)
       } else setReply(id, { status: "stopped", text: "" })
     } else {
       const message = error instanceof ApiError ? error.message : undefined
-      if (text.trim() || drafts.length) appendMessage(client, id, answer())
+      if (text.trim() || widgets.length) appendMessage(client, id, answer())
       setReply(id, { status: "failed", text: "", error: message })
     }
   } finally {
@@ -255,21 +304,46 @@ export const clearReply = (id: string) => {
   if (!controllers.has(id)) setReply(id, null)
 }
 
-/** A draft that went out: shown as sent here at once, and kept so on the server. */
-export function markDraftSent(client: QueryClient, chatId: string, sent: ChatDraft) {
-  const done: ChatDraft = { ...sent, status: "sent", sentAt: now() }
+/**
+ * What the person did with a card (a mail sent, a task ticked, an event added):
+ * shown here at once, and kept on the server so it shows so next time.
+ */
+export function updateWidget<W extends ChatWidget>(
+  client: QueryClient,
+  chatId: string,
+  widget: W,
+  patch: Partial<W>,
+  local: Partial<W> = {}
+) {
   client.setQueryData<ChatData>(chatKey(chatId), (data) =>
     data
       ? {
           ...data,
           messages: data.messages.map((message) =>
-            message.drafts?.some((draft) => draft.id === sent.id)
-              ? { ...message, drafts: message.drafts.map((draft) => (draft.id === sent.id ? done : draft)) }
+            message.widgets?.some((item) => item.id === widget.id)
+              ? {
+                  ...message,
+                  widgets: message.widgets.map((item) => (item.id === widget.id ? ({ ...item, ...patch, ...local } as ChatWidget) : item)),
+                }
               : message
           ),
         }
       : data
   )
-  const { id: _id, status: _status, sentAt: _sentAt, reply: _reply, ...fields } = done
-  return api(`/api/evi/chats/${chatId}/drafts/${sent.id}/sent`, { method: "POST", body: JSON.stringify(fields) })
+  return api(`/api/evi/chats/${chatId}/widgets/${widget.id}`, { method: "POST", body: JSON.stringify(patch) })
+}
+
+/**
+ * The person's time zone, and which calendars Even plannen shows on this device
+ * (kept there under this key), so Evi reads the agenda as they see it.
+ */
+function whereAndWhen() {
+  let shownCalendars: Record<string, boolean> | undefined
+  try {
+    const stored = JSON.parse(localStorage.getItem("even.plan.shown") ?? "null") as unknown
+    if (stored && typeof stored === "object") shownCalendars = stored as Record<string, boolean>
+  } catch {
+    // Evi uses each calendar's own default.
+  }
+  return { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(shownCalendars ? { shownCalendars } : {}) }
 }
