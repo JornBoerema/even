@@ -154,7 +154,23 @@ export function EviSidebar({
         <ShellNewButton label={t.shell.newChat} shortcut={newHint} selected={activeId === null} onClick={onNew} />
       </ShellSidebarHead>
       <nav className="list-navigation evi-chats scroll-fade" aria-label={t.shell.sidebar}>
-        {!loading && chats.length === 0 && <p className="evi-sidebar-empty">{t.shell.empty}</p>}
+        {!loading && chats.length === 0 && (
+          <div className="evi-sidebar-empty">
+            {/* Where the conversations will be: a faint outline of the list to come. */}
+            <div className="evi-empty-ghosts" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <p className="evi-empty-title">{t.shell.emptyTitle}</p>
+            <p className="evi-empty-body">{t.shell.empty}</p>
+            {newHint && (
+              <p className="evi-empty-hint">
+                {t.shell.emptyHint} <kbd>{newHint}</kbd>
+              </p>
+            )}
+          </div>
+        )}
         {groups.map((group) => (
           <section key={group.label} className="evi-chat-group">
             <h2 className="sidebar-heading">{group.label}</h2>
