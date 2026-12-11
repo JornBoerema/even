@@ -32,6 +32,7 @@ import {
   AlertDialogTitle,
 } from "@even/ui/components/alert-dialog"
 import { Button } from "@even/ui/components/button"
+import { DatePicker, TimePicker } from "@even/ui/components/date-picker"
 import { Input } from "@even/ui/components/input"
 import { Label } from "@even/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@even/ui/components/select"
@@ -266,7 +267,7 @@ export function EventForm({
   accounts: CalendarAccountView[]
   onDone: (saved: CalendarEvent | null) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const submitHint = useShortcutHint("general.submit")
   const actions = useEventActions()
   const editing = state.mode === "edit" ? state.event : null
@@ -460,19 +461,15 @@ export function EventForm({
       <div className="plan-field">
         <Label htmlFor="plan-start">{t.form.starts}</Label>
         <div className="plan-when">
-          <Input id="plan-start" type="date" required value={startDay} onChange={(event) => event.target.value && changeStart(event.target.value, startClock)} />
-          {!allDay && (
-            <Input type="time" step={300} required aria-label={t.form.starts} value={startClock} onChange={(event) => event.target.value && changeStart(startDay, event.target.value)} />
-          )}
+          <DatePicker id="plan-start" locale={locale} value={startDay} onChange={(day) => changeStart(day, startClock)} />
+          {!allDay && <TimePicker locale={locale} aria-label={t.form.starts} value={startClock} onChange={(clock) => changeStart(startDay, clock)} />}
         </div>
       </div>
       <div className="plan-field">
         <Label htmlFor="plan-end">{t.form.ends}</Label>
         <div className="plan-when">
-          <Input id="plan-end" type="date" required value={endDay} onChange={(event) => event.target.value && setEndDay(event.target.value)} />
-          {!allDay && (
-            <Input type="time" step={300} required aria-label={t.form.ends} value={endClock} onChange={(event) => event.target.value && setEndClock(event.target.value)} />
-          )}
+          <DatePicker id="plan-end" locale={locale} value={endDay} onChange={setEndDay} />
+          {!allDay && <TimePicker locale={locale} aria-label={t.form.ends} value={endClock} onChange={setEndClock} />}
         </div>
       </div>
 

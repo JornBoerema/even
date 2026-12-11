@@ -906,7 +906,7 @@
 }
 .plan-when {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(0, 1fr) 120px;
   gap: 6px;
 }
 .plan-when > :only-child {
