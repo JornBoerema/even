@@ -15,6 +15,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { Button } from "@even/ui/components/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/tooltip"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
@@ -38,7 +39,23 @@ export function Widget({ chatId, widget }: { chatId: string; widget: ChatWidget 
   }
 }
 
-function Head({ icon, title, status, done }: { icon: typeof Note01Icon; title: ReactNode; status?: ReactNode; done?: boolean }) {
+/**
+ * What the card is and where it stands, with its small actions (open, undo) on
+ * the right. A foot is only for the one thing to press, like adding an event.
+ */
+function Head({
+  icon,
+  title,
+  status,
+  done,
+  children,
+}: {
+  icon: typeof Note01Icon
+  title: ReactNode
+  status?: ReactNode
+  done?: boolean
+  children?: ReactNode
+}) {
   return (
     <header className="evi-widget-head">
       <span className="evi-widget-icon">
@@ -48,16 +65,21 @@ function Head({ icon, title, status, done }: { icon: typeof Note01Icon; title: R
         <strong>{title}</strong>
         {status && <span>{status}</span>}
       </div>
+      {children && <div className="evi-widget-actions">{children}</div>}
     </header>
   )
 }
 
 function OpenButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button variant="ghost" size="sm" onClick={onClick}>
-      {label}
-      <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={2} aria-hidden="true" />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="evi-action" aria-label={label} onClick={onClick}>
+          <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -111,7 +133,26 @@ function TasksCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"tasks
 
   return (
     <section className={cn("evi-widget evi-tasks", widget.removed && "is-gone")} aria-label={t.widgets.tasks}>
-      <Head icon={CheckListIcon} title={title} status={status} />
+      <Head icon={CheckListIcon} title={title} status={status}>
+        {!widget.removed && added && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" className="evi-action" aria-label={t.widgets.undo} disabled={busy} onClick={() => void undo()}>
+                <HugeiconsIcon icon={Undo02Icon} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t.widgets.undo}</TooltipContent>
+          </Tooltip>
+        )}
+        {!widget.removed && openApp && widget.items[0] && (
+          <OpenButton
+            label={t.widgets.openTodo}
+            onClick={() =>
+              openApp("todo", `/?${new URLSearchParams({ list: widget.items[0]!.listId, todo: widget.items[0]!.id })}`)
+            }
+          />
+        )}
+      </Head>
       {!widget.removed && (
         <ul className="evi-widget-sheet evi-task-list">
           {widget.items.map((item) => (
@@ -133,24 +174,6 @@ function TasksCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"tasks
           ))}
         </ul>
       )}
-      {!widget.removed && (
-        <footer className="evi-widget-foot">
-          {added && (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void undo()}>
-              <HugeiconsIcon icon={Undo02Icon} strokeWidth={2} aria-hidden="true" />
-              {t.widgets.undo}
-            </Button>
-          )}
-          {openApp && widget.items[0] && (
-            <OpenButton
-              label={t.widgets.openTodo}
-              onClick={() =>
-                openApp("todo", `/?${new URLSearchParams({ list: widget.items[0]!.listId, todo: widget.items[0]!.id })}`)
-              }
-            />
-          )}
-        </footer>
-      )}
     </section>
   )
 }
@@ -163,16 +186,15 @@ function NoteCard({ widget }: { widget: WidgetOf<"note"> }) {
   const status = widget.mode === "created" ? t.widgets.noteCreated : widget.mode === "added" ? t.widgets.noteAdded : t.widgets.note
   return (
     <section className="evi-widget evi-note" aria-label={t.widgets.note}>
-      <Head icon={Note01Icon} title={widget.title} status={status} />
+      <Head icon={Note01Icon} title={widget.title} status={status}>
+        {openApp && (
+          <OpenButton label={t.widgets.openNote} onClick={() => openApp("notes", `/?${new URLSearchParams({ note: widget.noteId })}`)} />
+        )}
+      </Head>
       {widget.markdown && (
         <div className="evi-widget-sheet evi-note-body">
           <Markdown text={widget.markdown} />
         </div>
-      )}
-      {openApp && (
-        <footer className="evi-widget-foot">
-          <OpenButton label={t.widgets.openNote} onClick={() => openApp("notes", `/?${new URLSearchParams({ note: widget.noteId })}`)} />
-        </footer>
       )}
     </section>
   )
@@ -276,7 +298,9 @@ function EventCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"event
         done={added}
         title={added ? t.widgets.eventAdded : t.widgets.event}
         status={added ? widget.calendarName : t.widgets.eventNotAdded(widget.calendarName)}
-      />
+      >
+        {openApp && <OpenButton label={t.widgets.openPlan} onClick={open} />}
+      </Head>
       <div className="evi-widget-sheet evi-event-body">
         <input
           className="evi-event-title"
@@ -306,15 +330,14 @@ function EventCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"event
         )}
         {widget.description && <p className="evi-event-description">{widget.description}</p>}
       </div>
-      <footer className="evi-widget-foot">
-        {openApp && <OpenButton label={t.widgets.openPlan} onClick={open} />}
-        {!added && (
+      {!added && (
+        <footer className="evi-widget-foot">
           <Button size="sm" disabled={busy || !title.trim()} onClick={() => void add()}>
             <HugeiconsIcon icon={CalendarAdd01Icon} strokeWidth={2} aria-hidden="true" />
             {busy ? t.widgets.adding : t.widgets.addEvent}
           </Button>
-        )}
-      </footer>
+        </footer>
+      )}
     </section>
   )
 }
@@ -347,7 +370,9 @@ function AgendaCard({ widget }: { widget: WidgetOf<"agenda"> }) {
 
   return (
     <section className="evi-widget evi-agenda" aria-label={t.widgets.agenda}>
-      <Head icon={Calendar03Icon} title={t.widgets.agenda} status={range} />
+      <Head icon={Calendar03Icon} title={t.widgets.agenda} status={range}>
+        {openApp && <OpenButton label={t.widgets.openPlan} onClick={() => open(widget.from)} />}
+      </Head>
       <div className="evi-widget-sheet">
         {widget.events.length === 0 ? (
           <p className="evi-agenda-empty">{t.widgets.agendaEmpty}</p>
@@ -379,11 +404,6 @@ function AgendaCard({ widget }: { widget: WidgetOf<"agenda"> }) {
           ))
         )}
       </div>
-      {openApp && (
-        <footer className="evi-widget-foot">
-          <OpenButton label={t.widgets.openPlan} onClick={() => open(widget.from)} />
-        </footer>
-      )}
     </section>
   )
 }
