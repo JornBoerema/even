@@ -19,6 +19,7 @@ import {
   streamReply,
 } from "./chat-server"
 import { readMailMessage, readMailPreview } from "./mail-tools"
+import { markDraftSent } from "./mail-drafts"
 
 /**
  * Evi, the assistant: conversations with a language model, kept per person.
@@ -79,6 +80,28 @@ eviRoutes.get("/mail/:messageId/full", requireSession, async (c) => {
     const message = await readMailMessage(viewer, c.req.param("messageId").slice(0, 300))
     if (!message) return c.json({ error: msg(c, "invalidRequest") }, 404)
     return c.json({ message }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+const sentDraftBody = z.object({
+  accountId: z.string().min(1).max(200),
+  from: z.string().max(320),
+  to: z.array(z.object({ name: z.string().max(200).nullable(), email: z.email().max(320) })).max(100),
+  cc: z.array(z.object({ name: z.string().max(200).nullable(), email: z.email().max(320) })).max(100),
+  subject: z.string().max(900),
+  body: z.string().max(100_000),
+})
+
+// A mail Evi wrote went out (through Even mailen's send route): the card shows it as sent from now on.
+eviRoutes.post("/chats/:id/drafts/:draftId/sent", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, sentDraftBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const found = await markDraftSent(c.get("session").user.id, idOf(c), c.req.param("draftId").slice(0, 100), body)
+    if (!found) throw new EviChatNotFoundError()
+    return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }

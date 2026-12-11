@@ -88,6 +88,17 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
     const params = new URLSearchParams(location.search)
     const id = params.get("open")
     const asked = params.get("view")
+    // A draft made elsewhere (Evi's), to finish writing here.
+    const draft = params.get("draft")
+    const draftAccount = params.get("account")
+    if (draft && draftAccount) {
+      setOpen(null)
+      setComposeHidden(false)
+      setComposeDraftId(draft)
+      setCompose((current) => ({ key: (current?.key ?? 0) + 1, draft: { accountId: draftAccount, id: draft } }))
+      navigate("/", { replace: true })
+      return
+    }
     if (!id && !asked) return
     setFilter("")
     if (asked && DASHBOARD_VIEWS.includes(asked as MailView)) setView(asked as MailView)

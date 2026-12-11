@@ -861,6 +861,120 @@
   font-size: 12px;
 }
 
+/* ---------- A mail Evi wrote, to send from here ---------- */
+.evi-draft {
+  margin: 14px 0 4px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 8px 24px -12px color-mix(in oklch, black 30%, transparent);
+  overflow: hidden;
+  animation: evi-rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.evi-draft-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.evi-draft-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.evi-draft-kind > svg {
+  width: 15px;
+  height: 15px;
+}
+.evi-draft.is-sent .evi-draft-kind {
+  color: var(--primary);
+}
+.evi-draft-fields {
+  display: grid;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.evi-draft-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+.evi-draft-row > span {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+.evi-draft-row > p,
+.evi-draft-row > input {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evi-draft-row > input {
+  width: 100%;
+  height: 30px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: transparent;
+  outline: none;
+  transition: background-color 0.12s;
+}
+.evi-draft-row > input:hover:not(:disabled),
+.evi-draft-row > input:focus {
+  background: var(--muted);
+}
+.evi-draft-row > input[aria-invalid] {
+  color: var(--destructive);
+}
+.evi-draft-select {
+  margin-left: -10px;
+  background: transparent;
+}
+.evi-draft-body {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 14px 16px;
+  resize: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.6;
+  outline: none;
+  overflow: hidden;
+}
+.evi-draft-body:disabled,
+.evi-draft-row > input:disabled {
+  color: inherit;
+  cursor: default;
+}
+.evi-draft-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 16px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklch, var(--muted) 35%, transparent);
+}
+.evi-draft-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
 /* ---------- A mail Evi pointed at ---------- */
 .evi-mail-dialog {
   gap: 0;

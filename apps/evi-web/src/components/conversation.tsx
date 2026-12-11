@@ -21,6 +21,7 @@ import {
 import { useSmoothText } from "@/lib/smooth"
 import { Composer, type ComposerHandle } from "./composer"
 import { EviFace } from "./face"
+import { DraftCard } from "./draft-card"
 import { Markdown } from "./markdown"
 import { linkCitations, SourceList, SourcesProvider } from "./sources"
 
@@ -66,7 +67,7 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-function Message({ message, animate }: { message: ChatMessage; animate: boolean }) {
+function Message({ chatId, message, animate }: { chatId: string; message: ChatMessage; animate: boolean }) {
   if (message.role === "user")
     return (
       <div className={cn("evi-message is-user", animate && "is-new")}>
@@ -79,7 +80,8 @@ function Message({ message, animate }: { message: ChatMessage; animate: boolean 
   return (
     <div className={cn("evi-message is-evi", animate && "is-new")}>
       <SourcesProvider sources={message.sources}>
-        <Markdown text={linkCitations(message.content, message.sources)} />
+        {message.content && <Markdown text={linkCitations(message.content, message.sources)} />}
+        {message.drafts?.map((draft) => <DraftCard key={draft.id} chatId={chatId} draft={draft} />)}
         <SourceList sources={message.sources ?? []} />
       </SourcesProvider>
       <div className="evi-actions">
@@ -90,17 +92,20 @@ function Message({ message, animate }: { message: ChatMessage; animate: boolean 
 }
 
 /** The answer while it is written, at an even pace. */
-function LiveReply({ reply }: { reply: Reply }) {
+function LiveReply({ chatId, reply }: { chatId: string; reply: Reply }) {
   const { t } = useI18n()
   const writing = reply.status === "writing"
   const text = useSmoothText(reply.text, writing)
-  if (reply.status === "waiting" || (writing && !text)) {
+  const drafts = reply.drafts ?? []
+  if (reply.status === "waiting" || (writing && !text && drafts.length === 0)) {
     const activity = reply.activity
     const label = !activity
       ? t.message.thinking
       : activity.kind === "reading"
         ? t.message.reading
-        : activity.query
+        : activity.kind === "writing"
+          ? t.message.writingMail
+          : activity.query
           ? t.message.searchingFor(activity.query)
           : t.message.searching
     return (
@@ -120,7 +125,10 @@ function LiveReply({ reply }: { reply: Reply }) {
   return (
     <div className="evi-message is-evi is-live" aria-live="polite" aria-busy="true">
       <SourcesProvider sources={live.sources}>
-        <Markdown text={linkCitations(live.text, live.sources)} />
+        {live.text && <Markdown text={linkCitations(live.text, live.sources)} />}
+        {drafts.map((draft) => (
+          <DraftCard key={draft.id} chatId={chatId} draft={draft} />
+        ))}
       </SourcesProvider>
     </div>
   )
@@ -259,10 +267,10 @@ export function Conversation({
               </div>
             ) : (
               messages.map((message) => (
-                <Message key={message.id} message={message} animate={!seen.current?.has(message.id)} />
+                <Message key={message.id} chatId={id} message={message} animate={!seen.current?.has(message.id)} />
               ))
             )}
-            {reply && <LiveReply reply={reply} />}
+            {reply && <LiveReply chatId={id} reply={reply} />}
             {reply && (
               <Ended
                 reply={reply}

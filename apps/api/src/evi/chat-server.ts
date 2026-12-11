@@ -4,6 +4,7 @@ import type { Language } from "@even/i18n"
 import { AiBudgetError, askModel, chargeAi, chargeAiLater, type AiUsageReport } from "../lib/ai"
 import { defer } from "../lib/defer"
 import { report } from "../lib/report"
+import { DRAFT_TOOL, makeDraft, sendingAccounts, type EviDraft } from "./mail-drafts"
 import { MAIL_TOOLS, readableAccountIds, runMailTool, SourceList, type EviSource } from "./mail-tools"
 
 /** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
@@ -32,6 +33,7 @@ export type EviChatMessage = {
   role: "user" | "assistant"
   content: string
   sources?: EviSource[]
+  drafts?: EviDraft[]
   createdAt: string
 }
 
@@ -77,11 +79,13 @@ const asMessage = (message: {
   role: string
   content: string
   sources: unknown
+  drafts: unknown
   createdAt: Date
 }): EviChatMessage => {
   const base = {
     id: message.id,
     role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+    ...(Array.isArray(message.drafts) && message.drafts.length ? { drafts: message.drafts as EviDraft[] } : {}),
     createdAt: message.createdAt.toISOString(),
   }
   if (!Array.isArray(message.sources) || !message.sources.length) return { ...base, content: message.content }
@@ -106,7 +110,7 @@ export async function deleteChat(userId: string, chatId: string) {
   await getDb().eviChat.delete({ where: { id: chatId } })
 }
 
-function systemPrompt(name: string, language: Language, readsMail: boolean) {
+function systemPrompt(name: string, language: Language, readsMail: boolean, writesMail: boolean) {
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -127,6 +131,12 @@ function systemPrompt(name: string, language: Language, readsMail: boolean) {
       : [
           "You can't see their mail, tasks, notes or calendar right now. When they ask about their mail, say they can let you read a mailbox in Settings › Evi › Mail; for the rest, help with what they tell you.",
         ]),
+    ...(writesMail
+      ? [
+          "When they ask you to write, send or answer a mail, use draft_mail: it shows the mail as a card they can change and send themselves. You never send mail. Don't repeat the mail's text in your answer; say in a sentence what you wrote, or ask what is missing. When the address isn't given, look it up in their mail if you can, otherwise ask.",
+          "Sign a mail with their name; you write it for them, so never sign it as Evi.",
+        ]
+      : []),
     "Be warm, direct and genuinely useful. Answer the question first; keep it short unless more detail is asked for or truly helps.",
     `Write in the language the person writes in; when that is unclear, in ${LANGUAGE_NAMES[language]}.`,
     "Use Markdown where it helps reading: short paragraphs, lists for steps or options, **bold** sparingly, tables only for real comparisons, fenced code blocks with a language for code.",
@@ -135,11 +145,11 @@ function systemPrompt(name: string, language: Language, readsMail: boolean) {
 }
 
 /** The conversation as the model reads it: the newest part of a long one, starting with a question. */
-function history(messages: { role: string; content: string; sources: unknown }[]) {
+function history(messages: { role: string; content: string; sources: unknown; drafts: unknown }[]) {
   const kept: { role: "user" | "assistant"; content: string }[] = []
   let size = 0
   for (const message of [...messages].reverse()) {
-    const content = withSources(message.content, message.sources)
+    const content = withDrafts(withSources(message.content, message.sources), message.drafts)
     size += content.length
     if (size > MAX_HISTORY_CHARS && kept.length) break
     kept.unshift({ role: message.role === "assistant" ? "assistant" : "user", content })
@@ -155,6 +165,16 @@ function withSources(content: string, sources: unknown) {
     (source) => `[${source.n}] ${source.subject} (${source.from}, ${source.date.slice(0, 10)}, id: ${source.messageId})`
   )
   return `${content}\n\n<cited_mail>\n${list.join("\n")}\n</cited_mail>`
+}
+
+/** An earlier answer with the mails Evi wrote in it, and whether they were sent. */
+function withDrafts(content: string, drafts: unknown) {
+  if (!Array.isArray(drafts) || !drafts.length) return content
+  const list = (drafts as EviDraft[]).map(
+    (draft) =>
+      `<drafted_mail status="${draft.status}" from="${draft.from}" to="${draft.to.map((to) => to.email).join(", ")}" subject="${draft.subject}">\n${draft.body}\n</drafted_mail>`
+  )
+  return `${content}\n\n${list.join("\n")}`
 }
 
 /**
@@ -254,14 +274,15 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
   }
 
   const viewer = input.organizationId ? { userId: input.userId, organizationId: input.organizationId } : null
-  const accountIds = viewer ? await readableAccountIds(viewer) : []
+  const [accountIds, senders] = viewer ? await Promise.all([readableAccountIds(viewer), sendingAccounts(viewer)]) : [[], []]
+  const tools = [...(accountIds.length > 0 ? MAIL_TOOLS : []), ...(senders.length > 0 ? [DRAFT_TOOL] : [])]
   const stored = await db.eviMessage.findMany({
     where: { chatId: input.chatId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { role: true, content: true, sources: true },
+    select: { role: true, content: true, sources: true, drafts: true },
   })
   const conversation: ModelMessage[] = cached([
-    { role: "system", content: systemPrompt(input.userName, input.language, accountIds.length > 0) },
+    { role: "system", content: systemPrompt(input.userName, input.language, accountIds.length > 0, senders.length > 0) },
     ...history(stored),
   ])
   if (conversation.at(-1)?.role !== "user") throw new EviChatNotFoundError()
@@ -279,7 +300,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
         max_tokens: 4000,
         messages: conversation,
         // The last round answers with what was found.
-        ...(accountIds.length > 0 && round < MAX_TOOL_ROUNDS ? { tools: MAIL_TOOLS } : {}),
+        ...(tools.length > 0 && round < MAX_TOOL_ROUNDS ? { tools } : {}),
       },
       TIMEOUT_MS,
       "evi",
@@ -297,9 +318,10 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
   const previous = stored.findLast((message) => message.role === "assistant")?.sources
   const sources = new SourceList(Array.isArray(previous) ? (previous as EviSource[]) : [])
   let answer = ""
+  const drafts: EviDraft[] = []
   let saved = false
   const save = async () => {
-    if (saved || !answer.trim()) return
+    if (saved || (!answer.trim() && drafts.length === 0)) return
     saved = true
     const now = new Date()
     const cited = renumberSources(answer.trim(), sources.items)
@@ -310,6 +332,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
         role: "assistant",
         content: cited.content,
         sources: cited.sources.length ? cited.sources : undefined,
+        drafts: drafts.length ? drafts : undefined,
         createdAt: now,
       },
     })
@@ -328,7 +351,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
         for (let round = 0; ; round++) {
           // While Evi may still look something up, its first words wait: a
           // lead-in before a search is dropped, and isn't shown and taken back.
-          const mayLookUp = accountIds.length > 0 && round < MAX_TOOL_ROUNDS
+          const mayLookUp = tools.length > 0 && round < MAX_TOOL_ROUNDS
           let held = ""
           let sawCall = false
           const result = await readRound(
@@ -357,6 +380,26 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
           }
           conversation.push({ role: "assistant", content: result.text || null, tool_calls: result.calls })
           for (const call of result.calls) {
+            if (call.function.name === "draft_mail") {
+              send({ type: "status", status: "writing" })
+              const made = await makeDraft(call.function.arguments, senders).catch((error: unknown) => {
+                report("Evi draft failed", error)
+                return { error: "Writing the mail failed; tell the user." }
+              })
+              if ("draft" in made) {
+                drafts.push(made.draft)
+                send({ type: "draft", draft: made.draft })
+              }
+              conversation.push({
+                role: "tool",
+                tool_call_id: call.id,
+                content:
+                  "draft" in made
+                    ? `Shown to the user as a mail from ${made.draft.from} to ${made.draft.to.map((to) => to.email).join(", ")}, with a send button. Not sent. Say briefly what you wrote; don't repeat the text.`
+                    : made.error,
+              })
+              continue
+            }
             const args = safeArgs(call.function.arguments)
             send(
               call.function.name === "read_mail"
@@ -401,7 +444,8 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
 type EviEvent =
   | { type: "text"; text: string }
   | { type: "discard" }
-  | { type: "status"; status: "searching" | "reading"; query?: string }
+  | { type: "status"; status: "searching" | "reading" | "writing"; query?: string }
+  | { type: "draft"; draft: EviDraft }
   | { type: "sources"; sources: EviSource[] }
 
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } }

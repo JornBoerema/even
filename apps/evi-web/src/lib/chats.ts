@@ -5,11 +5,25 @@ import { API_URL, ApiError, api, requestHeaders } from "./api"
 export type ChatSummary = { id: string; title: string; updatedAt: string }
 /** A mail Evi found or read; the answer points at it as [n]. */
 export type ChatSource = { n: number; messageId: string; accountId: string; subject: string; from: string; date: string }
+/** A mail Evi wrote for the person to send from the conversation (EviDraft in the API). */
+export type ChatDraft = {
+  id: string
+  accountId: string
+  from: string
+  to: { name: string | null; email: string }[]
+  cc: { name: string | null; email: string }[]
+  subject: string
+  body: string
+  reply?: { messageId: string; providerMessageId: string; threadId: string }
+  status: "draft" | "sent"
+  sentAt?: string
+}
 export type ChatMessage = {
   id: string
   role: "user" | "assistant"
   content: string
   sources?: ChatSource[]
+  drafts?: ChatDraft[]
   createdAt: string
 }
 export type ChatData = { chat: { id: string; title: string }; messages: ChatMessage[] }
@@ -68,8 +82,9 @@ export type Reply = {
   status: "waiting" | "writing" | "failed" | "stopped"
   text: string
   /** What Evi is looking up before it answers. */
-  activity?: { kind: "searching" | "reading"; query?: string }
+  activity?: { kind: "searching" | "reading" | "writing"; query?: string }
   sources?: ChatSource[]
+  drafts?: ChatDraft[]
   error?: string
 }
 
@@ -77,7 +92,8 @@ export type Reply = {
 type ReplyEvent =
   | { type: "text"; text: string }
   | { type: "discard" }
-  | { type: "status"; status: "searching" | "reading"; query?: string }
+  | { type: "status"; status: "searching" | "reading" | "writing"; query?: string }
+  | { type: "draft"; draft: ChatDraft }
   | { type: "sources"; sources: ChatSource[] }
 
 /**
@@ -162,6 +178,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
   let text = ""
   let sources: ChatSource[] | undefined
   let activity: Reply["activity"]
+  const drafts: ChatDraft[] = []
   const answer = (): ChatMessage => {
     const cited = renumberSources(text.trim(), sources)
     return {
@@ -169,6 +186,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       role: "assistant",
       content: cited.text,
       ...(cited.sources.length ? { sources: cited.sources } : {}),
+      ...(drafts.length ? { drafts: [...drafts] } : {}),
       createdAt: now(),
     }
   }
@@ -195,6 +213,10 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       } else if (event.type === "discard") text = ""
       else if (event.type === "status") activity = { kind: event.status, query: event.query }
       else if (event.type === "sources") sources = event.sources
+      else if (event.type === "draft") {
+        drafts.push(event.draft)
+        activity = undefined
+      }
     }
     for (;;) {
       const { done, value } = await reader.read()
@@ -203,22 +225,22 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
       const lines = buffer.split("\n")
       buffer = lines.pop() ?? ""
       for (const line of lines) handle(line)
-      setReply(id, { status: text ? "writing" : "waiting", text, activity, sources })
+      setReply(id, { status: text || drafts.length ? "writing" : "waiting", text, activity, sources, drafts: [...drafts] })
     }
     handle(buffer)
-    if (!text.trim()) throw new Error("empty")
+    if (!text.trim() && drafts.length === 0) throw new Error("empty")
     appendMessage(client, id, answer())
     setReply(id, null)
   } catch (error) {
     if (controller.signal.aborted) {
       // What was written so far stays, here as on the server.
-      if (text.trim()) {
+      if (text.trim() || drafts.length) {
         appendMessage(client, id, answer())
         setReply(id, null)
       } else setReply(id, { status: "stopped", text: "" })
     } else {
       const message = error instanceof ApiError ? error.message : undefined
-      if (text.trim()) appendMessage(client, id, answer())
+      if (text.trim() || drafts.length) appendMessage(client, id, answer())
       setReply(id, { status: "failed", text: "", error: message })
     }
   } finally {
@@ -231,4 +253,23 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
 /** Forgets an ended answer's note (failed, stopped), once something new happens. */
 export const clearReply = (id: string) => {
   if (!controllers.has(id)) setReply(id, null)
+}
+
+/** A draft that went out: shown as sent here at once, and kept so on the server. */
+export function markDraftSent(client: QueryClient, chatId: string, sent: ChatDraft) {
+  const done: ChatDraft = { ...sent, status: "sent", sentAt: now() }
+  client.setQueryData<ChatData>(chatKey(chatId), (data) =>
+    data
+      ? {
+          ...data,
+          messages: data.messages.map((message) =>
+            message.drafts?.some((draft) => draft.id === sent.id)
+              ? { ...message, drafts: message.drafts.map((draft) => (draft.id === sent.id ? done : draft)) }
+              : message
+          ),
+        }
+      : data
+  )
+  const { id: _id, status: _status, sentAt: _sentAt, reply: _reply, ...fields } = done
+  return api(`/api/evi/chats/${chatId}/drafts/${sent.id}/sent`, { method: "POST", body: JSON.stringify(fields) })
 }
