@@ -83,3 +83,74 @@ export function useDesktopApp(): DesktopApp | null {
     [version, ready, language]
   )
 }
+
+/** The screen a too-old version shows instead of the apps. */
+const REQUIRED_TEXTS = {
+  en: {
+    title: "Even needs an update",
+    help: "This version is too old to work with your mail, tasks and notes.",
+    downloading: "Downloading the update…",
+    restart: "Restart to update",
+    restarting: "Restarting…",
+  },
+  nl: {
+    title: "Even heeft een update nodig",
+    help: "Deze versie is te oud om met je mail, taken en notities te werken.",
+    downloading: "De update wordt gedownload…",
+    restart: "Herstart om bij te werken",
+    restarting: "Herstarten…",
+  },
+}
+
+const REQUIRED = "even:update-required"
+let required = false
+
+/** The API answered that this version is too old: the window shows only the update from here on. */
+export function requireUpdate() {
+  required = true
+  window.dispatchEvent(new Event(REQUIRED))
+}
+
+/** Whether this version is too old to go on, so the apps make way for the update. */
+export function useUpdateRequired() {
+  const [value, setValue] = useState(required)
+  useEffect(() => {
+    const listener = () => setValue(true)
+    window.addEventListener(REQUIRED, listener)
+    // One asked for before this mounted.
+    if (required) setValue(true)
+    return () => window.removeEventListener(REQUIRED, listener)
+  }, [])
+  return value
+}
+
+/** How often to look again while the update isn't there yet, or the computer is offline. */
+const RETRY_EVERY = 30_000
+
+/**
+ * The update a too-old version needs: downloads it, looking again until it is
+ * there, and installs it when asked.
+ */
+export function useRequiredUpdate() {
+  const [ready, setReady] = useState<string | null>(null)
+  const language = useCurrentLanguage()
+  useEffect(() => {
+    if (ready) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const look = () =>
+      check()
+        .catch(() => null)
+        .then((found) => {
+          if (stopped) return
+          if (found) setReady(found)
+          else timer = setTimeout(look, RETRY_EVERY)
+        })
+    void look()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [ready])
+  return { ready, install, texts: REQUIRED_TEXTS[language] ?? REQUIRED_TEXTS.en }
+}

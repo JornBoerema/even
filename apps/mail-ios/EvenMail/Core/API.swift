@@ -79,11 +79,15 @@ enum API {
 
     struct Empty: Codable {}
 
+    /// Which app this is and in which version, so the API can refuse one that is too old (426).
+    static let client = "ios/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0")"
+
     static func request(_ path: String, method: String = "GET", body: (any Encodable)? = nil, token: String? = Keychain.token) -> URLRequest {
         var request = URLRequest(url: URL(string: baseURL.absoluteString + path)!)
         request.httpMethod = method
         request.setValue(origin, forHTTPHeaderField: "Origin")
         request.setValue(Prefs.shared.languageCode, forHTTPHeaderField: "Accept-Language")
+        request.setValue(client, forHTTPHeaderField: "X-Even-Client")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let organizationId { request.setValue(organizationId, forHTTPHeaderField: "X-Even-Organization") }
         if let body {

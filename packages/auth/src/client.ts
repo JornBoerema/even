@@ -38,7 +38,26 @@ export function clearSessionToken() {
  */
 export function authHeaders(): Record<string, string> {
   const token = isDesktop() ? storedToken() : null
-  return token ? { Authorization: `Bearer ${token}` } : {}
+  return { ...(client ? { "X-Even-Client": client } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+}
+
+let client: string | null = null
+
+/**
+ * Says which app this is and in which version (`desktop/0.1.44`, `web/61`) with
+ * every request, and calls `onUpdateRequired` when the API answers that this
+ * version is too old (426). Called once, before the app mounts.
+ */
+export function identifyClient(name: string, onUpdateRequired: () => void) {
+  client = name
+  // Every request goes through fetch, whichever helper made it, so here is
+  // the one place that sees each answer.
+  const plain = window.fetch.bind(window)
+  window.fetch = async (...request) => {
+    const response = await plain(...request)
+    if (response.status === 426) onUpdateRequired()
+    return response
+  }
 }
 
 /** The apps in the Even web app, each under its own path: app.jornboerema.nl/evi, /mail, /todo, /notes, /plan. */

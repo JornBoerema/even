@@ -1,12 +1,13 @@
-import { Component, useEffect, type ReactNode } from "react"
+import { Component, useEffect, useState, type ReactNode } from "react"
 import { authClient } from "@even/todo-web/embed"
 import { EvenShell } from "@even/shell/shell"
 import { hideSplash } from "@even/shell/splash"
+import { Button } from "@even/ui/components/button"
 import { Toaster } from "@even/ui/components/sonner"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { forgetMailOnDisk } from "./mail-storage"
 import { SignIn } from "./sign-in"
-import { useDesktopApp } from "./updates"
+import { useDesktopApp, useRequiredUpdate, useUpdateRequired } from "./updates"
 import { useWindowDragging } from "./window"
 
 const isMac = navigator.userAgent.includes("Mac")
@@ -15,6 +16,36 @@ const isMac = navigator.userAgent.includes("Mac")
 function Apps() {
   const desktop = useDesktopApp()
   return <EvenShell desktop={desktop} />
+}
+
+/**
+ * Instead of the apps when the API no longer answers this version: nothing
+ * else works, so the update is all there is to do.
+ */
+function UpdateRequired() {
+  const { ready, install, texts } = useRequiredUpdate()
+  const [restarting, setRestarting] = useState(false)
+  useEffect(hideSplash, [])
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center" data-tauri-drag-region>
+      <p className="font-medium">{texts.title}</p>
+      <p className="max-w-sm text-sm text-muted-foreground">{texts.help}</p>
+      {ready ? (
+        <Button
+          className="mt-3"
+          disabled={restarting}
+          onClick={() => {
+            setRestarting(true)
+            void install().catch(() => setRestarting(false))
+          }}
+        >
+          {restarting ? texts.restarting : texts.restart}
+        </Button>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">{texts.downloading}</p>
+      )}
+    </div>
+  )
 }
 
 function Gate() {
@@ -65,11 +96,10 @@ class Crash extends Component<{ children: ReactNode }, { error: Error | null }> 
 
 export function Desktop() {
   useWindowDragging()
+  const updateRequired = useUpdateRequired()
   return (
     <ThemeProvider>
-      <Crash>
-        <Gate />
-      </Crash>
+      <Crash>{updateRequired ? <UpdateRequired /> : <Gate />}</Crash>
       <Toaster position="bottom-right" closeButton />
     </ThemeProvider>
   )

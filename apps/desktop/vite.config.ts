@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv } from "vite"
@@ -17,13 +18,16 @@ const DEVELOPMENT = {
 export default defineConfig(({ mode }) => {
   const env =
     mode === "production" ? PRODUCTION : { ...DEVELOPMENT, ...loadEnv(mode, import.meta.dirname, "VITE_") }
+  // The app's version, told to the API with every request; a development build is never too old.
+  const { version } = JSON.parse(readFileSync(new URL("src-tauri/tauri.conf.json", import.meta.url), "utf8"))
+  const release = { VITE_EVEN_VERSION: mode === "production" ? version : "dev" }
   return {
     plugins: [appAlias("desktop"), react(), tailwindcss()],
     clearScreen: false,
     server: { port: 1430, strictPort: true },
     envPrefix: ["VITE_", "TAURI_ENV_"],
     define: Object.fromEntries(
-      Object.entries(env).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])
+      Object.entries({ ...env, ...release }).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])
     ),
     resolve: shellResolve,
     // Served from disk inside the app, so one large chunk costs nothing.

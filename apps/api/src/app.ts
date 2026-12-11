@@ -18,6 +18,7 @@ import { eviRoutes } from "./evi/routes"
 import { searchRoutes } from "./search/routes"
 import { statsRoutes } from "./stats/routes"
 import { todoRoutes } from "./todo/routes"
+import { CLIENT_HEADER, requireCurrentClient } from "./lib/clients"
 import { ORGANIZATION_HEADER } from "./lib/organization"
 
 export const app = new Hono()
@@ -36,13 +37,15 @@ app.use(
   cors({
     origin: (origin) => (env.trustedOrigins.includes(origin) ? origin : null),
     credentials: true,
-    allowHeaders: ["Content-Type", "Authorization", "Accept-Language", ORGANIZATION_HEADER],
+    allowHeaders: ["Content-Type", "Authorization", "Accept-Language", ORGANIZATION_HEADER, CLIENT_HEADER],
     allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     // The desktop app reads its session token from here after signing in.
     exposeHeaders: ["set-auth-token"],
     maxAge: 600,
   })
 )
+// After cors, so a browser can read the refusal.
+app.use("/api/*", requireCurrentClient)
 
 app.get("/health", (c) => c.json({ ok: true }))
 
