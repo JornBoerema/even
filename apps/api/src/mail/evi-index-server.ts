@@ -151,18 +151,26 @@ export async function afterSync(holder: MailAccount, changed: number) {
 }
 
 const QUOTE_START = [
-  /^(On|Op) .{4,200}(wrote|schreef)\s*:?\s*$/im,
-  /^-{2,}\s*(Original Message|Oorspronkelijk bericht|Forwarded message|Doorgestuurd bericht)\s*-{2,}/im,
+  /^(On|Op) .{4,200}\b(wrote|schreef)\b.{0,200}:?\s*$/im,
+  /^-{2,}\s*(Original Message|Oorspronkelijk bericht)\s*-{2,}/im,
   /^(From|Van):\s.+\n(Sent|Verzonden|Date|Datum):\s/im,
 ]
+const FORWARD_MARK = /^-{2,}\s*(Forwarded message|Doorgestuurd bericht|Begin forwarded message|Begin doorgestuurd bericht)\s*:?\s*-{0,}/im
+const FORWARD_SUBJECT = /^\s*(fwd?|fw|doorst|wg|tr)\s*:/i
 
-/** A message's own words: no quoted history (it is kept with the message it came from), no long runs of blank lines. */
-export function messageText(message: Pick<MailThreadMessage, "text" | "html">) {
+/**
+ * A message's own words: no quoted history (it is kept with the message it came
+ * from), no long runs of blank lines. A forwarded mail keeps what it forwards:
+ * that is its content, and it isn't in the mailbox anywhere else.
+ */
+export function messageText(message: Pick<MailThreadMessage, "text" | "html">, subject = "") {
   let text = (message.text?.trim() || htmlToText(message.html ?? "")).replace(/\r/g, "")
-  for (const pattern of QUOTE_START) {
-    const match = pattern.exec(text)
-    if (match && match.index > 0) text = text.slice(0, match.index)
-  }
+  const forwarded = FORWARD_SUBJECT.test(subject) || FORWARD_MARK.test(text)
+  if (!forwarded)
+    for (const pattern of QUOTE_START) {
+      const match = pattern.exec(text)
+      if (match && match.index > 0) text = text.slice(0, match.index)
+    }
   return text
     // Leftovers of HTML mail: conditional comments for Outlook, invisible spacers.
     .replace(/<!--[\s\S]*?-->|<!\[endif\]-->|<!--\[if[^\]]*\]>/g, "")
@@ -170,7 +178,8 @@ export function messageText(message: Pick<MailThreadMessage, "text" | "html">) {
     // A tracking link says nothing but where it goes.
     .replace(/<?(https?:\/\/[^\s<>"]+)>?/g, (_, url: string) => (url.length > 80 ? `${url.slice(0, url.indexOf("/", 8) + 1 || 40)}…` : url))
     .split("\n")
-    .filter((line) => !line.startsWith(">"))
+    // Quoted lines: dropped from a reply, unquoted in a forward.
+    .flatMap((line) => (!line.startsWith(">") ? [line] : forwarded ? [line.replace(/^(>\s?)+/, "")] : []))
     .join("\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -270,7 +279,7 @@ export async function indexRound(holderId: string): Promise<EviIndexRound> {
   for (const result of read) {
     if (!result.messages) continue
     readThreads.add(result.key)
-    for (const message of result.messages) bodies.set(message.id, messageText(message))
+    for (const message of result.messages) bodies.set(message.id, messageText(message, message.subject))
   }
   const ready = pending.filter((message) =>
     message.thread_id ? readThreads.has(`${message.account_id}\u0000${message.thread_id}`) : true

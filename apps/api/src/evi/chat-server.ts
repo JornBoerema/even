@@ -116,7 +116,23 @@ export async function deleteChat(userId: string, chatId: string) {
 
 type Reach = { readsMail: boolean; senders: EviSender[]; workspace: boolean }
 
-function systemPrompt(name: string, language: Language, timeZone: string, reach: Reach) {
+const DUTCH = new Set("de het een en is ik je jij u mijn die dat niet wel maar ook kun kan wil zou moet wat waar wie hoe waarom heb hebt heeft zijn er op in naar van voor met om bij staat gewoon graag even dan nog geen zet zetten afspraak".split(" "))
+const ENGLISH = new Set("the a an and is i you your my that this not but also can could would should what where who how why have has are there on in to of for with at just please then still no put appointment".split(" "))
+
+/** The language of what the person just wrote, when its words say so clearly. */
+export function languageOf(text: string): Language | null {
+  let dutch = 0
+  let english = 0
+  for (const word of text.toLowerCase().match(/[a-z\u00e0-\u00ff']+/g) ?? []) {
+    if (DUTCH.has(word)) dutch++
+    if (ENGLISH.has(word)) english++
+  }
+  if (dutch > english) return "nl"
+  if (english > dutch) return "en"
+  return null
+}
+
+function systemPrompt(name: string, language: Language, timeZone: string, reach: Reach, replyIn: Language | null) {
   const now = new Date()
   const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone }).format(now)
   const isoToday = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(now)
@@ -150,7 +166,9 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
         ]
       : []),
     "Be warm, direct and genuinely useful. Answer the question first; keep it short unless more detail is asked for or truly helps.",
-    `Write in the language the person writes in; when that is unclear, in ${LANGUAGE_NAMES[language]}.`,
+    replyIn
+      ? `Always answer in ${LANGUAGE_NAMES[replyIn]}, the language of their last message, even when mails, tool results or earlier answers are in another language.`
+      : `Always answer in the language of their last message, even when mails, tool results or earlier answers are in another language; when that is unclear, in ${LANGUAGE_NAMES[language]}.`,
     "Use Markdown where it helps reading: short paragraphs, lists for steps or options, **bold** sparingly, tables only for real comparisons, fenced code blocks with a language for code.",
     "Don't start with a heading for short answers. Never invent facts, sources, links or numbers; say when you're unsure.",
   ].join(" ")
@@ -301,9 +319,11 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
     select: { role: true, content: true, sources: true, widgets: true },
   })
   const reach = { readsMail: accountIds.length > 0, senders, workspace: Boolean(viewer) }
+  const past = history(stored)
+  const lastQuestion = past.at(-1)?.role === "user" ? past.at(-1)!.content : ""
   const conversation: ModelMessage[] = cached([
-    { role: "system", content: systemPrompt(input.userName, input.language, input.timeZone, reach) },
-    ...history(stored),
+    { role: "system", content: systemPrompt(input.userName, input.language, input.timeZone, reach, languageOf(lastQuestion)) },
+    ...past,
   ])
   if (conversation.at(-1)?.role !== "user") throw new EviChatNotFoundError()
 
