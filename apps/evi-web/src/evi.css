@@ -169,25 +169,6 @@
   padding: 36px 24px 28px;
 }
 
-.evi-narrow-new {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  color: var(--muted-foreground);
-  background: var(--background);
-  box-shadow: 0 0 0 1px var(--sidebar-border);
-}
-.evi-narrow-new > svg {
-  width: 15px;
-  height: 15px;
-}
-
 /* ---------- Greeting ---------- */
 .evi-greeting {
   display: flex;

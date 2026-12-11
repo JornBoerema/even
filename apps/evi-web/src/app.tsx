@@ -1,8 +1,6 @@
 import { useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { toast } from "sonner"
-import { PencilEdit02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@even/ui/components/empty"
@@ -76,12 +74,6 @@ export function Root() {
       />
       <main className="evi-main">
         <section className="floating-panel evi-panel">
-          {/* Without the sidebar (a narrow window), a new conversation starts here. */}
-          {chatId && (
-            <button type="button" className="evi-narrow-new lg:hidden" aria-label={t.shell.newChat} onClick={startNew}>
-              <HugeiconsIcon icon={PencilEdit02Icon} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
           {isNoAccess(chats.error) ? (
             <NoAccess />
           ) : (
