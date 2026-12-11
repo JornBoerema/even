@@ -1,8 +1,9 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { toast } from "sonner"
 import { Button } from "@even/ui/components/button"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
+import { shortcutOf } from "@even/ui/lib/shortcuts"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@even/ui/components/empty"
 import { EviFace } from "@/components/face"
 import { Conversation } from "@/components/conversation"
@@ -57,6 +58,18 @@ export function Root() {
     setDraftUsed(false)
     navigate("/")
   }
+
+  // Which key starts one, the person chooses in the settings (C by default).
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (event.repeat || (event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=menu]"))) return
+      if (shortcutOf(event, ["evi.new"]) !== "evi.new") return
+      event.preventDefault()
+      startNew()
+    }
+    window.addEventListener("keydown", keydown)
+    return () => window.removeEventListener("keydown", keydown)
+  })
 
   return (
     <div className="workspace-shell evi-shell max-lg:grid-cols-[minmax(0,1fr)]!">

@@ -9,6 +9,7 @@ import {
 } from "@even/ui/components/dropdown-menu"
 import { EviIcon } from "@even/ui/components/evi"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
+import { useShortcutHint } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { useReply, type ChatSummary } from "@/lib/chats"
@@ -142,6 +143,7 @@ export function EviSidebar({
   onDelete: (id: string) => void
 }) {
   const { t } = useI18n()
+  const newHint = useShortcutHint("evi.new")
   // Conversations that turn up after the list first showed slide in; the first ones don't.
   const known = useRef<Set<string> | null>(null)
   if (known.current === null && !loading) known.current = new Set(chats.map((chat) => chat.id))
@@ -149,7 +151,7 @@ export function EviSidebar({
   return (
     <aside className="list-sidebar evi-sidebar max-lg:hidden!" aria-label={t.shell.sidebar}>
       <ShellSidebarHead fallback={<Brand />}>
-        <ShellNewButton label={t.shell.newChat} selected={activeId === null} onClick={onNew} />
+        <ShellNewButton label={t.shell.newChat} shortcut={newHint} selected={activeId === null} onClick={onNew} />
       </ShellSidebarHead>
       <nav className="list-navigation evi-chats scroll-fade" aria-label={t.shell.sidebar}>
         {!loading && chats.length === 0 && <p className="evi-sidebar-empty">{t.shell.empty}</p>}

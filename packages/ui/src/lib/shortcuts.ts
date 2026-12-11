@@ -10,7 +10,7 @@ import * as React from "react"
  * "space", "arrowleft". "mod" is ⌘ on a Mac and Ctrl elsewhere.
  */
 
-export type ShortcutGroup = "general" | "mail" | "todo" | "notes" | "plan"
+export type ShortcutGroup = "general" | "evi" | "mail" | "todo" | "notes" | "plan"
 
 type Definition = { group: ShortcutGroup; keys: string[] }
 
@@ -28,6 +28,8 @@ const DEFINITIONS = {
   "general.app.todo": { group: "general", keys: appKeys(3) },
   "general.app.notes": { group: "general", keys: appKeys(4) },
   "general.app.plan": { group: "general", keys: appKeys(5) },
+
+  "evi.new": { group: "evi", keys: ["c"] },
 
   "mail.compose": { group: "mail", keys: ["c"] },
   "mail.search": { group: "mail", keys: ["/"] },
@@ -76,7 +78,7 @@ export type ShortcutBindings = Record<ShortcutId, string[]>
 const IDS = Object.keys(DEFINITIONS) as ShortcutId[]
 const definition = (id: ShortcutId): Definition => DEFINITIONS[id]
 
-export const SHORTCUT_GROUPS: ShortcutGroup[] = ["general", "mail", "todo", "notes", "plan"]
+export const SHORTCUT_GROUPS: ShortcutGroup[] = ["general", "evi", "mail", "todo", "notes", "plan"]
 export const shortcutsIn = (group: ShortcutGroup) => IDS.filter((id) => definition(id).group === group)
 export const defaultShortcut = (id: ShortcutId) => definition(id).keys
 
@@ -340,7 +342,7 @@ type Words = { groups: Record<ShortcutGroup, string>; actions: Record<ShortcutId
 
 export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
   en: {
-    groups: { general: "General", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
+    groups: { general: "General", evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
     actions: {
       "general.search": "Search",
       "general.settings": "Open settings",
@@ -351,6 +353,7 @@ export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
       "general.app.todo": "Go to Tasks",
       "general.app.notes": "Go to Notes",
       "general.app.plan": "Go to Calendar",
+      "evi.new": "New conversation",
       "mail.compose": "New message",
       "mail.search": "Search",
       "mail.shortcuts": "Show all shortcuts",
@@ -389,7 +392,7 @@ export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
     },
   },
   nl: {
-    groups: { general: "Algemeen", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
+    groups: { general: "Algemeen", evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
     actions: {
       "general.search": "Zoeken",
       "general.settings": "Instellingen openen",
@@ -400,6 +403,7 @@ export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
       "general.app.todo": "Naar Taken",
       "general.app.notes": "Naar Notities",
       "general.app.plan": "Naar Agenda",
+      "evi.new": "Nieuw gesprek",
       "mail.compose": "Nieuw bericht",
       "mail.search": "Zoeken",
       "mail.shortcuts": "Alle sneltoetsen tonen",
