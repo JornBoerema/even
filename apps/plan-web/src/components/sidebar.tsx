@@ -15,6 +15,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@even/ui/components/dropdown-menu"
 import { cn } from "@even/ui/lib/utils"
@@ -24,6 +25,9 @@ import { useI18n } from "@/i18n"
 import { accountColor, calendarKey, connectCalendar, eventKey, useDeviceCalendars, useIcloudAccounts } from "@/lib/calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
+
+/** Filled marks weigh more than the app's line icons: smaller and quieter than the names beside them. */
+const MARK = "size-3.5 text-muted-foreground"
 
 export function Brand() {
   return (
@@ -254,19 +258,20 @@ export function PlanSidebar({
                   <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>{t.sidebar.addMailbox}</DropdownMenuLabel>
                 <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>
-                  <ProviderLogo provider="microsoft" mono />
+                  <ProviderLogo provider="microsoft" mono className={MARK} />
                   {t.sidebar.outlook}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>
-                  <ProviderLogo provider="google" mono />
+                  <ProviderLogo provider="google" mono className={MARK} />
                   {t.sidebar.gmail}
                 </DropdownMenuItem>
                 {/* One way in for Apple: on a Mac the system's own calendars, elsewhere iCloud with a password. */}
                 {!device.shown && (
                   <DropdownMenuItem onSelect={() => (device.offered ? void device.add(t.connect) : onConnectApple())}>
-                    <ProviderLogo provider="apple" mono />
+                    <ProviderLogo provider="apple" mono className={MARK} />
                     {t.sidebar.apple}
                   </DropdownMenuItem>
                 )}
