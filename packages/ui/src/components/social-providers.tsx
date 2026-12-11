@@ -41,7 +41,8 @@ export function ProviderLogo({
       </svg>
     );
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
+    // The drawing leaves room around itself; this box is the mark's own, so it stands as tall as the others.
+    <svg viewBox="0.1 1.6 21 21" aria-hidden="true" className={className} fill="currentColor">
       <path d="M16.37 12.74c-.03-2.65 2.16-3.92 2.26-3.98-1.23-1.8-3.15-2.05-3.83-2.08-1.63-.17-3.18.96-4.01.96-.83 0-2.1-.94-3.46-.91-1.78.03-3.42 1.03-4.34 2.62-1.85 3.21-.47 7.96 1.33 10.56.88 1.27 1.93 2.7 3.3 2.65 1.33-.05 1.83-.86 3.43-.86 1.6 0 2.05.86 3.46.83 1.43-.03 2.33-1.29 3.2-2.57 1.01-1.47 1.42-2.9 1.45-2.97-.03-.01-2.77-1.06-2.79-4.25ZM13.74 4.96c.73-.89 1.22-2.11 1.09-3.34-1.05.04-2.33.7-3.08 1.58-.67.78-1.27 2.03-1.11 3.23 1.18.09 2.37-.6 3.1-1.47Z" />
     </svg>
   );
