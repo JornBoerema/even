@@ -453,7 +453,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
                 ? { type: "status", status: "reading" }
                 : { type: "status", status: "searching", query: typeof args.query === "string" ? args.query : "" }
             )
-            const output = await runMailTool(call.function.name, call.function.arguments, { accountIds, sources }).catch(
+            const output = await runMailTool(call.function.name, call.function.arguments, { userId: input.userId, accountIds, sources }).catch(
               (error: unknown) => {
                 report("Evi mail tool failed", error)
                 return "Looking this up failed. Answer with what you have, and say the mail could not be searched."

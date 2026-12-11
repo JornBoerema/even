@@ -278,7 +278,16 @@ export async function indexRound(holderId: string): Promise<EviIndexRound> {
   if (ready.length === 0) return { done: false, rateLimited, indexed: 0 }
 
   const contents = ready.map((message) => compose(message, bodies.get(message.provider_message_id) ?? ""))
-  const vectors = await embed(contents.map((content) => content.slice(0, MAX_EMBEDDED)))
+  // Reading a mailbox counts towards the allowance of whoever connected it first.
+  const payer = await db.mailConnection.findFirst({
+    where: { accountId: { in: family.map((member) => member.id) } },
+    orderBy: { createdAt: "asc" },
+    select: { userId: true },
+  })
+  const vectors = await embed(
+    contents.map((content) => content.slice(0, MAX_EMBEDDED)),
+    payer ? { userId: payer.userId, feature: "evi" } : null
+  )
   await db.$executeRaw`
     insert into mail_texts (message_id, account_id, content, embedding)
     select * from unnest(

@@ -31,7 +31,7 @@
         <p class="intro">
           In Dutch: <em>verwerkersovereenkomst</em>. This agreement applies when a business or
           other organisation uses the Even apps for its people, and so has Even process personal
-          data on its behalf, as Article 28 of the GDPR requires. Last updated 15 November 2026.
+          data on its behalf, as Article 28 of the GDPR requires. Last updated 11 December 2026.
         </p>
       </header>
 
@@ -175,8 +175,9 @@
           <li>Vercel (servers in Frankfurt; company in the United States): runs the app and the API.</li>
           <li>Neon (Frankfurt; company in the United States): the database, and the signal that tells an open app something changed.</li>
           <li>Google and Microsoft: the connected mailboxes themselves, which stay with them under the customer's own agreement with them.</li>
-          <li>OpenRouter and Anthropic (United States): the AI features, only for the conversation a member is looking at, without keeping it or training on it; each feature can be turned off.</li>
-          <li>Trigger.dev: the timer for snoozed mail and mail sent later. It sees no mail.</li>
+          <li>OpenRouter and Anthropic (United States): the AI features and the assistant Evi, only for what a member is looking at or asks Evi about, without keeping it or training on it; each mail feature can be turned off, and Evi reads a mailbox only when it is allowed to.</li>
+          <li>Voyage AI, part of MongoDB (United States): the search index for mailboxes a member lets Evi read, without keeping the text.</li>
+          <li>Trigger.dev: the timer for snoozed mail and mail sent later, and the background work that reads a mailbox for Evi when a member allows it.</li>
           <li>Resend: emails about accounts, invitations and alerts.</li>
           <li>Stripe: payments and invoices for the subscription.</li>
           <li>Sentry (Germany): error reports, without mail contents or who it was.</li>

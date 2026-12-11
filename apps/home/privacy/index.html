@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="How Even mailen handles your data." />
+    <meta name="description" content="How Even handles your data." />
     <link rel="canonical" href="https://www.jornboerema.nl/privacy" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Even" />
     <meta property="og:locale" content="en_GB" />
     <meta property="og:url" content="https://www.jornboerema.nl/privacy" />
-    <meta property="og:title" content="Privacy · Even mailen" />
-    <meta property="og:description" content="How Even mailen handles your data." />
+    <meta property="og:title" content="Privacy · Even" />
+    <meta property="og:description" content="How Even handles your data." />
     <meta property="og:image" content="https://www.jornboerema.nl/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -21,7 +21,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/src/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/style.css" />
-    <title>Privacy · Even mailen</title>
+    <title>Privacy · Even</title>
   </head>
   <body>
     <main>
@@ -29,15 +29,17 @@
         <nav class="crumb" aria-label="Breadcrumb"><a href="/">Even</a> / privacy</nav>
         <h1>Privacy policy</h1>
         <p class="intro">
-          This policy covers <em>Even mailen</em>, an email app that shows the Gmail and
-          Outlook mailboxes you connect to it. Last updated 15 November 2026.
+          This policy covers <em>Even</em>: Even mailen, an email app that shows the Gmail and
+          Outlook mailboxes you connect to it, Even plannen for your calendars, Even doen and
+          Even noteren for tasks and notes, and Evi, the assistant that works with all of them.
+          Last updated 11 December 2026.
         </p>
       </header>
 
       <article class="prose">
         <h2>Who runs it</h2>
         <p>
-          Even mailen is made by Jorn Boerema, a sole proprietorship at Snellingerdijk 30,
+          Even is made by Jorn Boerema, a sole proprietorship at Snellingerdijk 30,
           8431 EN Oosterwolde, the Netherlands, registered with the Dutch Chamber of Commerce
           under number 42064465, VAT number NL005468091B10. Jorn Boerema is responsible for your data under the GDPR. Questions
           and requests can be sent to
@@ -51,11 +53,19 @@
           email address, to show which mailbox is connected. The app only acts on your mail
           when you use it.
         </p>
+        <p>
+          When you connect a calendar, the app may read and change its events and answer
+          invitations, through Google, Microsoft or Apple. Events are read when you open the
+          calendar and are not stored.
+        </p>
 
         <h2>What is stored</h2>
         <ul>
           <li>Your Even account: name, email address and sign-in details.</li>
-          <li>For each connected mailbox: its address, your name and encrypted access tokens.</li>
+          <li>
+            For each connected mailbox or calendar account: its address, your name and encrypted
+            access tokens, or for Apple's iCloud the encrypted app-specific password you gave.
+          </li>
           <li>
             Message details needed for your mail lists, up to a year back: sender, recipients,
             subject, a short preview, date, folder and read status.
@@ -75,21 +85,30 @@
             If you turn on notifications on a phone or tablet: the address Apple gives that
             device for notifications.
           </li>
+          <li>Your tasks and notes, and the lists and boards they are in.</li>
+          <li>
+            Your conversations with Evi, with what Evi made in them (such as a mail written for
+            you to send) and which mails it pointed at.
+          </li>
+          <li>
+            Only for a mailbox you let Evi read (see below): the plain text of its messages, up to
+            a year back, with a search index made from it.
+          </li>
           <li>How much the AI features were used on your account each month, without any mail.</li>
         </ul>
         <p>
-          Message bodies and attachments from your mailbox are not stored. They are fetched from
-          Google or Microsoft when you open a message.
+          Apart from mailboxes you let Evi read, message bodies and attachments are not stored.
+          They are fetched from Google or Microsoft when you open a message.
         </p>
 
         <h2>How your data is used</h2>
         <p>
-          Your data is only used to show you your own mail and carry out what you ask the app
-          to do. It is not sold, not used for advertising, and not used to train AI models.
+          Your data is only used to show you your own mail, calendar, tasks and notes and carry
+          out what you ask the app to do. It is not sold, not used for advertising, and not used to train AI models.
           Nobody reads your mail, unless you ask for help with a problem or the law requires it.
         </p>
         <p>
-          Even mailen's use and transfer of information received from Google APIs adheres to the
+          Even's use and transfer of information received from Google APIs adheres to the
           <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>,
           including the Limited Use requirements.
         </p>
@@ -108,14 +127,39 @@
           your mail is sent to a model.
         </p>
 
+        <h2>Evi</h2>
+        <p>
+          Evi is a conversation with a language model. What you write to Evi, and the earlier
+          messages of that conversation, are sent through OpenRouter to Anthropic's Claude in the
+          same way, and the conversation is kept for you until you delete it.
+        </p>
+        <p>
+          To answer, Evi can look things up for you while you talk with it: your tasks and notes,
+          the events in your calendars, and, only for mailboxes you allow it, your mail. What it
+          looks up is sent to the model as part of that answer. When you ask, Evi adds tasks and
+          writes notes for you; a mail or an event Evi prepares is only sent or added when you
+          press the button for it.
+        </p>
+        <p>
+          Evi reads a mailbox only after you turn that on for it in Evi's settings. The app then
+          keeps the plain text of its messages, up to a year back, and makes a search index from
+          it, so Evi can find the right mail quickly. For that index the text is sent through
+          OpenRouter to Voyage AI (part of MongoDB), which does not keep it. Turning it off
+          deletes the kept text and index at once.
+        </p>
+
         <h2>Who processes it</h2>
         <p>These companies process data for the app, each only for its own part:</p>
         <ul>
-          <li>Google and Microsoft: your mailbox itself, which stays with them.</li>
+          <li>Google, Microsoft and Apple: your mailbox and calendars themselves, which stay with them.</li>
           <li>Vercel: runs the app, in Frankfurt.</li>
           <li>Neon: the database, and the signal that tells an open app something changed.</li>
-          <li>OpenRouter and Anthropic (United States): the AI features described above.</li>
-          <li>Trigger.dev: the timer for snoozed mail and mail sent later. It sees no mail.</li>
+          <li>OpenRouter and Anthropic (United States): the AI features and Evi, described above.</li>
+          <li>Voyage AI, part of MongoDB (United States): the search index for mailboxes you let Evi read.</li>
+          <li>
+            Trigger.dev: the timer for snoozed mail and mail sent later, and the background work
+            that reads a mailbox for Evi when you allow it; only then does it handle mail text.
+          </li>
           <li>Resend: emails about your account.</li>
           <li>
             Stripe: payments, if you take a subscription. Stripe receives your name, email
@@ -155,7 +199,9 @@
         <h2>Deleting your data</h2>
         <p>
           Disconnecting a mailbox removes its tokens and stored details from the app straight
-          away. Deleting your account removes everything linked to it. You can also withdraw
+          away, including any text kept for Evi. Deleting a conversation with Evi removes it.
+          Deleting your account removes everything linked to it; a mailbox nobody else in your
+          organisation uses is removed within a day. You can also withdraw
           access at any time in your
           <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">Google account</a>
           or

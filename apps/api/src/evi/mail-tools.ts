@@ -110,7 +110,7 @@ function describe(row: Row, n: number, excerpt: number) {
 }
 
 /** Matches by meaning and by words merged into one ranking, within the filters. */
-async function search(accountIds: string[], args: Record<string, unknown>) {
+async function search(userId: string, accountIds: string[], args: Record<string, unknown>) {
   const query = text(args.query)
   const from = text(args.from, 100)
   const after = day(args.after)
@@ -130,7 +130,7 @@ async function search(accountIds: string[], args: Record<string, unknown>) {
     return db.$queryRaw<Row[]>`
       select ${columns} from mail_texts t join mail_messages m on m.id = t.message_id
       where ${filters} order by m.received_at desc limit ${limit}`
-  const [vector] = await embed([query], 10_000)
+  const [vector] = await embed([query], { userId, feature: "evi" }, 10_000)
   return db.$queryRaw<Row[]>`
     with found as (
       select m.id, t.embedding <=> ${vectorLiteral(vector!)}::halfvec(1024) as distance,
@@ -154,7 +154,7 @@ async function search(accountIds: string[], args: Record<string, unknown>) {
 export async function runMailTool(
   name: string,
   rawArgs: string,
-  context: { accountIds: string[]; sources: SourceList }
+  context: { userId: string; accountIds: string[]; sources: SourceList }
 ): Promise<string> {
   let args: Record<string, unknown> = {}
   try {
@@ -163,7 +163,7 @@ export async function runMailTool(
     return "The arguments were not valid JSON."
   }
   if (name === "search_mail") {
-    const rows = await search(context.accountIds, args)
+    const rows = await search(context.userId, context.accountIds, args)
     if (rows.length === 0) return "No mail matches. Try other words, fewer filters or a wider period."
     return rows.map((row) => describe(row, context.sources.add(row), EXCERPT)).join("\n\n---\n\n")
   }
