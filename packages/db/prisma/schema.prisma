@@ -37,6 +37,7 @@ model User {
   members                Member[]
   invitations            Invitation[]
   mailConnections        MailConnection[]
+  calendarAccounts       CalendarAccount[]
   mailSignatures         MailSignature[]
   mailUploads            MailUpload[]
   mailOauthStates        MailOauthState[]
@@ -207,6 +208,7 @@ model Organization {
   statuses        WorkspaceStatus[]
   projects        Project[]
   mailConnections MailConnection[]
+  calendarAccounts CalendarAccount[]
 
   @@map("organizations")
 }
@@ -510,6 +512,33 @@ model MailConnection {
   @@unique([accountId, userId, organizationId], map: "mail_connections_account_user_organization_unique")
   @@index([userId, organizationId], map: "mail_connections_user_organization_idx")
   @@map("mail_connections")
+}
+
+/// An iCloud account connected in Even plannen for its calendars. Not a mailbox:
+/// it is read over CalDAV with an app-specific password, and belongs to one
+/// person in one organization.
+model CalendarAccount {
+  id             String            @id
+  userId         String            @map("user_id")
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String            @map("organization_id")
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The Apple Account's address, as typed when connecting.
+  email          String
+  /// The app-specific password, sealed with MAIL_TOKEN_KEY (see @even/mail-core/secrets). Never plaintext.
+  password       String            @map("password_sealed")
+  /// The CalDAV collection holding the calendars, found when connecting.
+  homeUrl        String            @map("home_url")
+  /// The account's own addresses, lower case: which guest of an event is this account.
+  addresses      String[]
+  /// Index into the client's palette, shared with the mailboxes.
+  color          Int               @default(0)
+  status         MailAccountStatus @default(active)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([userId, organizationId, email], map: "calendar_accounts_user_organization_email_unique")
+  @@map("calendar_accounts")
 }
 
 /// A signature the user wrote; mailboxes pick which one they use.

@@ -175,7 +175,7 @@ export function useEventActions() {
 
   const remove = useMutation({
     mutationFn: (input: { ref: EventRef; series: boolean }) =>
-      api("/api/plan/events/delete", { method: "POST", body: JSON.stringify(input) }),
+      api("/api/plan/events/delete", { method: "POST", body: JSON.stringify({ ...input, timeZone }) }),
     onMutate: ({ ref, series }) =>
       // A whole series goes on the next read; one event goes now.
       series ? undefined : cache.change((events) => events.filter((event) => !sameRef(event, ref))),
@@ -241,6 +241,26 @@ export async function connectCalendar(provider: "gmail" | "outlook") {
   } catch (error) {
     toast.error(errorText(error))
   }
+}
+
+/**
+ * Connecting an iCloud account, and taking one out again. Apple has no sign-in
+ * page to go to, so this works the same on the web and in the desktop app.
+ */
+export function useIcloudAccounts() {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["plan"] })
+  const connect = useMutation({
+    mutationFn: (input: { email: string; password: string }) =>
+      api("/api/plan/icloud", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: refresh,
+  })
+  const disconnect = useMutation({
+    mutationFn: (id: string) => api(`/api/plan/icloud/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(errorText(error)),
+  })
+  return { connect, disconnect }
 }
 
 /** The colour an event is drawn in: its calendar's, else its mailbox's. */

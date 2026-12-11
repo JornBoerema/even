@@ -9,7 +9,7 @@ export function isTimeZone(name: string) {
 }
 
 /** How far `timeZone` is ahead of UTC at this instant, in milliseconds. */
-function offsetAt(utcMs: number, timeZone: string) {
+export function offsetAt(utcMs: number, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",

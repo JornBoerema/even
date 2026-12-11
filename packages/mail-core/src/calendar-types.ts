@@ -1,5 +1,6 @@
 /**
- * Even plannen: the calendars of a connected mailbox (Google Calendar, Outlook).
+ * Even plannen: the calendars of a connected mailbox (Google Calendar, Outlook)
+ * or of an iCloud account.
  * Events are read from the provider when asked for and never stored. Shared by
  * the API and the app.
  */
@@ -99,10 +100,13 @@ export type CalendarEventInput = {
 
 export type CalendarAccountState = "ok" | "needs_access" | "reauth" | "failed"
 
-/** A mailbox as the calendar app lists it, with its calendars once it may read them. */
+/** Where calendars come from: a connected mailbox, or an iCloud account connected for its calendars alone. */
+export type CalendarProviderId = "gmail" | "outlook" | "icloud"
+
+/** A mailbox (or iCloud account) as the calendar app lists it, with its calendars once it may read them. */
 export type CalendarAccountView = {
   id: string
-  provider: "gmail" | "outlook"
+  provider: CalendarProviderId
   email: string
   color: number
   state: CalendarAccountState

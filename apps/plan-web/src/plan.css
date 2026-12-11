@@ -130,6 +130,10 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
+/* The row stays as low as one without a menu. */
+.plan-account-menu {
+  margin: -4px -6px -4px 0;
+}
 .plan-calendar-toggle {
   display: flex;
   align-items: center;

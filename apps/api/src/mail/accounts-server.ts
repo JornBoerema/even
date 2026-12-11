@@ -58,7 +58,7 @@ function providerFor(id: MailProviderId, options?: MailboxOptions): MailProvider
     : createOutlookProvider(credentials(id), options)
 }
 
-function tokenKey() {
+export function tokenKey() {
   const hex = process.env.MAIL_TOKEN_KEY
   if (!hex) throw new MailNotConfiguredError("MAIL_TOKEN_KEY")
   return parseTokenKey(hex)

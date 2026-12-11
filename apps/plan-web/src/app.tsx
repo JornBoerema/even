@@ -19,6 +19,7 @@ import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { useSearchCommands } from "@even/ui/components/shell-search"
 import { useLocation, useNavigate } from "react-router"
 import { cn } from "@even/ui/lib/utils"
+import { AppleConnectDialog } from "@/components/apple-connect"
 import { EventDetails, EventForm, movedInput, type PanelState } from "@/components/event-panel"
 import { EventPopover } from "@/components/event-popover"
 import { MonthGrid } from "@/components/month-grid"
@@ -104,7 +105,7 @@ function NoAccess() {
   )
 }
 
-function NoCalendars({ allow }: { allow: { provider: "gmail" | "outlook" }[] }) {
+function NoCalendars({ allow, onConnectApple }: { allow: unknown[]; onConnectApple: () => void }) {
   const t = useI18n().t.empty
   return (
     <Empty className="plan-empty">
@@ -121,6 +122,9 @@ function NoCalendars({ allow }: { allow: { provider: "gmail" | "outlook" }[] }) 
           <Button variant="outline" onClick={() => void connectCalendar("gmail")}>
             {t.google}
           </Button>
+          <Button variant="outline" onClick={onConnectApple}>
+            {t.apple}
+          </Button>
         </div>
       </EmptyContent>
     </Empty>
@@ -134,6 +138,9 @@ function PlanApp() {
   const [kind, setKindState] = useState<ViewKind>(storedView)
   const [date, setDate] = useState(() => startOfDay(new Date()))
   const [panel, setPanel] = useState<PanelState | null>(null)
+  // The iCloud dialog: open for a new account, or for one whose password stopped working.
+  const [apple, setApple] = useState<{ email?: string } | null>(null)
+  const connectApple = useCallback((email?: string) => setApple({ email }), [])
   const setKind = useCallback((next: ViewKind) => {
     setKindState(next)
     try {
@@ -282,6 +289,7 @@ function PlanApp() {
           setDate(startOfDay(new Date(event.allDay ? `${event.start}T00:00` : event.start)))
           setPanel({ mode: "view", event })
         }}
+        onConnectApple={connectApple}
         selectedKey={selectedKey}
       />
       <main className="plan-main">
@@ -348,7 +356,7 @@ function PlanApp() {
             ) : isNoAccess(accountsQuery.error) ? (
               <NoAccess />
             ) : !readable ? (
-              <NoCalendars allow={needsAccess} />
+              <NoCalendars allow={needsAccess.filter((account) => account.provider !== "icloud")} onConnectApple={connectApple} />
             ) : kind === "month" ? (
               <MonthGrid
                 days={days}
@@ -402,6 +410,7 @@ function PlanApp() {
           )}
         </div>
       </main>
+      {apple && <AppleConnectDialog email={apple.email} onClose={() => setApple(null)} />}
     </div>
   )
 }

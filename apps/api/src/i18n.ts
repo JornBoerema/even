@@ -88,6 +88,7 @@ const en = {
   calendarReadOnly: "You can't add or change events in this calendar.",
   calendarNoAccess: "Even plannen may not see this calendar yet. Allow it under Calendars.",
   calendarFailed: "The calendar didn't respond. Please try again in a minute.",
+  icloudRejected: "Apple didn't accept this address and password. Use an app-specific password, not the one you sign in with.",
   // Connections
   connectionGone: "Moneybird isn't connected. Connect it in Settings → Connections.",
   moneybirdNotConfigured: "The Moneybird connection isn't set up on this server yet.",
@@ -181,6 +182,7 @@ const nl: Record<MessageKey, string> = {
   calendarReadOnly: "In deze agenda kun je geen afspraken maken of wijzigen.",
   calendarNoAccess: "Even plannen mag deze agenda nog niet zien. Sta het toe onder Agenda's.",
   calendarFailed: "De agenda reageert niet. Probeer het over een minuut opnieuw.",
+  icloudRejected: "Apple accepteert dit adres en wachtwoord niet. Gebruik een app-specifiek wachtwoord, niet het wachtwoord waarmee je inlogt.",
   connectionGone: "Moneybird is niet gekoppeld. Koppel het bij Instellingen → Koppelingen.",
   moneybirdNotConfigured: "De koppeling met Moneybird is op deze server nog niet ingesteld.",
   moneybirdReconnect: "Moneybird accepteert deze koppeling niet meer. Koppel het opnieuw bij Instellingen → Koppelingen.",

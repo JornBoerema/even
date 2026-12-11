@@ -1,6 +1,14 @@
 import { useState } from "react"
-import { Add01Icon, Alert02Icon, ArrowLeft01Icon, ArrowRight01Icon, Calendar03Icon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  Alert02Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Calendar03Icon,
+  MoreHorizontalIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 import type { CalendarAccountView, CalendarEvent, CalendarView } from "@even/mail-core/calendar-types"
 import { Button } from "@even/ui/components/button"
 import {
@@ -12,7 +20,7 @@ import {
 import { cn } from "@even/ui/lib/utils"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
-import { accountColor, calendarKey, connectCalendar, eventKey } from "@/lib/calendar"
+import { accountColor, calendarKey, connectCalendar, eventKey, useIcloudAccounts } from "@/lib/calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
 
@@ -91,17 +99,41 @@ function AccountCalendars({
   account,
   isShown,
   onToggle,
+  onConnectApple,
 }: {
   account: CalendarAccountView
   isShown: (calendar: CalendarView) => boolean
   onToggle: (calendar: CalendarView) => void
+  onConnectApple: (email?: string) => void
 }) {
-  const t = useI18n().t.sidebar
+  const { t: all } = useI18n()
+  const t = all.sidebar
+  const { disconnect } = useIcloudAccounts()
+  // An iCloud account has no sign-in page to return to: its password is asked for here.
+  const apple = account.provider === "icloud"
+  const again = () => (account.provider === "icloud" ? onConnectApple(account.email) : void connectCalendar(account.provider))
   return (
     <div className="plan-account">
       <div className="plan-account-email" title={account.email}>
         <span className="plan-dot" style={{ background: accountColor(account.color) }} aria-hidden="true" />
-        <span className="truncate">{account.email}</span>
+        <span className="min-w-0 flex-1 truncate">{account.email}</span>
+        {apple && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-xs" className="plan-account-menu" aria-label={t.accountMenu(account.email)}>
+                <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => disconnect.mutate(account.id, { onSuccess: () => toast.success(all.connect.disconnected) })}
+              >
+                {t.disconnect}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       {account.state === "ok" &&
         account.calendars.map((calendar) => {
@@ -126,9 +158,9 @@ function AccountCalendars({
         })}
       {(account.state === "needs_access" || account.state === "reauth") && (
         <div className="plan-account-note">
-          <p>{account.state === "reauth" ? t.reconnectHint : t.allowHint}</p>
-          <Button size="xs" variant="outline" onClick={() => void connectCalendar(account.provider)}>
-            {account.state === "reauth" ? t.reconnect : t.allow}
+          <p>{apple ? t.newPasswordHint : account.state === "reauth" ? t.reconnectHint : t.allowHint}</p>
+          <Button size="xs" variant="outline" onClick={again}>
+            {apple ? t.newPassword : account.state === "reauth" ? t.reconnect : t.allow}
           </Button>
         </div>
       )}
@@ -152,6 +184,7 @@ export function PlanSidebar({
   onPickDay,
   onNewEvent,
   onOpenEvent,
+  onConnectApple,
   selectedKey,
 }: {
   date: Date
@@ -163,6 +196,7 @@ export function PlanSidebar({
   onPickDay: (day: Date) => void
   onNewEvent: () => void
   onOpenEvent: (event: CalendarEvent) => void
+  onConnectApple: (email?: string) => void
   selectedKey: string | null
 }) {
   const { t, locale } = useI18n()
@@ -211,12 +245,19 @@ export function PlanSidebar({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>{t.sidebar.outlook}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>{t.sidebar.gmail}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onConnectApple()}>{t.sidebar.apple}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
           <div className="plan-accounts">
             {accounts.map((account) => (
-              <AccountCalendars key={account.id} account={account} isShown={isShown} onToggle={onToggle} />
+              <AccountCalendars
+                key={account.id}
+                account={account}
+                isShown={isShown}
+                onToggle={onToggle}
+                onConnectApple={onConnectApple}
+              />
             ))}
           </div>
         </section>

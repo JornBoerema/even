@@ -17,8 +17,11 @@ import {
   CalendarAccessError,
   CalendarNotFoundError,
   CalendarReadOnlyError,
+  IcloudRejectedError,
+  connectIcloud,
   createEvent,
   deleteEvent,
+  disconnectIcloud,
   listCalendarAccounts,
   listEvents,
   respondToEvent,
@@ -58,7 +61,9 @@ const target = z.object({ accountId: id, calendarId: id })
 const ref = target.extend({ eventId: id })
 const createBody = z.object({ target, event: eventFields })
 const updateBody = z.object({ ref, event: eventFields })
-const deleteBody = z.object({ ref, series: z.boolean().default(false) })
+const deleteBody = z.object({ ref, series: z.boolean().default(false), timeZone: timeZone.default("UTC") })
+// Apple shows an app-specific password as four groups of four letters.
+const icloudBody = z.object({ email: z.email().max(320), password: z.string().trim().min(8).max(200) })
 const respondBody = z.object({ ref, answer: z.enum(["accepted", "tentative", "declined"]), timeZone })
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
@@ -191,7 +196,7 @@ planRoutes.post("/events/delete", requireTrustedOrigin, requireSession, async (c
   const body = await readBody(c, deleteBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    await deleteEvent(await viewerOf(c), body.ref, body.series)
+    await deleteEvent(await viewerOf(c), body.ref, body.series, body.timeZone)
     return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
@@ -217,6 +222,32 @@ planRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, asyn
     return c.json({ error: msg(c, "gmailInviteOnly"), gmailInvite: true }, 403)
   try {
     return c.json({ url: await startConnect(await viewerOf(c), provider, "plan") }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+/**
+ * Connects an iCloud account for its calendars. Apple has no sign-in to send the
+ * browser to: the address and an app-specific password come in here, and are
+ * tried at Apple before anything is kept.
+ */
+planRoutes.post("/icloud", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, icloudBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    await connectIcloud(await viewerOf(c), body.email.trim(), body.password)
+    return c.json({ ok: true }, 200, noStore)
+  } catch (error) {
+    if (error instanceof IcloudRejectedError) return c.json({ error: msg(c, "icloudRejected"), rejected: true }, 400)
+    return failure(c, error)
+  }
+})
+
+planRoutes.delete("/icloud/:id", requireTrustedOrigin, requireSession, async (c) => {
+  try {
+    await disconnectIcloud(await viewerOf(c), c.req.param("id"))
+    return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
