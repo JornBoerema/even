@@ -862,17 +862,21 @@
 }
 
 /* ---------- Widgets: things Evi made, to act on in the conversation ----------
- * One raised card: a head (what it is, where it stands), the thing itself, and
- * a foot with what you can do with it, parted by hairlines. */
+ * One card: a tinted head (what it is, where it stands) and foot (what you can
+ * do with it) around the thing itself, which sits on the page's own colour. */
 .evi-widget {
   margin: 16px 0 6px;
   overflow: hidden;
   border-radius: 16px;
-  background: color-mix(in oklch, var(--foreground) 4%, var(--background));
+  background: var(--background);
   box-shadow:
     inset 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent),
     0 14px 36px -20px color-mix(in oklch, black 70%, transparent);
   animation: evi-rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.evi-widget-head,
+.evi-widget-foot {
+  background: color-mix(in oklch, var(--foreground) 5%, var(--background));
 }
 .evi-widget-head {
   display: flex;
