@@ -67,7 +67,7 @@ export const en = {
     cc: "Cc",
     subject: "Subject",
     body: "Mail text",
-    withSignature: (name: string) => `With signature “${name}”`,
+    signature: (name: string) => `Signature “${name}”, changed in Even mailen's settings`,
     openInMail: "Open in Even mailen",
     opening: "Opening…",
     send: "Send",

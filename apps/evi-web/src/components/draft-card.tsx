@@ -8,6 +8,7 @@ import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { Button } from "@even/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@even/ui/components/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/tooltip"
+import { sanitizeEmail } from "@even/ui/lib/email-html"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
@@ -117,6 +118,8 @@ export function DraftCard({ chatId, draft }: { chatId: string; draft: ChatDraft 
     () => (signatureId ? (signatures.data?.find((item) => item.id === signatureId) ?? null) : null),
     [signatureId, signatures.data]
   )
+  // The user's own signature, still cleaned like any mail HTML before it is shown here.
+  const signatureHtml = useMemo(() => (signature ? sanitizeEmail(signature.html) : ""), [signature])
   const recipients = parseAddresses(to)
   const ccList = parseAddresses(cc) ?? []
   const fromEmail = account?.email ?? draft.from
@@ -273,10 +276,14 @@ export function DraftCard({ chatId, draft }: { chatId: string; draft: ChatDraft 
       </div>
 
       <GrowingText value={body} onChange={setBody} disabled={sent} label={t.draft.body} />
+      {signatureHtml && (
+        // The mailbox's signature, as it goes under the mail; changed in Even mailen's settings.
+        <div className="evi-draft-signature" title={t.draft.signature(signature!.name)} dangerouslySetInnerHTML={{ __html: signatureHtml }} />
+      )}
 
       {!sent && (
         <footer className="evi-draft-foot">
-          <span className="evi-draft-note">{signature ? t.draft.withSignature(signature.name) : ""}</span>
+          <span className="evi-draft-note" />
           {openApp && (
             <Button variant="ghost" size="sm" disabled={Boolean(busy) || !account} onClick={() => void openInMail()}>
               {busy === "opening" ? t.draft.opening : t.draft.openInMail}

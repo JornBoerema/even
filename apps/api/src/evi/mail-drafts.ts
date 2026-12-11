@@ -22,12 +22,32 @@ export type EviDraft = {
   sentAt?: string
 }
 
-/** A mailbox a draft can go out from. */
-export type EviSender = { accountId: string; email: string }
+/** A mailbox a draft can go out from, and whether it adds a signature (which then signs the mail). */
+export type EviSender = { accountId: string; email: string; signsNew: boolean; signsReply: boolean }
 
 export async function sendingAccounts(viewer: MailViewer): Promise<EviSender[]> {
   const accounts = withoutSplits(await visibleAccounts(viewer, { active: true }))
-  return accounts.map((account) => ({ accountId: account.id, email: account.email }))
+  const connections = await getDb().mailConnection.findMany({
+    where: { userId: viewer.userId, organizationId: viewer.organizationId, accountId: { in: accounts.map((account) => account.id) } },
+    select: { accountId: true, signatureNewId: true, signatureReplyId: true },
+  })
+  const byAccount = new Map(connections.map((connection) => [connection.accountId, connection]))
+  return accounts.map((account) => ({
+    accountId: account.id,
+    email: account.email,
+    signsNew: Boolean(byAccount.get(account.id)?.signatureNewId),
+    signsReply: Boolean(byAccount.get(account.id)?.signatureReplyId),
+  }))
+}
+
+/** Who signs: the mailbox's signature, or the mail itself. Told to the model per mailbox. */
+export function signingNote(senders: EviSender[]) {
+  const signed = senders.filter((sender) => sender.signsNew || sender.signsReply)
+  if (signed.length === 0) return "Sign a mail with their name; you write it for them, so never sign it as Evi."
+  const list = signed
+    .map((sender) => `${sender.email} (${sender.signsNew && sender.signsReply ? "new mail and replies" : sender.signsNew ? "new mail" : "replies"})`)
+    .join(", ")
+  return `These mailboxes add the user's signature under the mail by themselves: ${list}. From those, end the body with the last sentence of the message: no closing like "Groet," or "Kind regards," and no name, because the signature follows. Otherwise sign with their name, never as Evi.`
 }
 
 export const DRAFT_TOOL = {
@@ -42,7 +62,7 @@ export const DRAFT_TOOL = {
         to: { type: "array", items: { type: "string" }, description: "Addresses, as name@example.com or Name <name@example.com>. Empty for a reply to the sender." },
         cc: { type: "array", items: { type: "string" } },
         subject: { type: "string", description: "Leave out for a reply: it keeps the conversation's subject." },
-        body: { type: "string", description: "The full mail text in plain text, with greeting and sign-off. No Markdown." },
+        body: { type: "string", description: "The full mail text in plain text, starting with a greeting. Sign off only as the instructions about signatures say. No Markdown." },
         from: { type: "string", description: "The user's own address to send from, when they have several. Leave out to use the usual one." },
         reply_to: { type: "string", description: "The id of a mail from search_mail or read_mail, to answer it." },
       },

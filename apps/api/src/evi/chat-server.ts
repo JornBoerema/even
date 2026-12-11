@@ -4,7 +4,7 @@ import type { Language } from "@even/i18n"
 import { AiBudgetError, askModel, chargeAi, chargeAiLater, type AiUsageReport } from "../lib/ai"
 import { defer } from "../lib/defer"
 import { report } from "../lib/report"
-import { DRAFT_TOOL, makeDraft, sendingAccounts, type EviDraft } from "./mail-drafts"
+import { DRAFT_TOOL, makeDraft, sendingAccounts, signingNote, type EviDraft, type EviSender } from "./mail-drafts"
 import { MAIL_TOOLS, readableAccountIds, runMailTool, SourceList, type EviSource } from "./mail-tools"
 
 /** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
@@ -110,7 +110,7 @@ export async function deleteChat(userId: string, chatId: string) {
   await getDb().eviChat.delete({ where: { id: chatId } })
 }
 
-function systemPrompt(name: string, language: Language, readsMail: boolean, writesMail: boolean) {
+function systemPrompt(name: string, language: Language, readsMail: boolean, senders: EviSender[]) {
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -131,10 +131,10 @@ function systemPrompt(name: string, language: Language, readsMail: boolean, writ
       : [
           "You can't see their mail, tasks, notes or calendar right now. When they ask about their mail, say they can let you read a mailbox in Settings › Evi › Mail; for the rest, help with what they tell you.",
         ]),
-    ...(writesMail
+    ...(senders.length > 0
       ? [
           "When they ask you to write, send or answer a mail, use draft_mail: it shows the mail as a card they can change and send themselves. You never send mail. Don't repeat the mail's text in your answer; say in a sentence what you wrote, or ask what is missing. When the address isn't given, look it up in their mail if you can, otherwise ask.",
-          "Sign a mail with their name; you write it for them, so never sign it as Evi.",
+          signingNote(senders),
         ]
       : []),
     "Be warm, direct and genuinely useful. Answer the question first; keep it short unless more detail is asked for or truly helps.",
@@ -274,7 +274,9 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
   }
 
   const viewer = input.organizationId ? { userId: input.userId, organizationId: input.organizationId } : null
-  const [accountIds, senders] = viewer ? await Promise.all([readableAccountIds(viewer), sendingAccounts(viewer)]) : [[], []]
+  const [accountIds, senders]: [string[], EviSender[]] = viewer
+    ? await Promise.all([readableAccountIds(viewer), sendingAccounts(viewer)])
+    : [[], []]
   const tools = [...(accountIds.length > 0 ? MAIL_TOOLS : []), ...(senders.length > 0 ? [DRAFT_TOOL] : [])]
   const stored = await db.eviMessage.findMany({
     where: { chatId: input.chatId },
@@ -282,7 +284,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
     select: { role: true, content: true, sources: true, drafts: true },
   })
   const conversation: ModelMessage[] = cached([
-    { role: "system", content: systemPrompt(input.userName, input.language, accountIds.length > 0, senders.length > 0) },
+    { role: "system", content: systemPrompt(input.userName, input.language, accountIds.length > 0, senders) },
     ...history(stored),
   ])
   if (conversation.at(-1)?.role !== "user") throw new EviChatNotFoundError()

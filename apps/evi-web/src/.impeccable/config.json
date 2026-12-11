@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/evi-web/src/evi.css"
+        ],
+        "createdAt": "2026-12-11T13:39:04.995Z",
+        "reason": "Claude: L675 is the Markdown blockquote rule (.evi-prose blockquote), a neutral 3px border-color quote bar, not an accent on a card"
+      }
+    ]
+  }
+}

@@ -69,7 +69,7 @@ export const nl: typeof en = {
     cc: "Cc",
     subject: "Onderwerp",
     body: "Tekst van de mail",
-    withSignature: (name) => `Met handtekening „${name}”`,
+    signature: (name) => `Handtekening „${name}”, aan te passen in de instellingen van Even mailen`,
     openInMail: "Openen in Even mailen",
     opening: "Openen…",
     send: "Versturen",
