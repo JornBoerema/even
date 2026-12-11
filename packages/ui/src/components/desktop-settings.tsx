@@ -87,9 +87,9 @@ export function DesktopSettingsProvider({
   openRef.current = open
   const openSettings = React.useCallback(
     (app: string, page: string | null = null) => {
-      // ⌘, while it is open leaves the page as it is.
-      if (openRef.current && page === null) return
-      setTarget({ app, page })
+      // ⌘, while it is open leaves the page as it is, but still asks for the
+      // window: should "open" ever outlive the window, the button brings it back.
+      if (!(openRef.current && page === null)) setTarget({ app, page })
       onOpenChange(true)
     },
     [onOpenChange]
