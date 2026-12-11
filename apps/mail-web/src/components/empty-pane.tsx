@@ -1,14 +1,13 @@
+import { shortcutKeys, useShortcutBindings, type ShortcutId } from "@even/ui/lib/shortcuts"
 import { useI18n } from "@/i18n"
 import { useUnread } from "@/lib/mail"
-
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
 function Keys({ keys }: { keys: string[] }) {
   return (
     <span className="flex gap-1">
-      {keys.map((key) => (
+      {keys.map((key, index) => (
         <kbd
-          key={key}
+          key={index}
           className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border bg-background px-1.5 font-sans text-[11px] font-medium text-foreground"
         >
           {key}
@@ -28,15 +27,21 @@ export function EmptyPane() {
 
 /** The same, without asking for the count: also while the app itself still loads. */
 export function EmptyPaneView({ unread }: { unread?: number }) {
-  const { t: strings, locale } = useI18n()
+  const { t: strings, locale, language } = useI18n()
+  const bindings = useShortcutBindings()
+  const keys = (...ids: ShortcutId[]) =>
+    ids.flatMap((id) => {
+      const combo = bindings[id].find(Boolean)
+      return combo ? shortcutKeys(combo, language) : []
+    })
   const t = strings.emptyPane
   const today = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date())
   const shortcuts = [
-    { keys: ["J", "K"], label: t.browse },
-    { keys: ["C"], label: t.compose },
-    { keys: [IS_MAC ? "⌘" : "Ctrl", "K"], label: t.search },
-    { keys: ["E"], label: t.archive },
-  ]
+    { keys: keys("mail.next", "mail.previous"), label: t.browse },
+    { keys: keys("mail.compose"), label: t.compose },
+    { keys: keys("general.search"), label: t.search },
+    { keys: keys("mail.archive"), label: t.archive },
+  ].filter((shortcut) => shortcut.keys.length > 0)
   return (
     <div className="flex h-full flex-col items-center justify-center px-6">
       <div className="flex w-full max-w-xs flex-col gap-6">

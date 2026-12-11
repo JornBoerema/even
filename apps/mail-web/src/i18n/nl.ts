@@ -494,6 +494,7 @@ export const nl: typeof en = {
   shortcuts: {
     aiWrite: "Schrijven met Evi",
     title: "Sneltoetsen",
+    customize: "Sneltoetsen aanpassen…",
     description: "Alle toetsen die de app kent.",
     placeholder: "Sneltoetsen…",
     empty: "Daar is geen sneltoets voor.",

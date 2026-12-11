@@ -1,3 +1,4 @@
+import { isShortcut } from "@even/ui/lib/shortcuts"
 import * as React from "react"
 import { useInDesktop } from "@even/ui/components/app-switcher"
 
@@ -48,15 +49,7 @@ export function useCollapsibleSidebar({ enabled: allowed = true }: { enabled?: b
   React.useEffect(() => {
     if (!enabled) return
     const keydown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        !(event.metaKey || event.ctrlKey) ||
-        event.key.toLowerCase() !== "b" ||
-        event.altKey ||
-        event.shiftKey ||
-        event.repeat ||
-        event.isComposing
-      )
+      if (event.defaultPrevented || event.repeat || event.isComposing || !isShortcut(event, "general.sidebar"))
         return
       // Keep rich-text shortcuts and modal focus within their own editors/dialogs.
       if (event.target instanceof HTMLElement && event.target.isContentEditable) return

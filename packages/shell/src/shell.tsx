@@ -41,6 +41,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@even/ui/components/tooltip"
+import {
+  isShortcut,
+  shortcutOf,
+  useShortcutAria,
+  useShortcutHint,
+  useShortcutHints,
+  type ShortcutId,
+} from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
@@ -48,6 +56,15 @@ import { ShellSearch } from "./search"
 export type AppId = "mail" | "todo" | "notes" | "plan"
 
 const isMac = navigator.userAgent.includes("Mac")
+
+/** The key that brings each app to the front. */
+const APP_SHORTCUTS = {
+  "general.app.mail": "mail",
+  "general.app.todo": "todo",
+  "general.app.notes": "notes",
+  "general.app.plan": "plan",
+} satisfies Partial<Record<ShortcutId, AppId>>
+const APP_SHORTCUT_IDS = Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCUTS)[]
 
 type Texts = (typeof TEXTS)["en"]
 
@@ -168,15 +185,12 @@ export function EvenShell({
       )
   }
 
-  const shortcut = (index: number) =>
-    isMac ? `⌘${index + 1}` : `Ctrl+${index + 1}`
-  const apps: (SwitchableApp & { id: AppId })[] = APP_LIST.map(
-    (app, index) => ({
-      ...app,
-      label: texts.labels[app.id],
-      shortcut: shortcut(index),
-    })
-  )
+  const hint = useShortcutHints(language)
+  const apps: (SwitchableApp & { id: AppId })[] = APP_LIST.map((app) => ({
+    ...app,
+    label: texts.labels[app.id],
+    shortcut: hint(`general.app.${app.id}`) ?? "",
+  }))
 
   // The app that gave way and when, for the move in the sidebar's row of apps.
   const [moved, setMoved] = useState<{ from: AppId | null; at: number }>({
@@ -211,21 +225,17 @@ export function EvenShell({
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.repeat || event.shiftKey) return
-      // ⌘1 and Ctrl+1 everywhere. A browser may keep those for its own tabs, so on the web
-      // Alt+1 does the same.
-      const command = (event.metaKey || event.ctrlKey) && !event.altKey
-      const alt = web && event.altKey && !event.metaKey && !event.ctrlKey
-      if (!command && !alt) return
-      // With Alt held the key itself is a symbol; the code still names the digit.
-      const app = APP_LIST[Number(event.code.replace("Digit", "")) - 1]
-      if (!app) return
+      if (event.repeat) return
+      // ⌘1 and Ctrl+1 everywhere by default. A browser may keep those for its own
+      // tabs, so on the web Alt+1 does the same.
+      const shortcut = shortcutOf(event, APP_SHORTCUT_IDS)
+      if (!shortcut) return
       event.preventDefault()
-      select(app.id)
+      select(APP_SHORTCUTS[shortcut])
     }
     document.addEventListener("keydown", keydown)
     return () => document.removeEventListener("keydown", keydown)
-  }, [web])
+  }, [])
 
   // Back and Forward across apps: the address says which one is in front.
   useEffect(() => {
@@ -344,8 +354,7 @@ function Rail({
   useEffect(() => {
     if (active === "mail") return
     const keydown = (event: KeyboardEvent) => {
-      if (event.key !== "," || !(event.metaKey || event.ctrlKey)) return
-      if (event.altKey || event.shiftKey || event.repeat) return
+      if (event.repeat || !isShortcut(event, "general.settings")) return
       event.preventDefault()
       settings?.open()
     }
@@ -424,6 +433,8 @@ function SidebarFoot({
   web: boolean
 }) {
   const settings = useSettings(active)
+  const settingsHint = useShortcutHint("general.settings")
+  const settingsAria = useShortcutAria("general.settings")
   return (
     <>
       <UpdateRow />
@@ -442,7 +453,7 @@ function SidebarFoot({
               type="button"
               className="shell-foot-button"
               aria-label={texts.title}
-              aria-keyshortcuts="Meta+Comma Control+Comma"
+              aria-keyshortcuts={settingsAria}
               onClick={() => settings?.open()}
             >
               <HugeiconsIcon
@@ -454,7 +465,7 @@ function SidebarFoot({
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
             <span>{texts.title}</span>
-            <span className="opacity-60">{isMac ? "⌘," : "Ctrl+,"}</span>
+            {settingsHint && <span className="opacity-60">{settingsHint}</span>}
           </TooltipContent>
         </Tooltip>
       </div>

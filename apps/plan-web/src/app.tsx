@@ -18,6 +18,7 @@ import { Spinner } from "@even/ui/components/spinner"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { useSearchCommands } from "@even/ui/components/shell-search"
 import { useLocation, useNavigate } from "react-router"
+import { isTypingTarget, shortcutOf, useShortcutHints, type ShortcutId } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { AppleConnectDialog } from "@/components/apple-connect"
 import { EventDetails, EventForm, movedInput, type PanelState } from "@/components/event-panel"
@@ -62,11 +63,20 @@ function isoWeek(date: Date) {
   return Math.ceil(((day.getTime() - yearStart) / 86_400_000 + 1) / 7)
 }
 
-/** Typing in a field (or a dialog being open) keeps the letters for the field. */
-function typing(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  return Boolean(target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]"))
+/** A dialog or a menu keeps its keys; typing in a field keeps the plain ones (see shortcutOf). */
+function layered(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest("[role=dialog], [role=menu], [role=listbox]"))
 }
+
+const PLAN_SHORTCUTS = [
+  "plan.today",
+  "plan.day",
+  "plan.week",
+  "plan.month",
+  "plan.new",
+  "plan.previous",
+  "plan.next",
+] as const satisfies readonly ShortcutId[]
 
 /** A Google or Microsoft connect flow came back here: say how it went, then clear the address. */
 function useConnectResult() {
@@ -246,18 +256,21 @@ function PlanApp() {
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return
-      const key = event.key.toLowerCase()
+      if (layered(event.target)) return
+      const plain = !(event.metaKey || event.ctrlKey || event.altKey)
       const handled = (() => {
-        if (key === "escape" && panel) return setPanel(null), true
-        if (key === "t") return setDate(startOfDay(new Date())), true
-        if (key === "d") return setKind("day"), true
-        if (key === "w") return setKind("week"), true
-        if (key === "m") return setKind("month"), true
-        if (key === "c" || key === "n") return newEvent(), true
-        if (key === "arrowleft" || key === "k" || key === "p") return setDate((current) => stepView(kind, current, -1)), true
-        if (key === "arrowright" || key === "j") return setDate((current) => stepView(kind, current, 1)), true
-        return false
+        if (event.key === "Escape" && plain && !isTypingTarget(event.target) && panel) return setPanel(null), true
+        // Which keys these are, the person chooses in the settings.
+        switch (shortcutOf(event, PLAN_SHORTCUTS)) {
+          case "plan.today": return setDate(startOfDay(new Date())), true
+          case "plan.day": return setKind("day"), true
+          case "plan.week": return setKind("week"), true
+          case "plan.month": return setKind("month"), true
+          case "plan.new": return newEvent(), true
+          case "plan.previous": return setDate((current) => stepView(kind, current, -1)), true
+          case "plan.next": return setDate((current) => stepView(kind, current, 1)), true
+          default: return false
+        }
       })()
       if (handled) event.preventDefault()
     }
@@ -271,10 +284,11 @@ function PlanApp() {
       : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(kind === "week" ? days[3]! : date)
   const failed = (eventsQuery.data?.failed.length ?? 0) > 0
   const needsAccess = accounts.filter((account) => account.state === "needs_access" || account.state === "reauth")
-  const views: { kind: ViewKind; label: string; key: string }[] = [
-    { kind: "day", label: t.shell.day, key: "D" },
-    { kind: "week", label: t.shell.week, key: "W" },
-    { kind: "month", label: t.shell.month, key: "M" },
+  const hint = useShortcutHints()
+  const views: { kind: ViewKind; label: string; key: string | undefined }[] = [
+    { kind: "day", label: t.shell.day, key: hint("plan.day") },
+    { kind: "week", label: t.shell.week, key: hint("plan.week") },
+    { kind: "month", label: t.shell.month, key: hint("plan.month") },
   ]
 
   return (
@@ -317,7 +331,7 @@ function PlanApp() {
               </div>
               <div className="plan-controls">
                 <div className="plan-step">
-                  <Button variant="outline" size="sm" aria-keyshortcuts="T" onClick={() => setDate(startOfDay(new Date()))}>
+                  <Button variant="outline" size="sm" aria-keyshortcuts={hint("plan.today")} onClick={() => setDate(startOfDay(new Date()))}>
                     {t.shell.today}
                   </Button>
                   <Button
@@ -340,7 +354,7 @@ function PlanApp() {
                       role="radio"
                       aria-checked={kind === view.kind}
                       aria-keyshortcuts={view.key}
-                      title={`${view.label} (${view.key})`}
+                      title={view.key ? `${view.label} (${view.key})` : view.label}
                       className={cn("plan-view", kind === view.kind && "is-active")}
                       onClick={() => setKind(view.kind)}
                     >

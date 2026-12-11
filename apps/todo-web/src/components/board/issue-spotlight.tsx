@@ -3,19 +3,24 @@ import { sortStatuses } from "@even/todo-core/board";
 import type { Command as RunCommand, Todo, WorkspaceData } from "@even/todo-core/workspace";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@even/ui/components/dialog";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@even/ui/components/command";
+import { shortcutOf, type ShortcutId } from "@even/ui/lib/shortcuts";
 import { useI18n } from "@/i18n";
 import { MemberAvatar, PriorityIcon, ProjectDot, StatusIcon } from "./board-meta";
 
 export type IssueField = "status" | "priority" | "assignees" | "project";
 
-/** Linear's keys: S status, P priority, A assignees, ⇧P project. */
+const FIELD_SHORTCUTS = {
+  "todo.status": "status",
+  "todo.priority": "priority",
+  "todo.assignees": "assignees",
+  "todo.project": "project",
+} satisfies Partial<Record<ShortcutId, IssueField>>;
+const FIELD_SHORTCUT_IDS = Object.keys(FIELD_SHORTCUTS) as (keyof typeof FIELD_SHORTCUTS)[];
+
+/** Linear's keys unless changed in the settings: S status, P priority, A assignees, ⇧P project. */
 export function fieldForKey(event: KeyboardEvent): IssueField | undefined {
-  const key = event.key.toLowerCase();
-  if (key === "p") return event.shiftKey ? "project" : "priority";
-  if (event.shiftKey) return undefined;
-  if (key === "s") return "status";
-  if (key === "a") return "assignees";
-  return undefined;
+  const shortcut = shortcutOf(event, FIELD_SHORTCUT_IDS);
+  return shortcut && FIELD_SHORTCUTS[shortcut];
 }
 
 /** True while the person is typing, so single-key shortcuts stay out of the way. */

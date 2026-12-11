@@ -37,6 +37,7 @@ import { ShareListDialog } from "@/components/share-list-dialog";
 import type { TodoList, TodoMail } from "@even/todo-core/workspace";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { appUrl } from "@even/auth/client";
+import { isShortcut, useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts";
 import { useI18n } from "@/i18n";
 import { cn } from "@even/ui/lib/utils";
 import { useCollapsibleSidebar } from "@even/ui/hooks/use-collapsible-sidebar";
@@ -161,12 +162,14 @@ export function WorkspaceApp({
   // In the Even shell only the app in front names the tab.
   const shellApp = useAppSwitcher()?.active;
   const inFront = !shellApp || shellApp === "todo";
+  const newHint = useShortcutHint("todo.new");
+  const sidebarAria = useShortcutAria("general.sidebar");
   // C makes something new, as in every Even app; letters typed in a field or a dialog stay there.
   useEffect(() => {
     if (!inFront || shareToken) return;
     const keydown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "c" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]")) return;
+      if (event.defaultPrevented || !isShortcut(event, "todo.new")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=menu], [role=listbox]")) return;
       event.preventDefault();
       if (!disabled) setNewOpen(true);
     };
@@ -261,7 +264,7 @@ export function WorkspaceApp({
           {/* Two things start here, so the button asks which. */}
           <DropdownMenu open={newOpen} onOpenChange={setNewOpen}>
             <DropdownMenuTrigger asChild>
-              <ShellNewButton label={t.sidebar.newList} shortcut="C" disabled={disabled} />
+              <ShellNewButton label={t.sidebar.newList} shortcut={newHint} disabled={disabled} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-40">
               <DropdownMenuItem onSelect={() => setEditor({ type: "create-list", value: "", kind: "todo" })}><ListTodo aria-hidden="true" />{t.sidebar.newList}</DropdownMenuItem>
@@ -334,7 +337,7 @@ export function WorkspaceApp({
       </aside>}
       <main id="tasks" className="workspace-main" tabIndex={-1}>
       {!shareToken && <Button ref={sidebarExpand} variant="ghost" size="icon" className="sidebar-corner-toggle"
-          aria-label={t.sidebar.expand} title={t.sidebar.expandTitle} aria-keyshortcuts="Meta+B Control+B"
+          aria-label={t.sidebar.expand} title={t.sidebar.expandTitle} aria-keyshortcuts={sidebarAria}
           aria-hidden={!sidebarCollapsed} inert={!sidebarCollapsed} tabIndex={sidebarCollapsed ? 0 : -1}
           aria-expanded={false} aria-controls="list-sidebar" onClick={toggleSidebar}>
           <SidebarToggle className="size-5" aria-hidden="true" />

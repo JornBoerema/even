@@ -52,6 +52,7 @@ import { buildEmailDocument, hasOwnBackground, hasRemoteImages, sanitizeEmail, w
 import { useTheme } from "@even/ui/lib/theme"
 import { useScrollFade } from "@even/ui/hooks/use-scroll-fade"
 import { useHotkeys } from "@/lib/hotkeys"
+import { useShortcutHints } from "@even/ui/lib/shortcuts"
 import { canReportSpam, moveActions, STARRED, threadQuery, useStoredThread, useThreadAction } from "@/lib/mail"
 import { DANGER, isDestructive, MOVE_ICONS, MOVE_KEYS, moveLabel } from "@/lib/thread-actions"
 import { useAlwaysShowImages } from "@/lib/preferences"
@@ -411,7 +412,7 @@ export function ConversationPage({
   snoozed?: boolean
   onUnsnooze?: () => void
 }) {
-  const strings = useI18n().t
+  const { t: strings, language } = useI18n()
   const t = strings.conversation
   const later = strings.later
   const scroller = useScrollFade<HTMLDivElement>()
@@ -457,19 +458,20 @@ export function ConversationPage({
   }, [opened, needsRead, id, runAction])
 
   useHotkeys({
-    ...(moves.includes("archive") && { e: () => onLeave("archive") }),
-    ...(moves.includes("trash") && { "#": () => onLeave("trash") }),
-    ...(moves.includes("inbox") && { i: () => onLeave("inbox") }),
-    ...(spam && { "!": () => onLeave("spam") }),
-    s: toggleStar,
-    b: () => (snoozed ? onUnsnooze?.() : setPicking(true)),
-    u: () => onLeave("unread"),
-    r: () => setReplyMode("reply"),
-    a: () => setReplyMode("all"),
-    f: () => setReplyMode("forward"),
-    ...(todos && { t: () => setMakingTodo(true) }),
-    ...(pinnable && { p: togglePin }),
+    ...(moves.includes("archive") && { "mail.archive": () => onLeave("archive") }),
+    ...(moves.includes("trash") && { "mail.trash": () => onLeave("trash") }),
+    ...(moves.includes("inbox") && { "mail.inbox": () => onLeave("inbox") }),
+    ...(spam && { "mail.spam": () => onLeave("spam") }),
+    "mail.star": toggleStar,
+    "mail.snooze": () => (snoozed ? onUnsnooze?.() : setPicking(true)),
+    "mail.unread": () => onLeave("unread"),
+    "mail.reply": () => setReplyMode("reply"),
+    "mail.replyAll": () => setReplyMode("all"),
+    "mail.forward": () => setReplyMode("forward"),
+    ...(todos && { "mail.task": () => setMakingTodo(true) }),
+    ...(pinnable && { "mail.pin": togglePin }),
   })
+  const hint = useShortcutHints(language)
 
   const messages = useMemo<SanitizedMessage[]>(
     () =>
@@ -500,9 +502,9 @@ export function ConversationPage({
     />
   )
   const replyActions = [
-    { mode: "all", text: t.replyAll, icon: MailReplyAll01Icon, shortcut: "A" },
-    { mode: "forward", text: t.forward, icon: MailSend01Icon, shortcut: "F" },
-    { mode: "reply", text: t.reply, icon: MailReply01Icon, shortcut: "R" },
+    { mode: "all", text: t.replyAll, icon: MailReplyAll01Icon, shortcut: hint("mail.replyAll") },
+    { mode: "forward", text: t.forward, icon: MailSend01Icon, shortcut: hint("mail.forward") },
+    { mode: "reply", text: t.reply, icon: MailReply01Icon, shortcut: hint("mail.reply") },
   ] as const
 
   return (
@@ -515,41 +517,41 @@ export function ConversationPage({
           <ToolbarAction
             icon={StarIcon}
             label={starred ? t.unstar : t.star}
-            shortcut="S"
+            shortcut={hint("mail.star")}
             pressed={starred}
             className={cn(starred && STARRED)}
             onClick={toggleStar}
           />
           {spam && (
-            <ToolbarAction icon={SpamIcon} label={t.reportSpam} shortcut="!" onClick={() => onLeave("spam")} />
+            <ToolbarAction icon={SpamIcon} label={t.reportSpam} shortcut={hint("mail.spam")} onClick={() => onLeave("spam")} />
           )}
           {moves.map((action) => (
             <ToolbarAction
               key={action}
               icon={MOVE_ICONS[action] ?? ArchiveIcon}
               label={moveLabel(action, folder, t)}
-              shortcut={MOVE_KEYS[action]}
+              shortcut={MOVE_KEYS[action] && hint(MOVE_KEYS[action])}
               className={isDestructive(action) ? DANGER : undefined}
               onClick={() => onLeave(action)}
             />
           ))}
           {snoozed ? (
-            <ToolbarAction icon={AlarmClockOffIcon} label={later.unsnooze} shortcut="B" onClick={() => onUnsnooze?.()} />
+            <ToolbarAction icon={AlarmClockOffIcon} label={later.unsnooze} shortcut={hint("mail.snooze")} onClick={() => onUnsnooze?.()} />
           ) : (
-            <ToolbarAction icon={AlarmClockIcon} label={later.snooze} shortcut="B" onClick={() => setPicking(true)} />
+            <ToolbarAction icon={AlarmClockIcon} label={later.snooze} shortcut={hint("mail.snooze")} onClick={() => setPicking(true)} />
           )}
-          <ToolbarAction icon={MailOpen01Icon} label={t.markUnread} shortcut="U" onClick={() => onLeave("unread")} />
+          <ToolbarAction icon={MailOpen01Icon} label={t.markUnread} shortcut={hint("mail.unread")} onClick={() => onLeave("unread")} />
           {pinnable && (
             <ToolbarAction
               icon={isPinned ? PinOffIcon : PinIcon}
               label={isPinned ? strings.pins.unpin : strings.pins.pin}
-              shortcut="P"
+              shortcut={hint("mail.pin")}
               pressed={isPinned}
               onClick={togglePin}
             />
           )}
           {todos && (
-            <ToolbarAction icon={TaskAdd01Icon} label={strings.todos.make} shortcut="T" onClick={() => setMakingTodo(true)} />
+            <ToolbarAction icon={TaskAdd01Icon} label={strings.todos.make} shortcut={hint("mail.task")} onClick={() => setMakingTodo(true)} />
           )}
         </div>
         <WhenPicker open={picking} onOpenChange={setPicking} purpose="snooze" onPick={onSnooze} />

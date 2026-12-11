@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { cn } from "@even/ui/lib/utils"
 import type { RichTextHandle } from "@/components/rich-text-editor"
+import { useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { useI18n } from "@/i18n"
 import { API_URL, ApiError, errorText, requestHeaders } from "@/lib/api"
 import { textToEditorHtml } from "@/lib/email-compose"
@@ -166,16 +167,18 @@ export type AiWriter = ReturnType<typeof useAiWriter>
 
 export function AiWriteButton({ writer }: { writer: AiWriter }) {
   const t = useI18n().t.compose
+  const hint = useShortcutHint("mail.aiWrite")
+  const aria = useShortcutAria("mail.aiWrite")
   if (!writer.enabled) return null
   return (
-    <IconTip label={t.aiWrite} shortcut="⌘J">
+    <IconTip label={t.aiWrite} shortcut={hint}>
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
         aria-label={t.aiWrite}
         aria-expanded={writer.open}
-        aria-keyshortcuts="Meta+J Control+J"
+        aria-keyshortcuts={aria}
         className={cn(writer.open && "bg-accent text-foreground")}
         onClick={writer.toggle}
       >

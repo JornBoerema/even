@@ -6,6 +6,7 @@ import { errorText } from "@/lib/api"
 import { Navigate, useLocation, useNavigate } from "react-router"
 import { useCollapsibleSidebar } from "@even/ui/hooks/use-collapsible-sidebar"
 import { cn } from "@even/ui/lib/utils"
+import { shortcutOf } from "@even/ui/lib/shortcuts"
 import { useOrganizations } from "@even/ui/components/organizations"
 import type { MailThreadView } from "@even/mail-core/types"
 import { linkedSettingsPage, MailSettings } from "@/components/mail-settings"
@@ -182,17 +183,14 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
+      if (event.repeat) return
+      const shortcut = shortcutOf(event, ["mail.shortcuts", "general.settings"])
       // ? lists every shortcut, unless it is being typed or a dialog is open.
-      if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.repeat) {
-        const typing = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]")
-        if (typing || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+      if (shortcut === "mail.shortcuts") {
+        if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
         event.preventDefault()
         setShortcutsOpen(true)
-        return
-      }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.repeat) return
-      const key = event.key.toLowerCase()
-      if (key === ",") {
+      } else if (shortcut === "general.settings") {
         event.preventDefault()
         openSettings()
       }
@@ -338,6 +336,7 @@ function MailApp({ user }: { user: { id: string; name: string; email: string } }
         onCompose={navigation.onCompose}
         onSearch={() => shellSearch?.open()}
         onSettings={() => openSettings()}
+        onCustomize={() => openSettings("shortcuts")}
       />
     </div>
   )

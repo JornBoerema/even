@@ -52,6 +52,7 @@ import { cn } from "@even/ui/lib/utils"
 import type { MailAccountView, MailFolder } from "@even/mail-core/types"
 import { AccountDot } from "@/components/account-dot"
 import { Brand } from "@/components/brand"
+import { useShortcutAria, useShortcutHints } from "@even/ui/lib/shortcuts"
 import { useI18n } from "@/i18n"
 import { signOut } from "@/lib/auth-client"
 import { useUnread } from "@/lib/mail"
@@ -374,6 +375,8 @@ export function Sidebar({
   onDoneEditingSidebar,
 }: MailNavigation) {
   const { t } = useI18n()
+  const hint = useShortcutHints()
+  const sidebarAria = useShortcutAria("general.sidebar")
   const desktop = useInDesktop()
   const layout = useSidebarLayout()
   const placeLabels = usePlaceLabels()
@@ -410,20 +413,20 @@ export function Sidebar({
           {/* Writing is an action, not a place: it sits beside the search, as "new" does in every app. */}
           <ShellNewButton
             label={draftWaiting ? t.inbox.resumeDraft : t.inbox.compose}
-            shortcut="C"
+            shortcut={hint("mail.compose")}
             selected={composing}
             aria-current={composing ? "page" : undefined}
             onClick={onCompose}
           />
           {/* The desktop app keeps the sidebar open. */}
           {!desktop && (
-            <IconTip label={t.shell.collapse} shortcut="⌘B">
+            <IconTip label={t.shell.collapse} shortcut={hint("general.sidebar")}>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="mail-collapse"
                 aria-label={t.shell.collapse}
-                aria-keyshortcuts="Meta+B Control+B"
+                aria-keyshortcuts={sidebarAria}
                 aria-expanded={true}
                 aria-controls="list-sidebar"
                 onClick={sidebar.toggle}
@@ -551,17 +554,18 @@ function AccountMenuContent({
 /** Settings, shortcuts and sign-out: the account menu on the web. */
 function AccountMenuItems({ onSettings, onShortcuts }: { onSettings: () => void; onShortcuts: () => void }) {
   const t = useI18n().t
+  const hint = useShortcutHints()
   return (
     <>
       <DropdownMenuItem onSelect={onSettings}>
         <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} aria-hidden="true" />
         {t.shell.settings}
-        <DropdownMenuShortcut>⌘,</DropdownMenuShortcut>
+        <DropdownMenuShortcut>{hint("general.settings")}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={onShortcuts}>
         <HugeiconsIcon icon={KeyboardIcon} strokeWidth={2} aria-hidden="true" />
         {t.shortcuts.title}
-        <DropdownMenuShortcut>?</DropdownMenuShortcut>
+        <DropdownMenuShortcut>{hint("mail.shortcuts")}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DesktopDownloadItem label={t.shell.downloadDesktop} />
       <DropdownMenuSeparator />
@@ -653,16 +657,18 @@ function SidebarRail({
   layout: SidebarLayout
 }) {
   const { t } = useI18n()
+  const hint = useShortcutHints()
+  const sidebarAria = useShortcutAria("general.sidebar")
   const desktop = useInDesktop()
   return (
     <div className="sidebar-rail" inert={!sidebar.collapsed}>
-      <RailTip label={t.shell.expand} shortcut="⌘B">
+      <RailTip label={t.shell.expand} shortcut={hint("general.sidebar")}>
         <button
           ref={sidebar.expandButton}
           type="button"
           className="rail-brand"
           aria-label={t.shell.expand}
-          aria-keyshortcuts="Meta+B Control+B"
+          aria-keyshortcuts={sidebarAria}
           aria-expanded={false}
           aria-controls="list-sidebar"
           onClick={sidebar.toggle}
@@ -676,7 +682,7 @@ function SidebarRail({
           icon={PencilEdit02Icon}
           label={draftWaiting ? t.inbox.resumeDraft : t.inbox.compose}
           selected={composing}
-          shortcut="C"
+          shortcut={hint("mail.compose")}
           onClick={onCompose}
         />
         <span className="rail-gap" aria-hidden="true" />

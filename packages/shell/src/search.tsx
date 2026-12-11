@@ -32,6 +32,7 @@ import {
   type SearchCommand,
 } from "@even/ui/components/shell-search"
 import { Spinner } from "@even/ui/components/spinner"
+import { isShortcut } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:4000").replace(/\/$/, "")
@@ -239,8 +240,7 @@ export function ShellSearch({
   // (and so prevents the default), and other dialogs, keep the key.
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return
-      if (event.altKey || event.shiftKey || event.repeat || event.isComposing || event.defaultPrevented) return
+      if (event.repeat || event.isComposing || event.defaultPrevented || !isShortcut(event, "general.search")) return
       const ours = document.querySelector(".shell-search-dialog")
       if (!ours && document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       event.preventDefault()
@@ -371,7 +371,7 @@ function SearchBody({
         value: `app:${app.id}`,
         icon: <HugeiconsIcon icon={app.icon} strokeWidth={1.75} aria-hidden="true" />,
         title: app.name,
-        meta: <kbd className="shell-search-kbd">{app.shortcut}</kbd>,
+        meta: app.shortcut ? <kbd className="shell-search-kbd">{app.shortcut}</kbd> : undefined,
         run: () => onSelectApp(app.id),
       })),
     })

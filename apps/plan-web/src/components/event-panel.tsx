@@ -37,6 +37,7 @@ import { Label } from "@even/ui/components/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@even/ui/components/select"
 import { Switch } from "@even/ui/components/switch"
 import { Textarea } from "@even/ui/components/textarea"
+import { isShortcut, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { accountColor, calendarKey, refOf, useEventActions } from "@/lib/calendar"
@@ -266,6 +267,7 @@ export function EventForm({
   onDone: (saved: CalendarEvent | null) => void
 }) {
   const { t } = useI18n()
+  const submitHint = useShortcutHint("general.submit")
   const actions = useEventActions()
   const editing = state.mode === "edit" ? state.event : null
   const writable = useMemo(
@@ -410,7 +412,7 @@ export function EventForm({
       className="plan-panel-inner plan-form"
       onSubmit={submit}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit()
+        if (isShortcut(event, "general.submit")) void submit()
         if (event.key === "Escape") onDone(null)
       }}
     >
@@ -552,7 +554,7 @@ export function EventForm({
         </Button>
         <Button type="submit" disabled={busy}>
           {editing ? t.form.save : t.form.create}
-          <kbd className="plan-kbd">⌘↵</kbd>
+          {submitHint && <kbd className="plan-kbd">{submitHint}</kbd>}
         </Button>
       </div>
     </form>

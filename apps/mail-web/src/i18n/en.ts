@@ -493,6 +493,7 @@ export const en = {
   shortcuts: {
     aiWrite: "Write with Evi",
     title: "Keyboard shortcuts",
+    customize: "Change shortcuts…",
     description: "Every key the app knows.",
     placeholder: "Keyboard shortcuts…",
     empty: "No shortcut for that.",

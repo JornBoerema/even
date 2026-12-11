@@ -8,10 +8,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@even/ui/components/tooltip"
+import { useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 import { EvenMark } from "./brand"
-
-const isMac = navigator.userAgent.includes("Mac")
 
 export type RailApp = {
   id: string
@@ -53,6 +52,8 @@ export function AppRail({
   soonLabel: string
   foot?: ReactNode
 }) {
+  const settingsHint = useShortcutHint("general.settings")
+  const settingsAria = useShortcutAria("general.settings")
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={400}>
       <nav className="app-rail" aria-label="Apps">
@@ -80,7 +81,7 @@ export function AppRail({
                 type="button"
                 className="app-rail-button"
                 aria-label={settingsLabel}
-                aria-keyshortcuts="Meta+Comma Control+Comma"
+                aria-keyshortcuts={settingsAria}
                 onClick={onSettings}
               >
                 <HugeiconsIcon
@@ -92,7 +93,7 @@ export function AppRail({
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={10}>
               <span>{settingsLabel}</span>
-              <span className="app-rail-hint">{isMac ? "⌘," : "Ctrl+,"}</span>
+              {settingsHint && <span className="app-rail-hint">{settingsHint}</span>}
             </TooltipContent>
           </Tooltip>
         </div>

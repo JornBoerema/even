@@ -73,6 +73,7 @@ import { api } from "@/lib/api"
 import type { DraftRef, useDrafts } from "@/lib/drafts"
 import { shortDate } from "@/lib/dates"
 import { useHotkeys } from "@/lib/hotkeys"
+import { isShortcut, isTypingTarget, useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { useScrollFade } from "@even/ui/hooks/use-scroll-fade"
 import { CARRIER_NAMES, useChangeShipment, useShipments } from "@/lib/shipments"
 import { setShowDelivered, usePins, useShowDelivered } from "@/lib/preferences"
@@ -1127,9 +1128,9 @@ export function InboxPage({
   // Cmd/Ctrl+A selects the list, unless focus is in a field or a dialog is open.
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "a" || listOfOthers) return
-      const target = event.target
-      if (target instanceof HTMLElement && target.closest("input,textarea,select,[contenteditable]")) return
+      if (listOfOthers || !isShortcut(event, "mail.selectAll")) return
+      // In a field the same key selects its text.
+      if (isTypingTarget(event.target)) return
       if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu],[role=listbox]")) return
       event.preventDefault()
       setPicked(new Set(rows.map((thread) => thread.id)))
@@ -1166,19 +1167,24 @@ export function InboxPage({
     run()
   }
 
+  const searchHint = useShortcutHint("general.search")
+  const searchAria = useShortcutAria("general.search")
+  function toggleNear(range: boolean) {
+    const id = hovered.current ?? open?.id
+    if (id && !listOfOthers && rows.some((thread) => thread.id === id)) toggle(id, range)
+  }
+
   useHotkeys({
-    j: () => step(1),
-    k: () => step(-1),
-    c: onCompose,
-    "/": navigation.onSearch,
-    x: () => {
+    "mail.next": () => step(1),
+    "mail.previous": () => step(-1),
+    "mail.compose": onCompose,
+    "mail.search": navigation.onSearch,
+    "mail.select": () => {
       if (open && !listOfOthers) toggle(open.id, false)
     },
-    // Space selects the row under the pointer, or the open one; Shift takes a range.
-    " ": (event) => {
-      const id = hovered.current ?? open?.id
-      if (id && !listOfOthers && rows.some((thread) => thread.id === id)) toggle(id, event.shiftKey)
-    },
+    // Space selects the row under the pointer, or the open one; with Shift it takes a range.
+    "mail.selectHovered": () => toggleNear(false),
+    "mail.selectRange": () => toggleNear(true),
     // Clearing a selection comes before closing the conversation.
     Escape: () => (selecting ? clearSelection() : onOpen(null)),
   })
@@ -1291,12 +1297,12 @@ export function InboxPage({
               </Button>
             </IconTip>
           )}
-          <IconTip label={strings.spotlight.search} shortcut="⌘K">
+          <IconTip label={strings.spotlight.search} shortcut={searchHint}>
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label={strings.spotlight.search}
-              aria-keyshortcuts="Meta+K Control+K /"
+              aria-keyshortcuts={searchAria}
               onClick={navigation.onSearch}
             >
               <HugeiconsIcon icon={Search01Icon} strokeWidth={1.75} aria-hidden="true" />

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router"
 import type { WorkspaceSummary } from "@even/todo-core/workspaces"
 import { SettingsDialog, type SettingsPage } from "@even/ui/components/settings-dialog"
 import { AboutSettings, useAboutPage } from "@even/ui/components/desktop-app"
+import { isShortcut } from "@even/ui/lib/shortcuts"
 import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/desktop-settings"
 import { Palette, Settings, UserCircle, Users } from "@/components/icons"
 import { AppearanceSettings } from "./appearance-settings"
@@ -51,7 +52,7 @@ export function WorkspaceSettings({
   useEffect(() => {
     // ⌘, / Ctrl+, opens settings, like most desktop apps.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "," && (event.metaKey || event.ctrlKey)) {
+      if (isShortcut(event, "general.settings")) {
         event.preventDefault()
         open()
       }

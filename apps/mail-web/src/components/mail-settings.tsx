@@ -6,6 +6,7 @@ import type { MailAccountView } from "@even/mail-core/types"
 import { isDesktop } from "@even/auth/client"
 import { AboutSettings, useAboutPage } from "@even/ui/components/desktop-app"
 import {
+  KeyboardIcon,
   Mail01Icon,
   Notification03Icon,
   PaintBoardIcon,
@@ -35,6 +36,7 @@ import {
   type SettingsPage,
 } from "@even/ui/components/settings-dialog"
 import { Button } from "@even/ui/components/button"
+import { ShortcutSettings } from "@even/ui/components/shortcut-settings"
 import { Switch } from "@even/ui/components/switch"
 import { useTheme, type Theme } from "@even/ui/lib/theme"
 import { AccountDot } from "@/components/account-dot"
@@ -359,7 +361,7 @@ export function MailSettings({
    */
   sharedOnly?: boolean
 }) {
-  const strings = useI18n().t
+  const { t: strings, language } = useI18n()
   const t = strings.shell
   const [page, setPage] = useState(linkedSettingsPage)
   // Every time the settings open, they start at the page asked for, or the first.
@@ -379,6 +381,13 @@ export function MailSettings({
       id: "appearance",
       label: t.appearance,
       icon: <HugeiconsIcon icon={PaintBoardIcon} strokeWidth={1.75} aria-hidden="true" />,
+    },
+    // Every app's shortcuts on one page, with the account: they are the person's, not one app's.
+    {
+      id: "shortcuts",
+      label: strings.shortcuts.title,
+      icon: <HugeiconsIcon icon={KeyboardIcon} strokeWidth={1.75} aria-hidden="true" />,
+      keywords: ["sneltoetsen", "toetsen", "toetsenbord", "shortcuts", "keyboard", "keys", "hotkeys"],
     },
     {
       id: "mailboxes",
@@ -432,7 +441,7 @@ export function MailSettings({
     // Only in the desktop app: its version and updates.
     ...(about ? [about] : []),
   ]
-  const pages = sharedOnly ? allPages.filter((p) => ["account", "appearance", "about"].includes(p.id)) : allPages
+  const pages = sharedOnly ? allPages.filter((p) => ["account", "appearance", "shortcuts", "about"].includes(p.id)) : allPages
   const content = (id: string) => (
     <>
       {id === "account" && <AccountSettings user={user} />}
@@ -448,6 +457,7 @@ export function MailSettings({
       {id === "features" && <FeatureSettings />}
       {id === "screener" && <ScreenerSettings />}
       {id === "appearance" && <AppearanceSettings />}
+      {id === "shortcuts" && <ShortcutSettings language={language} />}
       {id === "about" && <AboutSettings />}
       {id === "privacy" && <PrivacySettings />}
       {id === "connections" && <ConnectionSettings title={desktop ? "Even mailen" : undefined} />}

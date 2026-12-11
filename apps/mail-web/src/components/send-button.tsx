@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@even/ui/components/dropdown-menu"
 import { IconTip } from "@/components/icon-tip"
+import { useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { useI18n } from "@/i18n"
 
 /** No focus ring on this pair: it shows each time the menu hands focus back. */
@@ -31,13 +32,15 @@ export function SendButton({
   onLater?: () => void
 }) {
   const t = useI18n().t.later
+  const sendHint = useShortcutHint("general.submit")
+  const sendAria = useShortcutAria("general.submit")
   const send = (
-    <IconTip label={label} shortcut="⌘↵">
+    <IconTip label={label} shortcut={sendHint}>
       <Button
         type="submit"
         className={NO_RING}
         disabled={disabled}
-        aria-keyshortcuts="Meta+Enter Control+Enter"
+        aria-keyshortcuts={sendAria}
       >
         {label}
       </Button>

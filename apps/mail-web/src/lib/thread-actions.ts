@@ -1,3 +1,4 @@
+import type { ShortcutId } from "@even/ui/lib/shortcuts"
 import { ArchiveIcon, Delete02Icon, Delete04Icon, InboxIcon, SpamIcon } from "@hugeicons/core-free-icons"
 import type { IconSvgElement } from "@hugeicons/react"
 import type { MailFolder, MailThreadAction } from "@even/mail-core/types"
@@ -13,11 +14,12 @@ export const MOVE_ICONS: Partial<Record<MailThreadAction, IconSvgElement>> = {
   delete: Delete04Icon,
 }
 
-export const MOVE_KEYS: Partial<Record<MailThreadAction, string>> = {
-  archive: "E",
-  trash: "#",
-  inbox: "I",
-  spam: "!",
+/** The shortcut of each move, as the settings know it. */
+export const MOVE_KEYS: Partial<Record<MailThreadAction, ShortcutId>> = {
+  archive: "mail.archive",
+  trash: "mail.trash",
+  inbox: "mail.inbox",
+  spam: "mail.spam",
 }
 
 /** Red on hover, as every action that throws mail away. */

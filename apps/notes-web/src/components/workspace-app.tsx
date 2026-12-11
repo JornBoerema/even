@@ -24,6 +24,7 @@ import { downloadMarkdown } from "@/lib/download";
 import { Sortable } from "@/components/sortable";
 import { ShareListDialog } from "@/components/share-list-dialog";
 import { useWorkspace } from "@/hooks/use-workspace";
+import { isShortcut, useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts";
 import { useI18n } from "@/i18n";
 import { cn } from "@even/ui/lib/utils";
 import { useCollapsibleSidebar } from "@even/ui/hooks/use-collapsible-sidebar";
@@ -118,6 +119,8 @@ export function WorkspaceApp({
   // In the Even shell only the app in front names the tab.
   const shellApp = useAppSwitcher()?.active;
   const inFront = !shellApp || shellApp === "notes";
+  const newHint = useShortcutHint("notes.new");
+  const sidebarAria = useShortcutAria("general.sidebar");
   useEffect(() => {
     if (inFront) document.title = selected?.name ? t.pageTitle(selected.name) : t.appName;
   }, [selected?.name, t, inFront]);
@@ -135,8 +138,8 @@ export function WorkspaceApp({
   useEffect(() => {
     if (!inFront || shareToken) return;
     const keydown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "c" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox]")) return;
+      if (event.defaultPrevented || !isShortcut(event, "notes.new")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=menu], [role=listbox]")) return;
       event.preventDefault();
       createNote();
     };
@@ -178,7 +181,7 @@ export function WorkspaceApp({
       {!shareToken && <aside id="list-sidebar" className="list-sidebar" aria-label={t.sidebar.label} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed}>
         {/* Nothing but notes in this sidebar, so no heading over them; a new one starts beside the search. */}
         <ShellSidebarHead fallback={<Brand />}>
-          <ShellNewButton label={t.sidebar.newNote} shortcut="C" onClick={createNote} disabled={!!disabled} />
+          <ShellNewButton label={t.sidebar.newNote} shortcut={newHint} onClick={createNote} disabled={!!disabled} />
         </ShellSidebarHead>
         <div className="list-navigation sidebar-sections">
           <section className="sidebar-list-section">
@@ -222,7 +225,7 @@ export function WorkspaceApp({
       </aside>}
       <main id="notes" className="workspace-main" tabIndex={-1}>
       {!shareToken && <Button ref={sidebarExpand} variant="ghost" size="icon" className="sidebar-corner-toggle"
-          aria-label={t.sidebar.expand} title={t.sidebar.expandTitle} aria-keyshortcuts="Meta+B Control+B"
+          aria-label={t.sidebar.expand} title={t.sidebar.expandTitle} aria-keyshortcuts={sidebarAria}
           aria-hidden={!sidebarCollapsed} inert={!sidebarCollapsed} tabIndex={sidebarCollapsed ? 0 : -1}
           aria-expanded={false} aria-controls="list-sidebar" onClick={toggleSidebar}>
           <SidebarToggle className="size-5" aria-hidden="true" />

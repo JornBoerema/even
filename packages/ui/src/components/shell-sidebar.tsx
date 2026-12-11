@@ -18,6 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@even/ui/components/tooltip"
+import { useShortcutAria, useShortcutHint } from "@even/ui/lib/shortcuts"
 import { cn } from "@even/ui/lib/utils"
 
 /**
@@ -35,6 +36,8 @@ export function ShellSidebarHead({
 }) {
   const switcher = useAppSwitcher()
   const search = useShellSearch()
+  const searchHint = useShortcutHint("general.search")
+  const searchAria = useShortcutAria("general.search")
   if (!switcher)
     return (
       <div className="sidebar-brand-row">
@@ -56,12 +59,12 @@ export function ShellSidebarHead({
           <button
             type="button"
             className="shell-search"
-            aria-keyshortcuts="Meta+K Control+K"
+            aria-keyshortcuts={searchAria}
             onClick={search.open}
           >
             <HugeiconsIcon icon={SearchIcon} strokeWidth={2} aria-hidden="true" />
             <span>{search.label}</span>
-            <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
+            {searchHint && <kbd>{searchHint}</kbd>}
           </button>
         ) : (
           <EvenBrand />
@@ -158,9 +161,6 @@ export function ShellNewButton({
     </Tooltip>
   )
 }
-
-const isMac =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
 type Slots = { add: (element: HTMLElement) => () => void }
 

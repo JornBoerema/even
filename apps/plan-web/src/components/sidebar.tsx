@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@even/ui/components/dropdown-menu"
 import { cn } from "@even/ui/lib/utils"
+import { useShortcutHint } from "@even/ui/lib/shortcuts"
 import { ProviderLogo } from "@even/ui/components/social-providers"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
@@ -215,12 +216,13 @@ export function PlanSidebar({
   selectedKey: string | null
 }) {
   const { t, locale } = useI18n()
+  const newHint = useShortcutHint("plan.new")
   const device = useDeviceCalendars()
   const when = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
   return (
     <aside className="list-sidebar plan-sidebar max-lg:hidden!" aria-label={t.shell.sidebar}>
       <ShellSidebarHead fallback={<Brand />}>
-        <ShellNewButton label={t.shell.newEvent} shortcut="C" onClick={onNewEvent} />
+        <ShellNewButton label={t.shell.newEvent} shortcut={newHint} onClick={onNewEvent} />
       </ShellSidebarHead>
       <div className="list-navigation sidebar-sections">
         <MiniMonth date={date} days={days} onPick={onPickDay} />

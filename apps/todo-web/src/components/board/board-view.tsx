@@ -35,7 +35,8 @@ import {
   StatusMenu,
 } from "./board-meta";
 import { IssueDetail } from "./issue-detail";
-import { fieldForKey, isTyping, IssueSpotlight, type IssueField } from "./issue-spotlight";
+import { isShortcut, useShortcutHint } from "@even/ui/lib/shortcuts";
+import { fieldForKey, IssueSpotlight, type IssueField } from "./issue-spotlight";
 
 type Run = (command: Command) => Promise<boolean>;
 type View = "board" | "list";
@@ -116,13 +117,13 @@ export function BoardView({ list, data, run, disabled, readOnly, shareToken, use
   useLayoutEffect(() => { keys.current = { locked, all, openIssue, members, shareToken }; });
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.isComposing || isTyping(event.target)) return;
+      if (event.repeat || event.isComposing) return;
       const { locked, all, openIssue, members, shareToken } = keys.current;
       if (locked || document.querySelector('[role="menu"], [role="alertdialog"]')) return;
       // Only the open issue's own dialog may be up; any other dialog keeps its keys.
       const dialogs = [...document.querySelectorAll('[role="dialog"]')];
       if (dialogs.some((dialog) => !dialog.classList.contains("issue-dialog"))) return;
-      if (event.key.toLowerCase() === "c" && !event.shiftKey) {
+      if (isShortcut(event, "todo.new")) {
         if (dialogs.length) return;
         event.preventDefault();
         setCreating({});
@@ -420,6 +421,7 @@ function NewIssueDialog({ list, statuses, projects, members, run, disabled, canU
   initialStatusId?: string; initialProjectId?: string; onClose: () => void;
 }) {
   const { t: { board: t } } = useI18n();
+  const submitHint = useShortcutHint("general.submit");
   const client = useQueryClient();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -471,7 +473,7 @@ function NewIssueDialog({ list, statuses, projects, members, run, disabled, canU
       <DialogContent showCloseButton={false}
         className={cn("new-issue-dialog top-[14vh] translate-y-0 gap-0 p-0 sm:max-w-[680px] data-open:zoom-in-[0.98]", expanded && "is-expanded sm:max-w-[920px]")}
         onOpenAutoFocus={(event) => { event.preventDefault(); titleInput.current?.focus(); }}>
-        <form onSubmit={submit} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event); }}>
+        <form onSubmit={submit} onKeyDown={(event) => { if (isShortcut(event, "general.submit")) submit(event); }}>
           <header className="new-issue-header">
             <span className="new-issue-crumb"><Kanban className="size-3.5" aria-hidden="true" /><span className="truncate">{list.name}</span></span>
             <span className="text-muted-foreground" aria-hidden="true">›</span>
@@ -488,7 +490,7 @@ function NewIssueDialog({ list, statuses, projects, members, run, disabled, canU
             <textarea ref={titleInput} rows={1} value={title} maxLength={500} required className="new-issue-title"
               placeholder={t.issue.titlePlaceholder} aria-label={t.issue.titleLabel}
               onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) e.preventDefault(); }} />
+              onKeyDown={(e) => { if (e.key === "Enter" && !isShortcut(e, "general.submit")) e.preventDefault(); }} />
             <textarea rows={expanded ? 10 : 3} value={description} maxLength={50000} className="new-issue-description"
               placeholder={t.issue.descriptionPlaceholder} aria-label={t.issue.descriptionLabel}
               onChange={(e) => setDescription(e.target.value)} />
@@ -530,7 +532,7 @@ function NewIssueDialog({ list, statuses, projects, members, run, disabled, canU
               <Switch size="sm" checked={more} onCheckedChange={setMore} />
               {t.issue.createMore}
             </label>
-            <Button type="submit" size="sm" disabled={disabled || !title.trim()} title="⌘↵">{t.issue.create}</Button>
+            <Button type="submit" size="sm" disabled={disabled || !title.trim()} title={submitHint}>{t.issue.create}</Button>
           </footer>
         </form>
       </DialogContent>
