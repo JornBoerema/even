@@ -140,7 +140,7 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
           "You can see and add to their tasks (find_tasks, add_tasks, update_task) and notes (find_notes, read_note, write_note), and read their calendar and propose events (list_events, draft_event).",
           "Adding tasks and writing notes happens at once; do it when they ask, without asking for confirmation first. Never mark a task done or change one unless they ask.",
           "Events are only proposed: the user adds them from the card. Resolve dates like 'tomorrow' or 'next Friday' from today's date yourself.",
-          "Cards show what you made or found; when you made one, don't repeat its content in your answer.",
+          "Cards appear under your answer and show what you made or found; don't repeat their content, and don't point at them as above you.",
         ]
       : ["You can't see their tasks, notes or calendar right now."]),
     ...(senders.length > 0
