@@ -59,6 +59,15 @@
         ],
         "createdAt": "2026-12-10T13:41:34.794Z",
         "reason": "Claude triage: L483 is the left rule of a blockquote in note text (var(--border), from 2026-10-30, before this session), the standard mark of a quote, not a card accent"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/evi-web/src/evi.css"
+        ],
+        "createdAt": "2026-12-11T12:11:46.013Z",
+        "reason": "Claude triage: L635 is the Markdown blockquote rule in Evi's answers, a neutral grey (--border) quote line, not a coloured card accent"
       }
     ]
   }
