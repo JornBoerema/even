@@ -335,6 +335,8 @@ export function useDeviceCalendars() {
     add,
     /** There are calendars on this computer that aren't shown yet. */
     offered: available && !(deviceEnabled() && status.data === "granted"),
+    /** They are showing already: nothing of Apple's is left to connect here. */
+    shown: available && deviceEnabled() && status.data === "granted",
     disconnect,
   }
 }

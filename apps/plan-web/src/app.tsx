@@ -121,14 +121,11 @@ function NoCalendars({ allow, onConnectApple }: { allow: unknown[]; onConnectApp
       </EmptyHeader>
       <EmptyContent>
         <div className="flex flex-wrap justify-center gap-2">
-          {device.offered && <Button onClick={() => void device.add(all.connect)}>{t.device}</Button>}
-          <Button variant={device.offered ? "outline" : "default"} onClick={() => void connectCalendar("outlook")}>
-            {t.outlook}
-          </Button>
+          <Button onClick={() => void connectCalendar("outlook")}>{t.outlook}</Button>
           <Button variant="outline" onClick={() => void connectCalendar("gmail")}>
             {t.google}
           </Button>
-          <Button variant="outline" onClick={onConnectApple}>
+          <Button variant="outline" onClick={() => (device.offered ? void device.add(all.connect) : onConnectApple())}>
             {t.apple}
           </Button>
         </div>

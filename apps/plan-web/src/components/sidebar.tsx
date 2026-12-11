@@ -254,12 +254,14 @@ export function PlanSidebar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {device.offered && (
-                  <DropdownMenuItem onSelect={() => void device.add(t.connect)}>{t.sidebar.device}</DropdownMenuItem>
-                )}
                 <DropdownMenuItem onSelect={() => void connectCalendar("outlook")}>{t.sidebar.outlook}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void connectCalendar("gmail")}>{t.sidebar.gmail}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onConnectApple()}>{t.sidebar.apple}</DropdownMenuItem>
+                {/* One way in for Apple: on a Mac the system's own calendars, elsewhere iCloud with a password. */}
+                {!device.shown && (
+                  <DropdownMenuItem onSelect={() => (device.offered ? void device.add(t.connect) : onConnectApple())}>
+                    {t.sidebar.apple}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
