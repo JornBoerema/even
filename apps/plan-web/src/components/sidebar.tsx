@@ -23,7 +23,7 @@ import { useShortcutHint } from "@even/ui/lib/shortcuts"
 import { ProviderLogo } from "@even/ui/components/social-providers"
 import { ShellNewButton, ShellSidebarFoot, ShellSidebarHead } from "@even/ui/components/shell-sidebar"
 import { useI18n } from "@/i18n"
-import { accountColor, calendarKey, connectCalendar, eventKey, useDeviceCalendars, useIcloudAccounts } from "@/lib/calendar"
+import { accountColor, calendarKey, connectCalendar, eventKey, useIcloudAccounts } from "@/lib/calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
 
@@ -115,21 +115,15 @@ function AccountCalendars({
   const { t: all } = useI18n()
   const t = all.sidebar
   const { disconnect } = useIcloudAccounts()
-  const device = useDeviceCalendars()
   // An iCloud account has no sign-in page to return to: its password is asked for here.
   const apple = account.provider === "icloud"
-  const onDevice = account.provider === "device"
-  const again = () => {
-    if (account.provider === "icloud") onConnectApple(account.email)
-    else if (account.provider !== "device") void connectCalendar(account.provider)
-  }
-  const name = onDevice ? t.onDevice(account.email) : account.email
+  const again = () => (account.provider === "icloud" ? onConnectApple(account.email) : void connectCalendar(account.provider))
   return (
     <div className="plan-account">
-      <div className="plan-account-email" title={name}>
+      <div className="plan-account-email" title={account.email}>
         <span className="plan-dot" style={{ background: accountColor(account.color) }} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{name}</span>
-        {(apple || onDevice) && (
+        <span className="min-w-0 flex-1 truncate">{account.email}</span>
+        {apple && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-xs" className="plan-account-menu" aria-label={t.accountMenu(account.email)}>
@@ -137,16 +131,12 @@ function AccountCalendars({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {onDevice ? (
-                <DropdownMenuItem onSelect={() => void device.disconnect()}>{t.hideDevice}</DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => disconnect.mutate(account.id, { onSuccess: () => toast.success(all.connect.disconnected) })}
-                >
-                  {t.disconnect}
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => disconnect.mutate(account.id, { onSuccess: () => toast.success(all.connect.disconnected) })}
+              >
+                {t.disconnect}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -217,7 +207,6 @@ export function PlanSidebar({
 }) {
   const { t, locale } = useI18n()
   const newHint = useShortcutHint("plan.new")
-  const device = useDeviceCalendars()
   const when = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
   return (
     <aside className="list-sidebar plan-sidebar max-lg:hidden!" aria-label={t.shell.sidebar}>
@@ -270,13 +259,10 @@ export function PlanSidebar({
                   <ProviderLogo provider="google" mono className={MARK} />
                   {t.sidebar.gmail}
                 </DropdownMenuItem>
-                {/* One way in for Apple: on a Mac the system's own calendars, elsewhere iCloud with a password. */}
-                {!device.shown && (
-                  <DropdownMenuItem onSelect={() => (device.offered ? void device.add(t.connect) : onConnectApple())}>
-                    <ProviderLogo provider="apple" mono className={MARK} />
-                    {t.sidebar.apple}
-                  </DropdownMenuItem>
-                )}
+                <DropdownMenuItem onSelect={() => onConnectApple()}>
+                  <ProviderLogo provider="apple" mono className={MARK} />
+                  {t.sidebar.apple}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

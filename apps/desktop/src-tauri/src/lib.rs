@@ -1,4 +1,3 @@
-mod calendar;
 mod downloads;
 mod mail_cache;
 mod sign_in;
@@ -107,14 +106,7 @@ pub fn run() {
             mail_cache::mail_cache_put_thread,
             mail_cache::mail_cache_clear,
             downloads::save_download,
-            downloads::open_download,
-            calendar::device_calendar_status,
-            calendar::device_calendar_request,
-            calendar::device_calendar_accounts,
-            calendar::device_calendar_events,
-            calendar::device_calendar_create,
-            calendar::device_calendar_update,
-            calendar::device_calendar_remove
+            downloads::open_download
         ])
         .setup(|app| {
             // Before the window, so the mail's first reads find it.

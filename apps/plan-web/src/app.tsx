@@ -34,7 +34,6 @@ import {
   eventKey,
   refOf,
   useCalendarAccounts,
-  useDeviceCalendars,
   useEventActions,
   useEventColor,
   useEvents,
@@ -117,9 +116,7 @@ function NoAccess() {
 }
 
 function NoCalendars({ allow, onConnectApple }: { allow: unknown[]; onConnectApple: () => void }) {
-  const { t: all } = useI18n()
-  const t = all.empty
-  const device = useDeviceCalendars()
+  const t = useI18n().t.empty
   return (
     <Empty className="plan-empty">
       <EmptyHeader>
@@ -135,7 +132,7 @@ function NoCalendars({ allow, onConnectApple }: { allow: unknown[]; onConnectApp
           <Button variant="outline" onClick={() => void connectCalendar("gmail")}>
             {t.google}
           </Button>
-          <Button variant="outline" onClick={() => (device.offered ? void device.add(all.connect) : onConnectApple())}>
+          <Button variant="outline" onClick={onConnectApple}>
             {t.apple}
           </Button>
         </div>

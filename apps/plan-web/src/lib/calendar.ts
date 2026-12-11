@@ -13,16 +13,6 @@ import { appUrl, isDesktop } from "@even/auth/client"
 import { watchChannel } from "@even/realtime/client"
 import { api, errorText } from "./api"
 import { localTimeZone } from "./dates"
-import {
-  deviceAccounts,
-  deviceActions,
-  deviceBridge,
-  deviceEnabled,
-  deviceEvents,
-  isDeviceAccount,
-  setDeviceEnabled,
-  type DeviceStatus,
-} from "./device"
 
 /** The mailbox palette of Even mailen, so a mailbox has the same colour in both apps. */
 export const ACCOUNT_COLORS = [
@@ -48,12 +38,7 @@ const EVENTS_KEY = ["plan", "events"]
 export function useCalendarAccounts() {
   return useQuery({
     queryKey: ACCOUNTS_KEY,
-    queryFn: async () => {
-      const { accounts } = await api<{ accounts: CalendarAccountView[] }>("/api/plan/accounts")
-      // This computer's calendars come after the connected ones; a failure there leaves those standing.
-      const device = await deviceAccounts(accounts.length).catch(() => [])
-      return { accounts: [...accounts, ...device] }
-    },
+    queryFn: () => api<{ accounts: CalendarAccountView[] }>("/api/plan/accounts"),
     staleTime: 5 * 60_000,
   })
 }
@@ -120,17 +105,10 @@ export function eventsQueryKey(from: Date, to: Date, hidden: string[]): QueryKey
 export function useEvents(from: Date, to: Date, hidden: string[], enabled: boolean) {
   return useQuery({
     queryKey: eventsQueryKey(from, to, hidden),
-    queryFn: async (): Promise<EventsAnswer> => {
+    queryFn: () => {
       const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), tz: localTimeZone() })
-      // The server only knows its own calendars.
-      for (const key of hidden) if (!isDeviceAccount(key)) params.append("hidden", key)
-      const [answer, device] = await Promise.all([
-        api<EventsAnswer>(`/api/plan/events?${params}`),
-        deviceEvents(from, to, hidden).catch(() => null),
-      ])
-      if (!device) return { ...answer, failed: [...answer.failed, "device"] }
-      if (device.length === 0) return answer
-      return { ...answer, events: [...answer.events, ...device].sort((a, b) => a.start.localeCompare(b.start)) }
+      for (const key of hidden) params.append("hidden", key)
+      return api<EventsAnswer>(`/api/plan/events?${params}`)
     },
     enabled,
     placeholderData: keepPreviousData,
@@ -175,21 +153,17 @@ export function useEventActions() {
 
   const create = useMutation({
     mutationFn: (input: { target: { accountId: string; calendarId: string }; event: CalendarEventInput }) =>
-      isDeviceAccount(input.target.accountId)
-        ? deviceActions.create(input.target.calendarId, input.event)
-        : api<{ event: CalendarEvent | null }>("/api/plan/events", { method: "POST", body: JSON.stringify(input) }),
+      api<{ event: CalendarEvent | null }>("/api/plan/events", { method: "POST", body: JSON.stringify(input) }),
     onSettled: cache.refresh,
     onError: (error) => toast.error(errorText(error)),
   })
 
   const update = useMutation({
     mutationFn: (input: { ref: EventRef; event: CalendarEventInput; optimistic?: CalendarEvent }) =>
-      isDeviceAccount(input.ref.accountId)
-        ? deviceActions.update(input.ref.eventId, input.event)
-        : api<{ event: CalendarEvent | null }>("/api/plan/events", {
-            method: "PATCH",
-            body: JSON.stringify({ ref: input.ref, event: input.event }),
-          }),
+      api<{ event: CalendarEvent | null }>("/api/plan/events", {
+        method: "PATCH",
+        body: JSON.stringify({ ref: input.ref, event: input.event }),
+      }),
     onMutate: ({ ref, optimistic }) =>
       optimistic ? cache.change((events) => events.map((event) => (sameRef(event, ref) ? optimistic : event))) : undefined,
     onError: (error, _input, undo) => {
@@ -200,10 +174,8 @@ export function useEventActions() {
   })
 
   const remove = useMutation({
-    mutationFn: (input: { ref: EventRef; series: boolean }): Promise<unknown> =>
-      isDeviceAccount(input.ref.accountId)
-        ? deviceActions.remove(input.ref.eventId, input.series)
-        : api("/api/plan/events/delete", { method: "POST", body: JSON.stringify({ ...input, timeZone }) }),
+    mutationFn: (input: { ref: EventRef; series: boolean }) =>
+      api("/api/plan/events/delete", { method: "POST", body: JSON.stringify({ ...input, timeZone }) }),
     onMutate: ({ ref, series }) =>
       // A whole series goes on the next read; one event goes now.
       series ? undefined : cache.change((events) => events.filter((event) => !sameRef(event, ref))),
@@ -245,11 +217,8 @@ export function usePlanRefresh() {
       fetchSubscription: () => api("/api/mail/realtime"),
       onChange: refresh,
     })
-    // Only the list of calendars on focus: events refetch on their own timer. This
-    // computer's calendars have no timer worth waiting for: back from the Calendar
-    // app, what changed there shows.
-    const onFocus = () =>
-      void queryClient.invalidateQueries({ queryKey: deviceBridge() && deviceEnabled() ? ["plan"] : ACCOUNTS_KEY })
+    // Only the list of calendars on focus: events refetch on their own timer.
+    const onFocus = () => void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
     window.addEventListener("focus", onFocus)
     return () => {
       stopWatching()
@@ -292,53 +261,6 @@ export function useIcloudAccounts() {
     onError: (error) => toast.error(errorText(error)),
   })
   return { connect, disconnect }
-}
-
-const DEVICE_KEY = ["plan", "device"]
-
-/**
- * This computer's calendars (a Mac's Calendar app, in the desktop app): whether
- * they can be shown here, and showing or hiding them. `connect` lets macOS ask
- * for permission the first time and answers what came of it.
- */
-export function useDeviceCalendars() {
-  const queryClient = useQueryClient()
-  const bridge = deviceBridge()
-  const status = useQuery({
-    queryKey: DEVICE_KEY,
-    queryFn: (): Promise<DeviceStatus> => bridge?.status() ?? Promise.resolve("unsupported"),
-    staleTime: Infinity,
-  })
-  const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: ["plan"] }), [queryClient])
-  const connect = useCallback(async (): Promise<DeviceStatus> => {
-    if (!bridge) return "unsupported"
-    const answer = await bridge.request().catch((): DeviceStatus => "denied")
-    if (answer === "granted") setDeviceEnabled(true)
-    await refresh()
-    return answer
-  }, [bridge, refresh])
-  const disconnect = useCallback(() => {
-    setDeviceEnabled(false)
-    return refresh()
-  }, [refresh])
-  const available = Boolean(bridge) && status.data !== undefined && status.data !== "unsupported"
-  /** Shows them, and says how it went. */
-  const add = useCallback(
-    async (t: { deviceConnected: string; deviceDenied: string; openSettings: string }) => {
-      const answer = await connect()
-      if (answer === "granted") toast.success(t.deviceConnected)
-      else toast.error(t.deviceDenied, { action: { label: t.openSettings, onClick: () => bridge?.openSettings() } })
-    },
-    [bridge, connect]
-  )
-  return {
-    add,
-    /** There are calendars on this computer that aren't shown yet. */
-    offered: available && !(deviceEnabled() && status.data === "granted"),
-    /** They are showing already: nothing of Apple's is left to connect here. */
-    shown: available && deviceEnabled() && status.data === "granted",
-    disconnect,
-  }
 }
 
 /** The colour an event is drawn in: its calendar's, else its mailbox's. */

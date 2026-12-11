@@ -28,11 +28,3 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Even mailen's cache on disk (mail_cache.rs); bundled, so no system SQLite is needed.
 rusqlite = { version = "0.42", features = ["bundled"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-# The calendars of this Mac (calendar.rs), read through EventKit.
-objc2-event-kit = "0.3"
-objc2 = "0.6"
-block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSDate", "NSError", "NSPredicate", "NSSet", "NSString", "NSURL", "NSValue"] }
-objc2-core-graphics = { version = "0.3", features = ["CGColor"] }
