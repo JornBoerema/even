@@ -50,6 +50,8 @@ export const en = {
     mailFrom: "From",
     mailTo: "To",
     mailGone: "This mail can't be shown here any more. Even mailen may still have it.",
+    imagesHidden: "Images from the web are hidden.",
+    showImages: "Show images",
     searching: "Searching your mail",
     searchingFor: (query: string) => `Searching your mail for “${query}”`,
     reading: "Reading your mail",

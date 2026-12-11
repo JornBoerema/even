@@ -1,6 +1,8 @@
 import { getDb, Prisma } from "@even/db"
 import { embed, vectorLiteral } from "../lib/embed"
+import type { MailThreadMessage } from "@even/mail-core/types"
 import { visibleAccounts, type MailViewer } from "../mail/accounts-server"
+import { readThread } from "../mail/threads-server"
 
 /** A mail Evi found or read, as it is shown under the answer and opened in Even mailen. */
 export type EviSource = {
@@ -212,4 +214,19 @@ export async function readMailPreview(viewer: MailViewer, messageId: string): Pr
     date: row.received_at.toISOString(),
     body: split >= 0 ? row.content.slice(split + 2) : row.content,
   }
+}
+
+/**
+ * The mail itself, as the provider has it (HTML, inline images): read live,
+ * like opening it in Even mailen. Only for mail Evi may read.
+ */
+export async function readMailMessage(viewer: MailViewer, messageId: string): Promise<MailThreadMessage | null> {
+  const accountIds = await readableAccountIds(viewer)
+  const row = await getDb().mailMessage.findFirst({
+    where: { id: messageId, accountId: { in: accountIds } },
+    select: { providerMessageId: true },
+  })
+  if (!row) return null
+  const { messages } = await readThread(viewer, messageId)
+  return messages.find((message) => message.id === row.providerMessageId) ?? null
 }

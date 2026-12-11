@@ -321,6 +321,9 @@ importers:
       '@even/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@even/mail-core':
+        specifier: workspace:*
+        version: link:../../packages/mail-core
       '@even/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1030,6 +1033,9 @@ importers:
       cn:
         specifier: ^0.5.0
         version: 0.5.0
+      dompurify:
+        specifier: ^3.4.17
+        version: 3.4.17
       input-otp:
         specifier: ^1.5.0
         version: 1.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

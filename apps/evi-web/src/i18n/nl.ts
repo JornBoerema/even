@@ -52,6 +52,8 @@ export const nl: typeof en = {
     mailFrom: "Van",
     mailTo: "Aan",
     mailGone: "Deze mail is hier niet meer te zien. Misschien wel in Even mailen.",
+    imagesHidden: "Afbeeldingen van buiten zijn verborgen.",
+    showImages: "Afbeeldingen tonen",
     searching: "Zoekt in je mail",
     searchingFor: (query) => `Zoekt in je mail naar “${query}”`,
     reading: "Leest je mail",

@@ -9,6 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/too
 import { useI18n } from "@/i18n"
 import { api } from "@/lib/api"
 import type { ChatSource } from "@/lib/chats"
+import type { MailThreadMessage } from "@even/mail-core/types"
+import { MailBody } from "./mail-body"
 
 /** Clicking a source shows the mail here first; from there it opens in Even mailen. */
 type SourcesState = { sources: ChatSource[]; open: (source: ChatSource) => void }
@@ -32,36 +34,56 @@ type MailPreview = {
 const sender = (name: string | null, email: string | null) =>
   name && email && name !== email ? `${name} <${email}>` : (name ?? email ?? "")
 
-/** A quick look at a mail Evi pointed at, from the text kept for Evi. */
+/**
+ * A quick look at a mail Evi pointed at. Its header comes at once from the text
+ * kept for Evi; the mail itself (HTML, images) as the provider has it, shown
+ * like Even mailen shows it. Until then, or if that fails, the kept text.
+ */
 function MailPreviewDialog({ source, onClose }: { source: ChatSource | null; onClose: () => void }) {
   const { t, locale } = useI18n()
   const openApp = useAppSwitcher()?.open
   // Kept while the dialog closes, so its content doesn't vanish mid-animation.
   const [shown, setShown] = useState(source)
   if (source && source !== shown) setShown(source)
-  const mail = useQuery({
-    queryKey: ["evi", "mail", shown?.messageId],
-    queryFn: () => api<MailPreview>(`/api/evi/mail/${encodeURIComponent(shown!.messageId)}`),
-    enabled: Boolean(shown),
+  const id = shown?.messageId
+  const preview = useQuery({
+    queryKey: ["evi", "mail", id],
+    queryFn: () => api<MailPreview>(`/api/evi/mail/${encodeURIComponent(id!)}`),
+    enabled: Boolean(id),
     staleTime: 5 * 60_000,
     retry: false,
   })
+  const full = useQuery({
+    queryKey: ["evi", "mail-full", id],
+    queryFn: () => api<{ message: MailThreadMessage }>(`/api/evi/mail/${encodeURIComponent(id!)}/full`).then((body) => body.message),
+    enabled: Boolean(id),
+    staleTime: 5 * 60_000,
+    gcTime: 5 * 60_000,
+    retry: false,
+  })
   const date = shown
-    ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(new Date(mail.data?.date ?? shown.date))
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(new Date(preview.data?.date ?? shown.date))
     : ""
+  const message = full.data
   return (
     <Dialog open={Boolean(source)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="evi-mail-dialog sm:max-w-2xl">
+      <DialogContent className="evi-mail-dialog sm:max-w-3xl">
         <div className="evi-mail-head">
-          <DialogTitle className="evi-mail-subject">{mail.data?.subject || shown?.subject}</DialogTitle>
+          <DialogTitle className="evi-mail-subject">{message?.subject || preview.data?.subject || shown?.subject}</DialogTitle>
           <DialogDescription asChild>
             <div className="evi-mail-meta">
               <p>
-                <span>{t.message.mailFrom}</span> {mail.data ? sender(mail.data.fromName, mail.data.fromEmail) : shown?.from}
+                <span>{t.message.mailFrom}</span>{" "}
+                {message?.from
+                  ? sender(message.from.name, message.from.email)
+                  : preview.data
+                    ? sender(preview.data.fromName, preview.data.fromEmail)
+                    : shown?.from}
               </p>
-              {mail.data?.to && (
+              {(message?.to.length || preview.data?.to) && (
                 <p>
-                  <span>{t.message.mailTo}</span> {mail.data.to}
+                  <span>{t.message.mailTo}</span>{" "}
+                  {message?.to.length ? message.to.map((to) => sender(to.name, to.email)).join(", ") : preview.data?.to}
                 </p>
               )}
               <p>{date}</p>
@@ -69,15 +91,17 @@ function MailPreviewDialog({ source, onClose }: { source: ChatSource | null; onC
           </DialogDescription>
         </div>
         <div className="evi-mail-body">
-          {mail.isPending ? (
+          {message && id ? (
+            <MailBody conversationId={id} message={message} />
+          ) : full.isPending ? (
             <div className="evi-mail-loading" aria-label={t.shell.loading}>
               <span />
               <span />
               <span />
               <span />
             </div>
-          ) : mail.data ? (
-            <p>{mail.data.body.trim()}</p>
+          ) : preview.data ? (
+            <p className="evi-mail-text">{preview.data.body.trim()}</p>
           ) : (
             <p className="evi-mail-gone">{t.message.mailGone}</p>
           )}

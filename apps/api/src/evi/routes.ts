@@ -18,7 +18,7 @@ import {
   renameChat,
   streamReply,
 } from "./chat-server"
-import { readMailPreview } from "./mail-tools"
+import { readMailMessage, readMailPreview } from "./mail-tools"
 
 /**
  * Evi, the assistant: conversations with a language model, kept per person.
@@ -67,6 +67,18 @@ eviRoutes.get("/mail/:messageId", requireSession, async (c) => {
     const mail = await readMailPreview(viewer, c.req.param("messageId").slice(0, 300))
     if (!mail) return c.json({ error: msg(c, "invalidRequest") }, 404)
     return c.json(mail, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+// The same mail as the provider has it, to show it as it looks; slower, so asked for apart.
+eviRoutes.get("/mail/:messageId/full", requireSession, async (c) => {
+  try {
+    const viewer = { userId: c.get("session").user.id, organizationId: await activeOrganization(c) }
+    const message = await readMailMessage(viewer, c.req.param("messageId").slice(0, 300))
+    if (!message) return c.json({ error: msg(c, "invalidRequest") }, 404)
+    return c.json({ message }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
