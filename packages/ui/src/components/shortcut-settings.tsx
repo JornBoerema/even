@@ -7,6 +7,7 @@ import {
   comboOf,
   isReservedCombo,
   isShortcutChanged,
+  MAX_SHORTCUT_KEYS,
   resetAllShortcuts,
   resetShortcut,
   setShortcut,
@@ -21,22 +22,22 @@ import {
 
 const TEXTS = {
   en: {
-    intro: "Click a key to change it, then press the new key or combination. Kept on this device.",
+    intro: "Click a key to change it, or + to add one, then press the new key or combination. Kept on this device.",
     resetAll: "Reset all",
     reset: "Reset",
     press: "Press a key…",
-    none: "None",
+    add: (action: string) => `Add a key for: ${action}`,
     hint: "Esc cancels, Backspace removes the key.",
     change: (action: string) => `Change the key for: ${action}`,
     taken: (action: string) => `Already in use for: ${action}.`,
     reserved: "That key keeps its own meaning everywhere.",
   },
   nl: {
-    intro: "Klik op een toets om hem te wijzigen en druk dan de nieuwe toets of combinatie in. Bewaard op dit apparaat.",
+    intro: "Klik op een toets om hem te wijzigen, of op + voor een extra toets, en druk dan de nieuwe toets of combinatie in. Bewaard op dit apparaat.",
     resetAll: "Alles terugzetten",
     reset: "Terugzetten",
     press: "Druk een toets…",
-    none: "Geen",
+    add: (action: string) => `Toets toevoegen voor: ${action}`,
     hint: "Esc annuleert, Backspace haalt de toets weg.",
     change: (action: string) => `Toets wijzigen voor: ${action}`,
     taken: (action: string) => `Al in gebruik voor: ${action}.`,
@@ -134,13 +135,14 @@ export function ShortcutSettings({ language }: { language: string }) {
                     {t.reset}
                   </Button>
                 )}
-                {bindings[id].map((combo, slot) => {
+                {/* Every action alike: its keys, and a + for one more. */}
+                {[...bindings[id], ...(bindings[id].length < MAX_SHORTCUT_KEYS ? [""] : [])].map((combo, slot) => {
                   const listening = active && recording.slot === slot
                   return (
                     <button
                       key={slot}
                       type="button"
-                      aria-label={t.change(words.actions[id])}
+                      aria-label={combo ? t.change(words.actions[id]) : t.add(words.actions[id])}
                       aria-pressed={listening}
                       onClick={() => {
                         setNotice(null)
@@ -162,7 +164,7 @@ export function ShortcutSettings({ language }: { language: string }) {
                           </kbd>
                         ))
                       ) : (
-                        t.none
+                        "+"
                       )}
                     </button>
                   )

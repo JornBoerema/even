@@ -16,7 +16,7 @@ type Definition = { group: ShortcutGroup; keys: string[] }
 
 const isDesktopApp = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 /** A browser may keep ⌘1 for its own tabs, so on the web Alt+1 does the same. */
-const appKeys = (digit: number) => (isDesktopApp ? [`mod+${digit}`, ""] : [`mod+${digit}`, `alt+${digit}`])
+const appKeys = (digit: number) => (isDesktopApp ? [`mod+${digit}`] : [`mod+${digit}`, `alt+${digit}`])
 
 const DEFINITIONS = {
   "general.search": { group: "general", keys: ["mod+k"] },
@@ -69,7 +69,7 @@ const DEFINITIONS = {
 } satisfies Record<string, Definition>
 
 export type ShortcutId = keyof typeof DEFINITIONS
-/** One entry per slot of the action; an empty string is a slot without a key. */
+/** The keys of each action: none, one or several. */
 export type ShortcutBindings = Record<ShortcutId, string[]>
 
 const IDS = Object.keys(DEFINITIONS) as ShortcutId[]
@@ -136,6 +136,9 @@ const STORAGE_KEY = "even.shortcuts"
 /** Sent in this window when a shortcut changes: every app in it follows. */
 const CHANGE_EVENT = "even:shortcuts"
 
+/** As many keys as one action can have. */
+export const MAX_SHORTCUT_KEYS = 4
+
 const DEFAULTS = Object.fromEntries(IDS.map((id) => [id, definition(id).keys])) as ShortcutBindings
 
 let cache: { raw: string | null; bindings: ShortcutBindings } = { raw: null, bindings: DEFAULTS }
@@ -167,8 +170,7 @@ export function shortcutBindings(): ShortcutBindings {
   for (const id of IDS) {
     const own = overrides[id]
     if (!Array.isArray(own)) continue
-    // As many slots as the action has, whatever an older version stored.
-    bindings[id] = definition(id).keys.map((_, slot) => (typeof own[slot] === "string" ? own[slot] : ""))
+    bindings[id] = own.filter((key): key is string => typeof key === "string" && key !== "").slice(0, MAX_SHORTCUT_KEYS)
   }
   cache = { raw, bindings }
   return bindings
@@ -186,11 +188,15 @@ function save(overrides: Partial<Record<ShortcutId, string[]>>) {
 
 const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, index) => key === b[index])
 
-/** Gives a slot of an action another key; an empty string takes its key away. */
+/**
+ * Gives an action another key in place of its key at `slot`, or one more when `slot`
+ * is past its last; an empty string takes the key at `slot` away.
+ */
 export function setShortcut(id: ShortcutId, slot: number, combo: string) {
   const overrides = overridesOf(stored())
   const keys = [...shortcutBindings()[id]]
-  keys[slot] = combo
+  if (combo) keys[Math.min(slot, keys.length)] = combo
+  else keys.splice(slot, 1)
   if (sameKeys(keys, definition(id).keys)) delete overrides[id]
   else overrides[id] = keys
   save(overrides)
