@@ -35,6 +35,11 @@ export type SettingsPage = {
   icon?: React.ReactNode
   /** Optional nav group heading, e.g. "Koppelingen". */
   group?: string
+  /**
+   * In the shell's one settings window: list this page under another app's
+   * name (its id) instead of its own, as mail's Evi features sit under Evi.
+   */
+  under?: string
   /** Extra words the search box should match. */
   keywords?: string[]
   /** Listed on its own below every group, such as the about page. */

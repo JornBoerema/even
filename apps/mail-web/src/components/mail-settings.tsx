@@ -407,12 +407,22 @@ export function MailSettings({
       group: t.mailGroup,
       icon: <HugeiconsIcon icon={Notification03Icon} strokeWidth={1.75} aria-hidden="true" />,
     },
-    {
-      id: "ai",
-      label: t.ai,
-      group: t.mailGroup,
-      icon: <EviIcon aria-hidden="true" />,
-    },
+    // In the shell, under Evi with Evi's other pages: what Evi does in mail.
+    desktop
+      ? {
+          id: "ai",
+          label: t.aiInMail,
+          group: t.mailGroup,
+          under: "evi",
+          icon: <HugeiconsIcon icon={Mail01Icon} strokeWidth={1.75} aria-hidden="true" />,
+          keywords: ["evi", "ai", "samenvatting", "summary"],
+        }
+      : {
+          id: "ai",
+          label: t.ai,
+          group: t.mailGroup,
+          icon: <EviIcon aria-hidden="true" />,
+        },
     {
       id: "features",
       label: strings.features.title,

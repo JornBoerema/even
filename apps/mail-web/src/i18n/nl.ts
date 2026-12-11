@@ -56,6 +56,7 @@ export const nl: typeof en = {
     connections: "Koppelingen",
     notifications: "Meldingen",
     ai: "Evi",
+    aiInMail: "In mail",
     signatures: "Handtekeningen",
     accountPage: "Account",
     mailGroup: "Mail",

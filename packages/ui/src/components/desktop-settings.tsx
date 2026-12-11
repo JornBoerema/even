@@ -60,10 +60,15 @@ export function DesktopSettingsProvider({
     for (const page of registered[app.id] ?? []) {
       if (!page.group) {
         if (!shared.some((item) => item.id === page.id)) shared.push(page)
-      } else own.push({ ...page, id: keyOf(app.id, page), group: app.name })
+      } else {
+        const group = (page.under && apps.find((other) => other.id === page.under)?.name) || app.name
+        own.push({ ...page, id: keyOf(app.id, page), group })
+      }
     }
   }
-  const pages = [...shared, ...own]
+  // Pages listed under another app join its group, wherever their own app comes.
+  const order = (group?: string) => apps.findIndex((app) => app.name === group)
+  const pages = [...shared, ...own.map((page, index) => ({ page, index })).sort((a, b) => order(a.page.group) - order(b.page.group) || a.index - b.index).map(({ page }) => page)]
 
   // The asked-for page; without one, the first page (the account).
   const wanted = target.page

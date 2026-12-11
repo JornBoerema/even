@@ -55,6 +55,7 @@ export const en = {
     connections: "Connections",
     notifications: "Notifications",
     ai: "Evi",
+    aiInMail: "In mail",
     signatures: "Signatures",
     accountPage: "Account",
     mailGroup: "Mail",
