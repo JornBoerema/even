@@ -6,6 +6,7 @@ import { useOrganizations } from "@even/ui/components/organizations"
 import { TooltipProvider } from "@even/ui/components/tooltip"
 import { I18nProvider } from "@/i18n"
 import { setEviOrganization } from "@/lib/api"
+import { EviSettings } from "@/components/settings"
 import { Root } from "./app"
 import "./evi.css"
 
@@ -28,6 +29,7 @@ export function EviEmbed() {
     <I18nProvider>
       <QueryClientProvider client={client}>
         <TooltipProvider delayDuration={500}>
+          <EviSettings />
           <EmbedRouter app="evi" query>
             <Routes>
               <Route path="*" element={<Root />} />

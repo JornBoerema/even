@@ -158,6 +158,7 @@ export async function sendMessage(client: QueryClient, id: string, content?: str
   } finally {
     controllers.delete(id)
     void client.invalidateQueries({ queryKey: chatsKey })
+    void client.invalidateQueries({ queryKey: ["evi", "usage"] })
   }
 }
 

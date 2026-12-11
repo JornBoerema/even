@@ -3,7 +3,7 @@ import { every } from "hono/combine"
 import { z } from "zod"
 import { languageOf, msg } from "../i18n"
 import { requireAppAccess } from "../lib/access"
-import { AiBudgetError } from "../lib/ai"
+import { AiBudgetError, aiAllowance } from "../lib/ai"
 import { overLimit, TooManyError } from "../lib/limit"
 import { report } from "../lib/report"
 import { noStore, requireSession as signedIn, requireTrustedOrigin, type AppEnv } from "../lib/session"
@@ -54,6 +54,9 @@ export const eviRoutes = new Hono<AppEnv>()
 eviRoutes.get("/chats", requireSession, async (c) =>
   c.json({ chats: await listChats(c.get("session").user.id) }, 200, noStore)
 )
+
+// The person's own month: shown in the settings, so the limit is never a surprise.
+eviRoutes.get("/usage", requireSession, async (c) => c.json(await aiAllowance(c.get("session").user.id), 200, noStore))
 
 eviRoutes.get("/chats/:id", requireSession, async (c) => {
   try {

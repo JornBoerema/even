@@ -11,10 +11,25 @@ export type AiUsageReport = { prompt_tokens?: number; completion_tokens?: number
 /** This month's AI allowance is used up. */
 export class AiBudgetError extends Error {}
 
-/** US dollars one user may cost in AI per calendar month. AI_MONTHLY_LIMIT_USD changes it; 0 lifts it. */
-const monthlyLimitMicros = () => {
-  const dollars = Number(process.env.AI_MONTHLY_LIMIT_USD ?? 5)
+const micros = (value: string | undefined, fallback: number) => {
+  const dollars = Number(value ?? fallback)
   return Number.isFinite(dollars) && dollars > 0 ? Math.round(dollars * 1_000_000) : 0
+}
+
+/** US dollars one user may cost in AI per calendar month. AI_MONTHLY_LIMIT_USD changes it; 0 lifts it. */
+const monthlyLimitMicros = () => micros(process.env.AI_MONTHLY_LIMIT_USD, 5)
+
+/**
+ * Conversations with Evi stop this far below the month's limit, so Evi keeps
+ * helping in mail (summaries, writing) after a month of talking. AI_MAIL_RESERVE_USD changes it.
+ */
+const mailReserveMicros = () => micros(process.env.AI_MAIL_RESERVE_USD, 1)
+
+/** What a feature may bring the month's spend up to; 0 is no limit. */
+function limitFor(feature?: AiFeature) {
+  const limit = monthlyLimitMicros()
+  if (!limit || feature !== "evi") return limit
+  return Math.max(1, limit - mailReserveMicros())
 }
 
 // Claude Haiku 5.5, per million tokens: what an answer costs when OpenRouter names no price.
@@ -23,15 +38,31 @@ const OUTPUT_MICROS_PER_TOKEN = 0.5
 
 const currentMonth = () => new Date().toISOString().slice(0, 7)
 
-/** Whether the user spent their AI allowance for this month. */
-export async function overAiBudget(userId: string) {
-  const limit = monthlyLimitMicros()
-  if (!limit) return false
+const spentThisMonth = async (userId: string) => {
   const spent = await getDb().aiUsage.aggregate({
     where: { userId, month: currentMonth() },
     _sum: { costMicros: true },
   })
-  return (spent._sum.costMicros ?? 0) >= limit
+  return spent._sum.costMicros ?? 0
+}
+
+/** Whether the user spent their AI allowance for this month, or the part a feature (Evi's conversations) may use. */
+export async function overAiBudget(userId: string, feature?: AiFeature) {
+  const limit = limitFor(feature)
+  if (!limit) return false
+  return (await spentThisMonth(userId)) >= limit
+}
+
+/** The month so far, for the person themselves: what is spent and where each part stops. */
+export async function aiAllowance(userId: string) {
+  const now = new Date()
+  return {
+    spentMicros: await spentThisMonth(userId),
+    /** 0: no limit. */
+    limitMicros: monthlyLimitMicros(),
+    chatLimitMicros: limitFor("evi"),
+    resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
+  }
 }
 
 /** Adds one answer to the user's month. Never fails the request it belongs to. */
@@ -71,9 +102,11 @@ export async function askModel(
   userId: string,
   key: string,
   payload: Record<string, unknown>,
-  timeoutMs: number
+  timeoutMs: number,
+  /** Whose part of the allowance this comes from; the whole month unless named. */
+  feature?: AiFeature
 ) {
-  if (await overAiBudget(userId)) throw new AiBudgetError()
+  if (await overAiBudget(userId, feature)) throw new AiBudgetError()
   return fetch(OPENROUTER_URL, {
     method: "POST",
     headers: {

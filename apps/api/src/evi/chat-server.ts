@@ -4,10 +4,12 @@ import type { Language } from "@even/i18n"
 import { AiBudgetError, askModel, chargeAi, chargeAiLater, type AiUsageReport } from "../lib/ai"
 import { defer } from "../lib/defer"
 
-/** Good answers at a good pace. OPENROUTER_EVI_MODEL picks another. */
-const DEFAULT_MODEL = "anthropic/claude-sonnet-5.5"
+/** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
+const DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 /** Naming a conversation is a small job. */
 const TITLE_MODEL = "anthropic/claude-haiku-5.5"
+/** Models that won't answer without thinking first; a little keeps the first word quick. */
+const MUST_REASON = /claude-(sonnet|opus|fable|mythos)/
 /** What Evi reads back of a long conversation: its newest part. */
 const MAX_HISTORY_CHARS = 60_000
 const MAX_TITLE = 60
@@ -113,6 +115,20 @@ function history(messages: { role: string; content: string }[]) {
   return kept
 }
 
+/**
+ * Marks where the model may keep what it read: after the instructions, and
+ * after the newest question. The next turn reads the conversation so far from
+ * that cache at a tenth of the price, which keeps long conversations cheap.
+ */
+function cached(messages: { role: string; content: string }[]) {
+  const last = messages.length - 1
+  return messages.map((message, index) =>
+    index === 0 || index === last
+      ? { role: message.role, content: [{ type: "text", text: message.content, cache_control: { type: "ephemeral" } }] }
+      : message
+  )
+}
+
 /** A few words naming the conversation, from its first question. Never fails the answer. */
 async function nameChat(userId: string, key: string, chatId: string, question: string) {
   try {
@@ -137,7 +153,8 @@ async function nameChat(userId: string, key: string, chatId: string, question: s
           { role: "user", content: `<message>\n${question.slice(0, 2000)}\n</message>` },
         ],
       },
-      15_000
+      15_000,
+      "evi"
     )
     if (!response.ok) return
     const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: AiUsageReport }
@@ -196,18 +213,19 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
   const messages = history(stored)
   if (messages.at(-1)?.role !== "user") throw new EviChatNotFoundError()
 
+  const model = process.env.OPENROUTER_EVI_MODEL || DEFAULT_MODEL
   const response = await askModel(
     input.userId,
     key,
     {
-      model: process.env.OPENROUTER_EVI_MODEL || DEFAULT_MODEL,
+      model,
       stream: true,
-      // Sonnet won't answer without thinking first; a little keeps the first word quick.
-      reasoning: { effort: "low" },
-      max_tokens: 6000,
-      messages: [{ role: "system", content: systemPrompt(input.userName, input.language) }, ...messages],
+      ...(MUST_REASON.test(model) ? { reasoning: { effort: "low" } } : { temperature: 0.6 }),
+      max_tokens: 4000,
+      messages: cached([{ role: "system", content: systemPrompt(input.userName, input.language) }, ...messages]),
     },
-    TIMEOUT_MS
+    TIMEOUT_MS,
+    "evi"
   ).catch((error: unknown) => {
     if (error instanceof AiBudgetError) throw error
     throw new EviFailedError(String(error))
