@@ -85,7 +85,7 @@ struct SettingsView: View {
 
                 VStack(spacing: 14) {
                     OutlineButton(title: t("Sign out", "Uitloggen"), icon: "logout-01") { confirmSignOut = true }
-                    Text("Even mailen \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                    Text("Even \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                         .font(.inter(12, relativeTo: .caption))
                         .foregroundStyle(Theme.mutedForeground)
                 }
@@ -102,7 +102,7 @@ struct SettingsView: View {
                 case .organization: if let active = orgs.active { OrganizationPage(organization: active) }
                 }
             }
-            .confirmationDialog(t("Sign out of Even mailen?", "Uitloggen bij Even mailen?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
+            .confirmationDialog(t("Sign out of Even?", "Uitloggen bij Even?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button(t("Sign out", "Uitloggen"), role: .destructive) {
                     Task {
                         await store.flush()
@@ -511,7 +511,7 @@ struct NotificationsPage: View {
         @Bindable var prefs = Prefs.shared
         GroupedScreen {
             Card(footer: !Push.shared.allowed && prefs.notifications
-                ? t("Notifications are off for Even mailen in the phone's settings.", "Meldingen staan uit voor Even mailen in de instellingen van je telefoon.")
+                ? t("Notifications are off for Even in the phone's settings.", "Meldingen staan uit voor Even in de instellingen van je telefoon.")
                 : !Push.shared.serverReady ? t("Notifications aren't set up on the server yet.", "Meldingen zijn op de server nog niet ingesteld.") : nil) {
                 ToggleRow(title: t("New mail", "Nieuwe mail"), detail: t("A notification when mail arrives in your inbox.", "Een melding zodra er mail in je inbox komt."), isOn: $prefs.notifications)
                     .onChange(of: prefs.notifications) { _, on in

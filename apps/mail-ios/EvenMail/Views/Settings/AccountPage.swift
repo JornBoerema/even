@@ -296,7 +296,7 @@ private struct DevicesPage: View {
         /// "iPhone", "Safari on Mac": enough to recognise it by.
         var name: String {
             let agent = userAgent ?? ""
-            if agent.contains("EvenMail") || agent.contains("CFNetwork") { return t("Even mailen on iPhone or iPad", "Even mailen op iPhone of iPad") }
+            if agent.contains("EvenMail") || agent.contains("CFNetwork") { return t("Even on iPhone or iPad", "Even op iPhone of iPad") }
             let system = agent.contains("iPhone") ? "iPhone" : agent.contains("iPad") ? "iPad" : agent.contains("Mac OS") ? "Mac" : agent.contains("Windows") ? "Windows" : agent.contains("Android") ? "Android" : agent.contains("Linux") ? "Linux" : nil
             let browser = agent.contains("Tauri") || agent.contains("Even/") ? "Even" : agent.contains("Edg/") ? "Edge" : agent.contains("Firefox/") ? "Firefox" : agent.contains("Chrome/") ? "Chrome" : agent.contains("Safari/") ? "Safari" : nil
             switch (browser, system) {

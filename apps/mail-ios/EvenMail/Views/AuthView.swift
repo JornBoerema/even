@@ -61,7 +61,7 @@ struct AuthView: View {
 
     private var subtitle: String {
         switch mode {
-        case .signIn: t("All your mailboxes in one calm inbox.", "Al je mailboxen in één rustige inbox.")
+        case .signIn: t("Your mail, your calendar and Evi in one calm place.", "Je mail, je agenda en Evi op één rustige plek.")
         case .signUp: t("Free to start. Connect your mailbox in a minute.", "Gratis beginnen. Je mailbox koppel je in een minuut.")
         case .forgot: t("Fill in your address and we mail you a link to set a new one.", "Vul je adres in en we mailen je een link om een nieuw wachtwoord in te stellen.")
         case .twoFactor: backupCode
