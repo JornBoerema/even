@@ -17,12 +17,13 @@ for svg in ../even-native/assets/hi/*.svg; do
 done
 brand=$catalog/Brand.imageset
 mkdir -p "$brand"
-cp ../mail-web/public/icon.svg "$brand/brand.svg"
+cp ../app-web/public/icon.svg "$brand/brand.svg"
 printf '{"images":[{"filename":"brand.svg","idiom":"universal"}],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true}}\n' > "$brand/Contents.json"
-# iOS rounds the icon itself and refuses transparency: the same picture, square.
+# iOS rounds the icon itself and refuses transparency: Even's mark, square,
+# without the line along its edge.
 app=$catalog/AppIcon.appiconset
 mkdir -p "$app"
-sed -e 's/rx="10"//g' -e 's/rx="9.5"//g' ../mail-web/public/icon.svg > /tmp/even-mail-icon.svg
+sed -e '/stroke-opacity/d' -e 's/ rx="8"//g' ../app-web/public/icon.svg > /tmp/even-mail-icon.svg
 rsvg-convert -w 1024 -h 1024 -b '#f07a2b' /tmp/even-mail-icon.svg -o "$app/icon.png"
 rm /tmp/even-mail-icon.svg
 printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}\n' > "$app/Contents.json"
