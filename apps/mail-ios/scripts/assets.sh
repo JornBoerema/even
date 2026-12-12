@@ -26,5 +26,7 @@ mkdir -p "$app"
 sed -e '/stroke-opacity/d' -e 's/ rx="8"//g' ../app-web/public/icon.svg > /tmp/even-mail-icon.svg
 rsvg-convert -w 1024 -h 1024 -b '#f07a2b' /tmp/even-mail-icon.svg -o "$app/icon.png"
 rm /tmp/even-mail-icon.svg
-printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}\n' > "$app/Contents.json"
+# Without a dark one iOS makes its own: black with the dot. The same orange is given for dark, so it stays.
+cp "$app/icon.png" "$app/icon-dark.png"
+printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"},{"appearances":[{"appearance":"luminosity","value":"dark"}],"filename":"icon-dark.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}\n' > "$app/Contents.json"
 printf '{"info":{"author":"xcode","version":1}}\n' > "$catalog/Contents.json"
