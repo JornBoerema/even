@@ -53,6 +53,11 @@ struct SettingsView: View {
                 }
 
                 if hasMail {
+                    Card("Evi", footer: t("Evi is your assistant in Even: ask it anything, about your mail and your calendar too.", "Evi is je assistent in Even: vraag wat je wilt, ook over je mail en je agenda.")) {
+                        LinkRow(icon: "evi", title: t("Usage", "Verbruik")) { EviUsagePage() }
+                        LinkRow(icon: "mail-open-01", title: t("Reading your mail", "Je mail lezen")) { EviMailPage() }
+                    }
+
                     Card(t("Mail", "Mail")) {
                         NavigationLink(value: Start.mailboxes) {
                             Row(icon: "mail-01", title: t("Mailboxes", "Mailboxen")) {
@@ -64,7 +69,7 @@ struct SettingsView: View {
                         .buttonStyle(RowPressStyle())
                         LinkRow(icon: "signature", title: t("Signatures", "Handtekeningen")) { SignaturesPage() }
                         LinkRow(icon: "notification-03", title: t("Notifications", "Meldingen")) { NotificationsPage() }
-                        LinkRow(icon: "evi", title: "Evi") { AIPage() }
+                        LinkRow(icon: "evi", title: t("Evi in your mail", "Evi in je mail")) { AIPage() }
                         LinkRow(icon: "puzzle", title: t("Features", "Functies")) { FeaturesPage() }
                         LinkRow(icon: "user-question-01", title: "Screener") { ScreenerPage() }
                         LinkRow(icon: "sidebar-left-01", title: t("Sidebar", "Zijbalk")) { SidebarPage() }
@@ -554,7 +559,141 @@ struct AIPage: View {
                 ToggleRow(title: t("Sign-in codes", "Inlogcodes"), detail: t("A code from a mail, ready to copy.", "Een code uit een mail, klaar om te kopiëren."), isOn: store.preference(\.codes))
             }
         }
-        .page("Evi")
+        .page(t("Evi in your mail", "Evi in je mail"))
+    }
+}
+
+/// How much of the month's allowance is used: no amounts, only how far along
+/// (`apps/evi-web/src/components/settings.tsx`).
+struct EviUsagePage: View {
+    @Environment(EviStore.self) private var evi
+    @State private var usage: EviAllowance?
+    @State private var failed = false
+
+    var body: some View {
+        GroupedScreen {
+            HStack(spacing: 14) {
+                EviFace(size: 44)
+                Text(t("Evi helps you in conversations and in your mail. Every month you get an allowance; it starts again on the first.", "Evi helpt je in gesprekken en in je mail. Elke maand heb je een tegoed; op de eerste van de maand begint het opnieuw."))
+                    .font(.inter(14.5, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
+            if let usage {
+                if usage.limitMicros <= 0 {
+                    Card(t("This month", "Deze maand")) {
+                        Row(title: t("No limit", "Geen grens"), detail: t("You can use Evi as much as you like.", "Je kunt Evi zoveel gebruiken als je wilt."))
+                    }
+                } else {
+                    Card(t("This month", "Deze maand"), footer: t("Starts again on \(resets(usage.resetsAt)).", "Begint opnieuw op \(resets(usage.resetsAt)).")) {
+                        meter(t("Conversations with Evi", "Gesprekken met Evi"), nil, usage.spentMicros / max(usage.chatLimitMicros, 1))
+                        meter(t("Evi in your mail", "Evi in je mail"), t("Summaries, writing and translating keep working when conversations are paused.", "Samenvatten, schrijven en vertalen blijven werken als je gesprekken gepauzeerd zijn."), usage.spentMicros / max(usage.limitMicros, 1))
+                    }
+                }
+            } else if failed {
+                Card { Row(title: t("Your usage could not be loaded.", "Je verbruik kon niet worden geladen.")) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+            }
+        }
+        .page(t("Usage", "Verbruik"))
+        .task {
+            do { usage = try await evi.usage() } catch { failed = true }
+        }
+    }
+
+    private func resets(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Prefs.shared.locale
+        formatter.setLocalizedDateFormatFromTemplate("d MMMM")
+        return formatter.string(from: date)
+    }
+
+    private func meter(_ title: String, _ detail: String?, _ part: Double) -> some View {
+        let percent = Int((min(max(part, 0), 1) * 100).rounded())
+        let full = percent >= 100
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.inter(16)).foregroundStyle(Theme.foreground)
+                Spacer(minLength: 8)
+                Text(full ? t("Used up for this month", "Op voor deze maand") : t("\(percent)% used", "\(percent)% gebruikt"))
+                    .font(.inter(13, relativeTo: .footnote))
+                    .monospacedDigit()
+                    .foregroundStyle(full ? Theme.destructive : Theme.mutedForeground)
+            }
+            GeometryReader { proxy in
+                Capsule().fill(Theme.muted)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(full ? Theme.destructive : Theme.primary).frame(width: max(proxy.size.width * CGFloat(percent) / 100, percent > 0 ? 6 : 0))
+                    }
+            }
+            .frame(height: 6)
+            if let detail {
+                Text(detail).font(.inter(13, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Which mailboxes Evi may read. Allowing keeps the mailbox's text for Evi;
+/// stopping deletes it at once (`apps/mail-web/src/lib/evi-index.ts`).
+struct EviMailPage: View {
+    @Environment(EviStore.self) private var evi
+    @Environment(MailStore.self) private var store
+    @State private var mailboxes: [EviMailbox]?
+    @State private var failed = false
+
+    var body: some View {
+        GroupedScreen {
+            if let mailboxes {
+                Card(footer: t("To answer about your mail, Evi keeps the text of a mailbox you allow. Switching it off deletes that text at once. Answers point at the mails they come from.", "Om over je mail te kunnen antwoorden bewaart Evi de tekst van een mailbox die je toestaat. Zet je het uit, dan is die tekst meteen weg. Antwoorden verwijzen naar de mails waar ze uit komen.")) {
+                    if mailboxes.isEmpty {
+                        Row(title: t("No mailboxes connected yet.", "Nog geen mailboxen gekoppeld."))
+                    }
+                    ForEach(mailboxes) { mailbox in
+                        ToggleRow(title: mailbox.email, detail: progress(mailbox), isOn: Binding(get: { mailbox.enabled }, set: { set(mailbox, $0) }))
+                    }
+                }
+            } else if failed {
+                Card { Row(title: t("Could not be loaded.", "Kon niet worden geladen.")) }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+            }
+        }
+        .page(t("Reading your mail", "Je mail lezen"))
+        .task {
+            // While Evi reads a mailbox, the numbers are fetched again now and then.
+            while !Task.isCancelled {
+                do { mailboxes = try await evi.mailboxes() } catch { failed = mailboxes == nil }
+                guard mailboxes?.contains(where: { $0.enabled && $0.indexed < $0.total }) == true else { return }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
+    }
+
+    private func progress(_ mailbox: EviMailbox) -> String? {
+        guard mailbox.enabled else { return nil }
+        if mailbox.indexed >= mailbox.total { return t("Read", "Gelezen") }
+        return t("Reading: \(mailbox.indexed) of \(mailbox.total)", "Bezig met lezen: \(mailbox.indexed) van \(mailbox.total)")
+    }
+
+    private func set(_ mailbox: EviMailbox, _ enabled: Bool) {
+        guard let index = mailboxes?.firstIndex(where: { $0.id == mailbox.id }) else { return }
+        mailboxes?[index].enabled = enabled
+        if !enabled { mailboxes?[index].indexed = 0 }
+        Task {
+            do {
+                try await evi.setReading(mailbox.accountId, enabled)
+                if enabled { mailboxes = (try? await evi.mailboxes()) ?? mailboxes }
+            } catch {
+                mailboxes?[index].enabled = mailbox.enabled
+                store.show(error)
+            }
+        }
     }
 }
 

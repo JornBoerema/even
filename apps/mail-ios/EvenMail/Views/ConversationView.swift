@@ -94,6 +94,8 @@ struct ConversationView: View {
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        // On a phone the mail has the whole screen: its own bar of answers is below, not the apps.
+        .toolbar(sizeClass == .compact && !inSheet ? .hidden : .automatic, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !replies.isEmpty, let latest {
                 ReplyChips(replies: replies) { reply in

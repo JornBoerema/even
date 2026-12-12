@@ -44,6 +44,36 @@ final class Navigator {
 
     var shownPlace: Place { place ?? .inbox }
 
+    /// Which of the apps shows: Evi, mail or the calendar.
+    var tab: AppTab = Navigator.firstTab
+
+    private static var firstTab: AppTab {
+        if Demo.show.hasPrefix("plan") { return .plan }
+        if Demo.show.hasPrefix("evi") || Demo.show.isEmpty || Demo.show == "tabs" { return .evi }
+        return .mail
+    }
+
+    /// A mail Evi pointed at, opened in the mail app on top of what shows there.
+    func openMail(id: String, accountId: String, subject: String, from: String) {
+        tab = .mail
+        reading = MailThread(
+            id: id, accountId: accountId, subject: subject, snippet: "", fromName: from, fromEmail: nil, receivedAt: Date(),
+            isRead: true, isStarred: false, hasAttachments: false, messageCount: 1, to: nil
+        )
+    }
+
+    /// A draft made elsewhere (Evi's), to finish in the composer.
+    func compose(draft: String, accountId: String) {
+        tab = .mail
+        compose = ComposeRequest(mode: .draft(accountId: accountId, draftId: draft))
+    }
+
+    /// The calendar on a day ("2026-12-12…"), and the event on it when it is named.
+    func openPlan(_ plan: PlanStore, day: String, event: String? = nil) {
+        tab = .plan
+        plan.show(day: day, event: event)
+    }
+
     /// Acts on the open conversation or a list line. When it leaves the list, the
     /// tablet opens its neighbour, as J/K and archive do on the web; the phone
     /// goes back to the list.
@@ -69,10 +99,14 @@ final class Navigator {
 struct MailRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var store: MailStore
+    @State private var evi: EviStore
+    @State private var plan = PlanStore()
     @State private var navigator = Navigator()
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(user: SessionUser) {
         _store = State(initialValue: MailStore(user: user))
+        _evi = State(initialValue: EviStore(user: user))
     }
 
     var body: some View {
@@ -85,7 +119,7 @@ struct MailRoot: View {
                     // For `scripts/shot.sh` on a phone, where the sidebar is a screen of its own.
                     NavigationStack { SidebarView() }
                 } else {
-                    MailShell()
+                    AppShell()
                 }
             } else if let error = store.accessError {
                 EmptyState(icon: "cloud-alert", title: t("Could not reach Even", "Even is niet bereikbaar"), text: error) {
@@ -99,12 +133,25 @@ struct MailRoot: View {
             }
         }
         .environment(store)
+        .environment(evi)
+        .environment(plan)
         .environment(navigator)
-        .overlay(alignment: .bottom) { ToastView().environment(store) }
+        // Above the tab bar on a phone, where it sits at the foot.
+        .overlay(alignment: .bottom) { ToastView().padding(.bottom, sizeClass == .compact ? 46 : 0).environment(store) }
         .sheet(isPresented: $navigator.settings) {
-            SettingsView(start: navigator.settingsStart).environment(store)
+            SettingsView(start: navigator.settingsStart).environment(store).environment(evi)
         }
-        .task { await store.start() }
+        .task {
+            evi.notify = { [store] in store.present($0) }
+            evi.calendars = { [plan] in (plan.shown, plan.defaultCalendar?.key) }
+            plan.notify = { [store] in store.present($0) }
+            plan.connected = { [store] in await store.loadAccounts() }
+            await store.start()
+            guard store.access?.access == true else { return }
+            async let chats: Void = evi.start()
+            async let calendars: Void = plan.start()
+            _ = await (chats, calendars)
+        }
         .onChange(of: scenePhase) { _, phase in
             Task { await store.setActive(phase == .active) }
         }
@@ -172,6 +219,7 @@ extension MailShell {
     private func openTapped() async {
         guard let tapped = Push.shared.opened else { return }
         Push.shared.opened = nil
+        navigator.tab = .mail
         await store.load(.inbox)
         if let thread = store.list(.inbox).threads.first(where: { $0.id == tapped.thread }) ?? store.pinned.first(where: { $0.id == tapped.thread }) {
             navigator.compose = nil
@@ -286,7 +334,7 @@ struct SidebarView: View {
         // On a phone the sidebar is a screen of its own and needs no bar; on a
         // tablet the bar holds the button that folds the sidebar away.
         .toolbar(sizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { account }
+        .safeAreaInset(edge: .bottom, spacing: 0) { AccountBar { navigator.openSettings() } }
     }
 
     private func row(_ place: Place) -> some View {
@@ -310,38 +358,6 @@ struct SidebarView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .sidebarRow(insets: Self.rowInsets)
             .accessibilityAddTraits(.isHeader)
-    }
-
-    /// The signed-in user, at the foot as on the web; opens the settings.
-    private var account: some View {
-        Button { navigator.openSettings() } label: {
-            HStack(spacing: 12) {
-                ContactAvatar(name: store.user.name, email: store.user.email, size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(store.user.label)
-                        .font(.inter(15, .medium, relativeTo: .subheadline))
-                        .foregroundStyle(Theme.foreground)
-                    if store.user.name?.isEmpty == false {
-                        Text(store.user.email)
-                            .font(.inter(12.5, relativeTo: .caption))
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                Icon("settings-01", size: 20).foregroundStyle(Theme.mutedForeground)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Self.inset)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .background(Theme.sidebar.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
-        .accessibilityLabel(t("Settings and account, \(store.user.email)", "Instellingen en account, \(store.user.email)"))
     }
 
     private func count(_ place: Place) -> Int {

@@ -220,8 +220,14 @@ planRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, asyn
   if (!isMailProvider(provider)) return c.json({ error: msg(c, "invalidRequest") }, 400)
   if (provider === "gmail" && !(await canUse(c.get("session").user, "gmail")))
     return c.json({ error: msg(c, "gmailInviteOnly"), gmailInvite: true }, 403)
+  // The iPhone app asks to end in its own browser sheet, and finishes there signed in.
+  const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown } | null
   try {
-    return c.json({ url: await startConnect(await viewerOf(c), provider, "plan") }, 200, noStore)
+    return c.json(
+      { url: await startConnect(await viewerOf(c), provider, body?.returnTo === "ios" ? "ios-plan" : "plan") },
+      200,
+      noStore
+    )
   } catch (error) {
     return failure(c, error)
   }

@@ -162,10 +162,11 @@ export async function listeningUsers(accountId: string) {
  * "ios" is the iPhone app: its browser sheet has no session of ours, so the
  * provider's answer is handed to the app, which finishes with its own token.
  */
-export type ConnectReturn = "welcome" | "plan" | "ios"
+/** Where a connect flow ends: a page of the web app, or the iPhone app ("ios-plan": with its calendars). */
+export type ConnectReturn = "welcome" | "plan" | "ios" | "ios-plan"
 
 const isConnectReturn = (value: unknown): value is ConnectReturn =>
-  value === "welcome" || value === "plan" || value === "ios"
+  value === "welcome" || value === "plan" || value === "ios" || value === "ios-plan"
 
 /**
  * Starts a connect flow and returns the provider URL to send the browser to.
@@ -202,7 +203,7 @@ export async function startConnect(
     state,
     codeChallenge,
     redirectUri: redirectUri(providerId),
-    calendar: returnTo === "plan",
+    calendar: returnTo === "plan" || returnTo === "ios-plan",
     shared: Boolean(sharedMailbox),
   })
 }

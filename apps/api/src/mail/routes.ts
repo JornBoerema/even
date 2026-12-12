@@ -399,7 +399,7 @@ mailRoutes.get("/callback/:provider", async (c) => {
   if (provider === "outlook" && (c.req.query("admin_consent") || state === "admin"))
     return adminConsentPage(c, /^true$/i.test(c.req.query("admin_consent") ?? "") && !c.req.query("error"))
   const returnTo = state ? await connectReturn(state) : null
-  const ios = returnTo === "ios"
+  const ios = returnTo === "ios" || returnTo === "ios-plan"
   const back = returnTo ? `${env.appWebUrl}/${returnTo}` : env.mailWebUrl
   const fail = (code: ConnectErrorCode) => c.redirect(ios ? `${IOS_CONNECT}?error=${code}` : `${back}/?error=${code}`)
   if (c.req.query("error"))

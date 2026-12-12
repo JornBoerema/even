@@ -1,8 +1,9 @@
-# Even mailen for iPhone and iPad
+# Even for iPhone and iPad
 
-Even mailen (`apps/mail-web`) as a native SwiftUI app. Mail only: unlike the
-desktop app, the phone gets one app per Even app. It talks to the same API and
-stands on its own: making an account, the first-run steps, connecting a
+Even as one native SwiftUI app, like the desktop app: Evi, mail and the
+calendar, each a tab (the bar at the bottom on iPhone, at the top on iPad).
+Tasks and notes are not in it yet. It talks to the same API and stands on its
+own: making an account, the first-run steps, connecting a
 mailbox, organizations and the account itself all happen in the app. Only
 choosing a plan and paying happen on the web (the app links there and never
 takes a payment).
@@ -25,7 +26,12 @@ Signing & Capabilities, and run. The bundle id is `nl.jornboerema.even.mail`.
 | `EvenMail/Views/Kit.swift` | What every screen is built from: buttons, fields, grouped cards and rows. |
 | `EvenMail/Views/AuthView.swift` | Signing in and making an account. |
 | `EvenMail/Views/OnboardingView.swift` | The first-run steps of a new account (the web's `/welcome`). |
-| `EvenMail/Views/MailShell.swift` | Sidebar with the organization picker, list and reader: three columns on iPad, a stack on iPhone. Also the screen for an organization without a plan. |
+| `EvenMail/Views/AppShell.swift` | The tabs: Evi first, mail with its unread count, the calendar. |
+| `EvenMail/Core/Evi.swift` | Evi's conversations, the answer as it streams in (`API.lines`), and the cards she makes: mail, tasks, a note, an event, a change to the calendar. |
+| `EvenMail/Views/Evi/` | The conversation (`EviView.swift`: greeting, field, sources, history), her answers as Markdown (`Markdown.swift`) and the cards (`EviWidgets.swift`). Follows `apps/app-web/src/evi`. |
+| `EvenMail/Core/Plan.swift` | The calendars and their events, read live and kept per month; making, changing, deleting and answering change the screen first. Which calendars show and where new events go is kept on the device and told to Evi. |
+| `EvenMail/Views/Plan/` | The calendar (`PlanView.swift`: day, three days or week, swiped sideways; the week strip opens into a month) and an event, its form and the calendars sheet (`EventViews.swift`). Calendars of Apple connect with an app-specific password, never through the phone's own calendar store. |
+| `EvenMail/Views/MailShell.swift` | What decides the screen (`MailRoot`) and where to go (`Navigator`). For mail: sidebar with the organization picker, list and reader: three columns on iPad, a stack on iPhone. Also the screen for an organization without a plan. |
 | `EvenMail/Views/ThreadListView.swift` | A place's conversations: search, pull to refresh, swipe actions, pins, selecting several, emptying the trash. |
 | `EvenMail/Views/Settings/` | Settings: account (name, address, password, two-step sign-in, devices, deleting), organizations (people, invitations, plan), mailboxes, signatures (`RichEditor.swift`), notifications, AI, features, sidebar, connections, privacy, appearance. |
 | `EvenMail/Views/ConversationView.swift` | Reading, summary or sign-in code, translation, suggested replies, attachments, reply bar. |
@@ -38,7 +44,8 @@ Signing & Capabilities, and run. The bundle id is `nl.jornboerema.even.mail`.
 The web app is the specification: a screen says in its comment which web file
 it follows. Words go in both languages. Icons and fonts come from
 `apps/even-native/assets`; `scripts/assets.sh` rebuilds the asset catalog
-(needs `rsvg-convert`).
+(needs `rsvg-convert`). Evi's mark (`hi-evi`) has no source there: put it back
+after running the script.
 
 ## Trying it without an account
 
@@ -47,7 +54,9 @@ runs it in a simulator with made-up mail (`EVEN_DEMO=1`, nothing is asked of
 the API) and saves a screenshot. `EVEN_SHOW=conversation|compose|reply|ai|attach|todo|snooze|settings|toast|places|parcels|invoices|senders|screener`
 opens a screen of the demo. Outside the mail itself: `signin`, `signup`, `welcome`
 (with `EVEN_STEP=welcome-screener|welcome-details|welcome-team|welcome-done`), `paywall`,
-`mailboxes`, `organization` and `select`.
+`mailboxes`, `organization` and `select`. Evi: `evi`, `evi-chat`, `evi-cards`,
+`evi-chats`, `evi-thinking`. The calendar: `plan`, `plan-week`, `plan-three`,
+`plan-month`, `plan-event`, `plan-new`, `plan-calendars`.
 
 Other switches (scheme environment, or `SIMCTL_CHILD_…`): `EVEN_API_URL` and
 `EVEN_AUTH_URL` for a local API, `EVEN_LANG`, `EVEN_THEME`, and
@@ -56,7 +65,8 @@ run can't change a real account.
 
 ## Not there yet
 
-Live updates (the app looks again every 45 seconds while open instead), rich
+Tasks and notes. In the calendar: dragging an event to another time, and
+searching. Live updates (the app looks again every 45 seconds while open instead), rich
 text in a message (signatures have it), passkeys and linking Google, Microsoft
 or Apple to an account (on the account site), and opening an invitation link
 straight in the app (it is pasted under Organizations instead).

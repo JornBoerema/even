@@ -185,6 +185,32 @@ enum API {
         }
     }
 
+    /// An answer that comes one line at a time (Evi's, as JSON per line), each
+    /// line as soon as it is there.
+    static func lines(_ path: String, _ body: any Encodable) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var request = request(path, method: "POST", body: body)
+                    request.timeoutInterval = 180
+                    let (bytes, response) = try await session.bytes(for: request)
+                    guard let http = response as? HTTPURLResponse else { throw APIError(message: t("No answer", "Geen antwoord"), status: 0) }
+                    guard (200..<300).contains(http.statusCode) else {
+                        var data = Data()
+                        for try await byte in bytes { data.append(byte) }
+                        if http.statusCode == 401 { NotificationCenter.default.post(name: .signedOut, object: nil) }
+                        throw failure(data, http.statusCode)
+                    }
+                    for try await line in bytes.lines { continuation.yield(line) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     /// Raw bytes, for one chunk of a file.
     static func upload(_ path: String, _ data: Data) async throws {
         var request = request(path, method: "PUT")
