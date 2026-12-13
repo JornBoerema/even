@@ -713,7 +713,12 @@ final class PlanStore {
 
     /// Applies `edit` to every month read so far, so the screen follows at once.
     private func change(_ edit: ([PlanEvent]) -> [PlanEvent]) {
-        for key in months.keys { months[key]?.events = edit(months[key]?.events ?? []) }
+        // Read whole and written whole: changing a month in place while reading it is not allowed.
+        months = months.mapValues { month in
+            var month = month
+            month.events = edit(month.events)
+            return month
+        }
         index()
     }
 

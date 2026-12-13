@@ -1019,10 +1019,8 @@ private struct EventBlock: View {
         let tall = slot.end - slot.start >= 50
         let moving = heldAt != nil
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        Button {
-            if held { return }
-            store.opened = event
-        } label: {
+        // Not a button: a button keeps every touch to itself, and the hold would never start.
+        Group {
             VStack(alignment: .leading, spacing: 1) {
                 Text(moving && !tall ? times(event) : event.title.isEmpty ? t("(No title)", "(Geen titel)") : event.title)
                     .font(.inter(narrow ? 10.5 : 12.5, .semibold, relativeTo: .caption))
@@ -1054,8 +1052,14 @@ private struct EventBlock: View {
             .opacity(event.declined ? 0.5 : 1)
             .contentShape(shape)
         }
-        .buttonStyle(PressStyle())
         .gesture(HoldGesture(enabled: movable) { state, finger, _ in hold(state, finger.y) })
+        .onTapGesture {
+            if held { return }
+            store.opened = event
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { store.opened = event }
         .shadow(color: .black.opacity(moving ? 0.18 : 0), radius: 10, y: 4)
         .scaleEffect(moving ? 1.02 : 1)
         .offset(y: CGFloat(shift) / 60 * PlanMetrics.hour)

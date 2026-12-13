@@ -59,6 +59,10 @@ opens a screen of the demo. Outside the mail itself: `signin`, `signup`, `welcom
 `plan-month`, `plan-month-list`, `plan-event`, `plan-new`, `plan-calendars`,
 `plan-own`, `plan-search`, `plan-inbox`.
 
+`scripts/touch.sh [device-udid]` touches the demo: it holds, drags and taps in
+the calendar (`scripts/touch/PlanTouchTests.swift`) and says what passed. It
+needs `xcodegen`, and builds its own throwaway project with a test target.
+
 Other switches (scheme environment, or `SIMCTL_CHILD_…`): `EVEN_API_URL` and
 `EVEN_AUTH_URL` for a local API, `EVEN_LANG`, `EVEN_THEME`, and
 `EVEN_BLOCK_WRITES=1`, which answers everything but reading locally so a test
