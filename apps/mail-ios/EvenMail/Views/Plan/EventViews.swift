@@ -516,8 +516,14 @@ struct CalendarsSheet: View {
     @State private var busy: String?
     @State private var apple = false
     @State private var disconnecting: PlanAccount?
-    @State private var naming = false
-    @State private var newName = ""
+    /// The sheet for a new own calendar, or for changing one.
+    @State private var own: OwnSheet?
+    @State private var unlinking: PlanAccount?
+
+    private struct OwnSheet: Identifiable {
+        let id = UUID()
+        var calendar: PlanCalendar?
+    }
 
     var body: some View {
         NavigationStack {
@@ -525,10 +531,10 @@ struct CalendarsSheet: View {
                 ForEach(store.accounts) { account in
                     Card(account.label, footer: note(account)) {
                         ForEach(account.calendars, id: \.key) { calendar in
-                            CalendarRow(calendar: calendar, own: account.isOwn ? account.calendars.count : nil)
+                            CalendarRow(calendar: calendar, onEdit: account.isOwn ? { own = OwnSheet(calendar: calendar) } : nil)
                         }
                         if account.isOwn {
-                            ActionRow(icon: "add-01", title: t("New calendar", "Nieuwe agenda")) { newName = ""; naming = true }
+                            ActionRow(icon: "add-01", title: t("New calendar", "Nieuwe agenda")) { own = OwnSheet() }
                         }
                         switch account.state {
                         case "needs_access":
@@ -543,11 +549,21 @@ struct CalendarsSheet: View {
                         }
                         if account.provider == "icloud" {
                             ActionRow(icon: "unlink-01", title: t("Disconnect", "Ontkoppelen"), destructive: true) { disconnecting = account }
+                        } else if !account.isOwn {
+                            ActionRow(icon: "unlink-01", title: t("Remove from Even plannen", "Uit Even plannen halen")) { unlinking = account }
                         }
                     }
                 }
 
-                Card(t("Add calendars", "Agenda's toevoegen")) {
+                if !store.linkable.isEmpty {
+                    Card(t("Your mailboxes", "Je mailboxen"), footer: t("Show the calendars of a mailbox you already have in Even.", "Toon de agenda's van een mailbox die je al in Even hebt.")) {
+                        ForEach(store.linkable) { mailbox in
+                            ActionRow(icon: "calendar-add-01", title: mailbox.email, detail: mailbox.provider == "gmail" ? "Google" : "Outlook", busy: busy == mailbox.id) { link(mailbox) }
+                        }
+                    }
+                }
+
+                Card(store.linkable.isEmpty ? t("Add calendars", "Agenda's toevoegen") : t("Another account", "Ander account")) {
                     ActionRow(icon: "mail-01", title: "Outlook", detail: MailProvider.outlook.detail, busy: busy == "outlook") { connect(.outlook, id: "outlook") }
                     ActionRow(icon: "mail-01", title: "Google", detail: MailProvider.gmail.detail, busy: busy == "gmail") { connect(.gmail, id: "gmail") }
                     ActionRow(icon: "apple", title: "Apple", detail: t("iCloud calendars", "Agenda's van iCloud")) { apple = true }
@@ -564,15 +580,22 @@ struct CalendarsSheet: View {
             .refreshable { await store.refresh(force: true) }
         }
         .sheet(isPresented: $apple) { AppleConnectSheet().environment(store) }
-        .alert(t("New calendar", "Nieuwe agenda"), isPresented: $naming) {
-            TextField(t("Name", "Naam"), text: $newName)
-            Button(t("Cancel", "Annuleren"), role: .cancel) {}
-            Button(t("Create", "Aanmaken")) {
-                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty { Task { await store.createCalendar(name: name) } }
+        .onAppear { if Demo.show == "plan-own" { own = OwnSheet() } }
+        .sheet(item: $own) { sheet in
+            OwnCalendarSheet(calendar: sheet.calendar, taken: store.ownCalendars.filter { $0.id != sheet.calendar?.id }.compactMap(\.color))
+                .environment(store)
+                .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(
+            t("Remove \(unlinking?.email ?? "") from Even plannen?", "\(unlinking?.email ?? "") uit Even plannen halen?"),
+            isPresented: Binding(get: { unlinking != nil }, set: { if !$0 { unlinking = nil } }), titleVisibility: .visible
+        ) {
+            Button(t("Remove", "Weghalen"), role: .destructive) {
+                if let account = unlinking { Task { await store.unlink(account) } }
             }
+            Button(t("Cancel", "Annuleren"), role: .cancel) {}
         } message: {
-            Text(t("A calendar of your own, kept in Even.", "Een eigen agenda, bewaard in Even."))
+            Text(t("The mailbox stays in Even mailen, and nothing changes in the calendar itself.", "De mailbox blijft in Even mailen, en aan de agenda zelf verandert niets."))
         }
         .confirmationDialog(
             t("Disconnect \(disconnecting?.email ?? "")?", "\(disconnecting?.email ?? "") ontkoppelen?"),
@@ -598,6 +621,15 @@ struct CalendarsSheet: View {
         }
     }
 
+    private func link(_ mailbox: PlanMailbox) {
+        guard busy == nil else { return }
+        busy = mailbox.id
+        Task {
+            await store.link(mailbox)
+            busy = nil
+        }
+    }
+
     private func connect(_ account: PlanAccount) {
         connect(account.provider == "gmail" ? .gmail : .outlook, id: account.id)
     }
@@ -619,13 +651,10 @@ struct CalendarsSheet: View {
 /// One calendar: whether it shows, and whether new events go in it.
 private struct CalendarRow: View {
     let calendar: PlanCalendar
-    /// For an own calendar, how many own calendars there are: the last one can't be deleted.
-    var own: Int?
+    /// For an own calendar: opens its name and colour.
+    var onEdit: (() -> Void)?
 
     @Environment(PlanStore.self) private var store
-    @State private var renaming = false
-    @State private var name = ""
-    @State private var deleting = false
 
     var body: some View {
         let shown = store.isShown(calendar)
@@ -655,6 +684,16 @@ private struct CalendarRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(calendar.name)
             .accessibilityValue(shown ? t("Shown", "Zichtbaar") : t("Hidden", "Verborgen"))
+            if let onEdit {
+                Button(action: onEdit) {
+                    Icon("pencil-edit-02", size: 18)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(width: 40, height: 52)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("Edit \(calendar.name)", "\(calendar.name) wijzigen"))
+            }
             if calendar.canEdit {
                 Button { store.makeDefault(calendar) } label: {
                     Icon(isDefault ? "star-filled" : "star", size: 18)
@@ -666,28 +705,6 @@ private struct CalendarRow: View {
                 .disabled(isDefault)
                 .accessibilityLabel(isDefault ? t("New events go here", "Nieuwe afspraken komen hier") : t("Use for new events", "Gebruiken voor nieuwe afspraken"))
             }
-        }
-        .contextMenu {
-            if let own {
-                Button { name = calendar.name; renaming = true } label: { Label(t("Rename", "Naam wijzigen"), systemImage: "pencil") }
-                if own > 1 {
-                    Button(role: .destructive) { deleting = true } label: { Label(t("Delete", "Verwijderen"), systemImage: "trash") }
-                }
-            }
-        }
-        .alert(t("Rename calendar", "Naam wijzigen"), isPresented: $renaming) {
-            TextField(t("Name", "Naam"), text: $name)
-            Button(t("Cancel", "Annuleren"), role: .cancel) {}
-            Button(t("Save", "Opslaan")) {
-                let next = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !next.isEmpty, next != calendar.name { Task { await store.renameCalendar(calendar, to: next) } }
-            }
-        }
-        .confirmationDialog(t("Delete \(calendar.name)?", "\(calendar.name) verwijderen?"), isPresented: $deleting, titleVisibility: .visible) {
-            Button(t("Delete", "Verwijderen"), role: .destructive) { Task { await store.deleteCalendar(calendar) } }
-            Button(t("Cancel", "Annuleren"), role: .cancel) {}
-        } message: {
-            Text(t("Every event in this calendar goes too.", "Alle afspraken in deze agenda verdwijnen ook."))
         }
     }
 }

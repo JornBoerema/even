@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Even plannen (`apps/plan-web/src/app.tsx`): the calendars of the connected
-/// mailboxes. A day on a phone, a week on a tablet; the month folds out of the title.
+/// Even plannen (`apps/plan-web/src/app.tsx`), laid out the way a phone's
+/// calendar is: the months one under the other, a day opened from them, and the
+/// way back in the corner. Three days or a week side by side are a choice away.
 struct PlanRoot: View {
     @Environment(PlanStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
-    @State private var monthOpen = Demo.show == "plan-month"
 
     var body: some View {
         @Bindable var store = store
@@ -22,9 +22,13 @@ struct PlanRoot: View {
             } else if !store.hasCalendars {
                 PlanEmpty()
             } else {
-                PlanHeader(monthOpen: $monthOpen)
+                PlanHeader()
                 Rectangle().fill(Theme.border).frame(height: 1)
-                PlanPager().id(store.mode)
+                if store.mode == .month {
+                    if store.monthList { MonthList().transition(.opacity) } else { MonthScroll().transition(.opacity) }
+                } else {
+                    PlanPager().id(store.mode).transition(.opacity)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,6 +44,15 @@ struct PlanRoot: View {
         }
         .sheet(isPresented: $store.managing) {
             CalendarsSheet().environment(store)
+        }
+        .sheet(isPresented: $store.searching) {
+            PlanSearchSheet().environment(store)
+        }
+        .sheet(isPresented: $store.inbox) {
+            InvitationsSheet()
+                .environment(store)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .task {
             // Changes made in Outlook or Google show up without asking.
@@ -61,46 +74,75 @@ struct PlanRoot: View {
     private func showForScreenshot() {
         guard Demo.enabled else { return }
         switch Demo.show {
-        case "plan-event": store.opened = store.events(on: store.selected).first { !$0.guests.isEmpty } ?? store.events(on: store.selected).first
+        case "plan": store.mode = .day
+        case "plan-event":
+            store.mode = .day
+            store.opened = store.events(on: store.selected).first { !$0.guests.isEmpty } ?? store.events(on: store.selected).first
         case "plan-new": store.newEvent()
-        case "plan-calendars": store.managing = true
+        case "plan-calendars", "plan-own": store.managing = true
         case "plan-week": store.mode = .week
         case "plan-three": store.mode = .three
+        case "plan-month":
+            store.monthList = false
+            store.mode = .month
+        case "plan-month-list":
+            store.monthList = true
+            store.mode = .month
+        case "plan-search": store.searching = true
+        case "plan-inbox": store.inbox = true
         default: break
         }
     }
 }
 
-/// The month and year, the way back to today, and what can be started from here.
+/// Where you are and the way back up, the way to today, and what can be started from here.
 private struct PlanHeader: View {
-    @Binding var monthOpen: Bool
     @Environment(PlanStore.self) private var store
 
     private var onToday: Bool { PlanTime.isToday(store.selected) }
 
+    /// "December", with the year when it isn't this one.
+    private var monthName: String {
+        let sameYear = PlanTime.calendar.component(.year, from: store.selected) == PlanTime.calendar.component(.year, from: Date())
+        return (sameYear ? PlanTime.monthName(store.selected) : PlanTime.monthTitle(store.selected)).capitalizedFirst
+    }
+
     var body: some View {
+        let invitations = store.invitations.count
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button {
-                    withAnimation(.snappy(duration: 0.3)) { monthOpen.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(PlanTime.monthTitle(store.selected).capitalizedFirst)
-                            .font(.inter(22, .semibold, relativeTo: .title2))
-                            .tracking(-0.5)
-                            .foregroundStyle(Theme.foreground)
-                            .contentTransition(.numericText())
-                            .animation(.snappy(duration: 0.25), value: PlanTime.monthKey(store.selected))
-                        Icon("arrow-down-01", size: 16)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .rotationEffect(.degrees(monthOpen ? 180 : 0))
+            HStack(spacing: 2) {
+                if store.mode == .month {
+                    Text(PlanTime.monthTitle(store.selected).capitalizedFirst)
+                        .font(.inter(22, .semibold, relativeTo: .title2))
+                        .tracking(-0.5)
+                        .foregroundStyle(Theme.foreground)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .contentTransition(.numericText())
+                        .animation(.snappy(duration: 0.25), value: PlanTime.monthKey(store.selected))
+                        .frame(minHeight: 44)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    // The way back up, as in the phone's own calendar: the month this day is in.
+                    Button {
+                        withAnimation(.snappy(duration: 0.3)) { store.mode = .month }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Icon("arrow-left-01", size: 22)
+                            Text(monthName)
+                                .font(.inter(18, .medium, relativeTo: .title3))
+                                .lineLimit(1)
+                                .contentTransition(.numericText())
+                                .animation(.snappy(duration: 0.25), value: PlanTime.monthKey(store.selected))
+                        }
+                        .foregroundStyle(Theme.accentText)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    .buttonStyle(PressStyle())
+                    .padding(.leading, -6)
+                    .accessibilityLabel(t("Month: \(monthName)", "Maand: \(monthName)"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(PlanTime.monthTitle(store.selected))
-                .accessibilityHint(monthOpen ? t("Hides the month", "Verbergt de maand") : t("Shows the month", "Toont de maand"))
 
                 Spacer(minLength: 8)
 
@@ -116,21 +158,44 @@ private struct PlanHeader: View {
                             .background(Theme.muted, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
+                    .padding(.trailing, 4)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
 
+                Button { store.searching = true } label: {
+                    Icon("search-01", size: 21)
+                        .foregroundStyle(Theme.foreground)
+                        .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(t("Search events", "Afspraken zoeken"))
+
                 Menu {
-                    Picker(t("View", "Weergave"), selection: Binding(get: { store.mode }, set: { store.mode = $0 })) {
+                    Picker(t("View", "Weergave"), selection: Binding(get: { store.mode }, set: { mode in withAnimation(.snappy(duration: 0.3)) { store.mode = mode } })) {
                         ForEach(PlanMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    if store.mode == .month {
+                        Toggle(isOn: Binding(get: { store.monthList }, set: { on in withAnimation(.snappy(duration: 0.3)) { store.monthList = on } })) {
+                            Label(t("List under the month", "Lijst onder de maand"), systemImage: "list.bullet.below.rectangle")
+                        }
+                    }
+                    Divider()
+                    Button { store.inbox = true } label: {
+                        Label(invitations > 0 ? t("Invitations (\(invitations))", "Uitnodigingen (\(invitations))") : t("Invitations", "Uitnodigingen"), systemImage: "tray")
                     }
                     Button { store.managing = true } label: { Label(t("Calendars", "Agenda's"), systemImage: "checklist") }
                 } label: {
                     Icon("calendar-03", size: 22)
                         .foregroundStyle(Theme.foreground)
-                        .frame(width: 42, height: 44)
+                        .frame(width: 40, height: 44)
+                        .overlay(alignment: .topTrailing) {
+                            // Something waits for an answer.
+                            if invitations > 0 { Circle().fill(Theme.destructive).frame(width: 8, height: 8).offset(x: -6, y: 9) }
+                        }
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(t("View and calendars", "Weergave en agenda's"))
+                .accessibilityLabel(t("View, invitations and calendars", "Weergave, uitnodigingen en agenda's"))
 
                 Button { store.newEvent() } label: {
                     Icon("add-01", size: 20)
@@ -139,18 +204,25 @@ private struct PlanHeader: View {
                         .background(Theme.primary, in: Circle())
                 }
                 .buttonStyle(PressStyle())
+                .padding(.leading, 4)
                 .accessibilityLabel(t("New event", "Nieuwe afspraak"))
             }
             .padding(.leading, 16)
             .padding(.trailing, 12)
             .animation(.snappy(duration: 0.25), value: onToday)
 
-            if monthOpen {
-                MonthPager()
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if store.mode == .day {
+            if store.mode == .day {
                 WeekStrip()
-                    .transition(.opacity)
+                Text(PlanTime.fullDay(store.selected).capitalizedFirst)
+                    .font(.inter(13, .medium, relativeTo: .footnote))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.25), value: store.selected)
+                    .padding(.top, 4)
+                    .padding(.bottom, 2)
+                    .accessibilityHidden(true)
+            } else if store.mode == .month, !store.monthList {
+                WeekdayRow().padding(.top, 2)
             }
         }
         .padding(.bottom, 6)
@@ -314,6 +386,275 @@ private struct MonthGrid: View {
                 }
             }
         }
+    }
+}
+
+/// The months one under the other, each day with what is planned on it. A day opens it.
+/// Every month's height follows from its weeks, so where each one starts is known
+/// without laying them all out: only the months near the screen are drawn.
+private struct MonthScroll: View {
+    @Environment(PlanStore.self) private var store
+    @State private var position = ScrollPosition(idType: Int.self)
+    /// The month at the top of the screen, as an index into `PlanPages.months`.
+    @State private var top: Int?
+
+    /// Where each month starts, and after the last where they all end.
+    private static let offsets: [CGFloat] = {
+        var offsets: [CGFloat] = [0]
+        for index in PlanPages.months {
+            offsets.append(offsets[offsets.count - 1] + MonthSection.height(PlanTime.addMonths(index, to: PlanPages.originMonth)))
+        }
+        return offsets
+    }()
+
+    private static func slot(of date: Date) -> Int {
+        min(max(PlanPages.month(of: date) - PlanPages.months[0], 0), PlanPages.months.count - 1)
+    }
+
+    /// The month that holds the line a little under the top of the screen.
+    private static func slot(at y: CGFloat) -> Int {
+        let line = y + 140
+        return max((offsets.firstIndex { $0 > line } ?? offsets.count - 1) - 1, 0)
+    }
+
+    var body: some View {
+        let shown = Self.slot(of: store.selected)
+        ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                ForEach(Array(PlanPages.months.enumerated()), id: \.element) { slot, index in
+                    let first = PlanTime.addMonths(index, to: PlanPages.originMonth)
+                    if abs(slot - (top ?? shown)) <= 2 {
+                        MonthSection(first: first)
+                    } else {
+                        Color.clear.frame(height: MonthSection.height(first))
+                    }
+                }
+            }
+        }
+        .scrollPosition($position)
+        .scrollIndicators(.hidden)
+        // A position given before the months are laid out is dropped: ask once, after.
+        .task {
+            guard top == nil else { return }
+            top = shown
+            await Task.yield()
+            position.scrollTo(y: Self.offsets[shown])
+        }
+        .onScrollGeometryChange(for: Int.self) { geometry in
+            Self.slot(at: geometry.contentOffset.y)
+        } action: { _, slot in
+            guard top != nil, slot != top else { return }
+            top = slot
+            guard slot != Self.slot(of: store.selected) else { return }
+            let first = PlanTime.addMonths(PlanPages.months[slot], to: PlanPages.originMonth)
+            // Today when it is in that month, else its first day.
+            store.select(PlanTime.monthKey(first) == PlanTime.monthKey(Date()) ? Date() : first)
+        }
+        // Another month was asked for (today, from the header): go there.
+        .onChange(of: shown) { _, slot in
+            guard top != nil, slot != top else { return }
+            withAnimation(.snappy(duration: 0.35)) { position.scrollTo(y: Self.offsets[slot]) }
+        }
+    }
+}
+
+/// One month in full: its name, and its weeks with the events written in the days.
+private struct MonthSection: View {
+    let first: Date
+
+    static let title: CGFloat = 60
+
+    static func rows(_ first: Date) -> Int {
+        let length = PlanTime.calendar.range(of: .day, in: .month, for: first)?.count ?? 30
+        return (PlanTime.days(from: PlanTime.startOfWeek(first), to: first) + length + 6) / 7
+    }
+
+    static func height(_ first: Date) -> CGFloat { title + CGFloat(rows(first)) * MonthDay.height }
+
+    var body: some View {
+        let start = PlanTime.startOfWeek(first)
+        let rows = Self.rows(first)
+        let current = PlanTime.monthKey(first) == PlanTime.monthKey(Date())
+        let sameYear = PlanTime.calendar.component(.year, from: first) == PlanTime.calendar.component(.year, from: Date())
+        VStack(alignment: .leading, spacing: 0) {
+            Text((sameYear ? PlanTime.monthName(first) : PlanTime.monthTitle(first)).capitalizedFirst)
+                .font(.inter(20, .semibold, relativeTo: .title3))
+                .tracking(-0.3)
+                .foregroundStyle(current ? Theme.accentText : Theme.foreground)
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .frame(height: Self.title, alignment: .bottomLeading)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        let day = PlanTime.add(row * 7 + column, to: start)
+                        if PlanTime.monthKey(day) == PlanTime.monthKey(first) {
+                            MonthDay(day: day, weekend: column >= 5)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .frame(height: MonthDay.height)
+            }
+        }
+        .frame(height: Self.height(first), alignment: .top)
+        .clipped()
+    }
+}
+
+/// A day in the month: its number and the first few things planned, in their calendars' colours.
+private struct MonthDay: View {
+    let day: Date
+    let weekend: Bool
+
+    static let height: CGFloat = 94
+    private static let shown = 3
+
+    @Environment(PlanStore.self) private var store
+
+    var body: some View {
+        let today = PlanTime.isToday(day)
+        let events = store.events(on: day)
+        // With more than fit, the last line says how many are left.
+        let fit = events.count > Self.shown ? Self.shown - 1 : Self.shown
+        Button {
+            store.select(day)
+            withAnimation(.snappy(duration: 0.3)) { store.mode = .day }
+        } label: {
+            VStack(spacing: 2) {
+                Rectangle().fill(Theme.border).frame(height: 1)
+                Text("\(PlanTime.calendar.component(.day, from: day))")
+                    .font(.inter(15, today ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(today ? Theme.primaryForeground : weekend ? Theme.mutedForeground : Theme.foreground)
+                    .frame(width: 28, height: 28)
+                    .background { if today { Circle().fill(Theme.primary) } }
+                    .padding(.top, 2)
+                ForEach(events.prefix(fit)) { event in
+                    Text(event.title.isEmpty ? t("(No title)", "(Geen titel)") : event.title)
+                        .font(.inter(9.5, .medium))
+                        .strikethrough(event.declined)
+                        .foregroundStyle(Theme.foreground)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.leading, 3)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 15, alignment: .leading)
+                        .background(store.color(event).opacity(event.unanswered ? 0.1 : 0.24))
+                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                        .opacity(event.declined ? 0.5 : 1)
+                        .padding(.horizontal, 1.5)
+                }
+                if events.count > fit {
+                    Text("+\(events.count - fit)")
+                        .font(.inter(9.5, .medium))
+                        .foregroundStyle(Theme.mutedForeground)
+                        .frame(maxWidth: .infinity, minHeight: 15, alignment: .leading)
+                        .padding(.leading, 4.5)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(PlanTime.longDay(day)), \(events.count) \(t("events", "afspraken"))")
+    }
+}
+
+/// The month as a small grid, and under it what the picked day holds.
+private struct MonthList: View {
+    @Environment(PlanStore.self) private var store
+
+    var body: some View {
+        let day = store.selected
+        let events = store.events(on: day)
+        VStack(spacing: 0) {
+            MonthPager().padding(.top, 4)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(PlanTime.fullDay(day).capitalizedFirst)
+                        .font(.inter(13, .medium, relativeTo: .footnote))
+                        .foregroundStyle(Theme.mutedForeground)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 6)
+                    if events.isEmpty {
+                        Text(t("Nothing planned", "Niets gepland"))
+                            .font(.inter(16))
+                            .foregroundStyle(Theme.mutedForeground)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 36)
+                    }
+                    ForEach(events) { event in
+                        EventLine(event: event, day: day) { store.opened = event }
+                        Rectangle().fill(Theme.border).frame(height: 1).padding(.leading, 76)
+                    }
+                }
+            }
+            .background(Theme.sidebar)
+        }
+    }
+}
+
+/// An event as a line of a list: when, in its calendar's colour, what and where.
+struct EventLine: View {
+    let event: PlanEvent
+    /// The day the list is of: an event that runs over midnight says so. Nil shows the date instead.
+    var day: Date?
+    let action: () -> Void
+
+    @Environment(PlanStore.self) private var store
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    if event.allDay || day.map({ event.from <= $0 && event.to >= PlanTime.add(1, to: $0) }) == true {
+                        Text(t("all day", "hele dag")).foregroundStyle(Theme.foreground)
+                    } else {
+                        Text(PlanTime.clock(event.from)).foregroundStyle(Theme.foreground)
+                        Text(PlanTime.clock(event.to)).foregroundStyle(Theme.mutedForeground)
+                    }
+                }
+                .font(.inter(13, relativeTo: .footnote))
+                .monospacedDigit()
+                .frame(width: 52, alignment: .trailing)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(store.color(event).opacity(event.unanswered ? 0.45 : 1))
+                    .frame(width: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.title.isEmpty ? t("(No title)", "(Geen titel)") : event.title)
+                        .font(.inter(16, .medium))
+                        .strikethrough(event.declined)
+                        .foregroundStyle(Theme.foreground)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let detail {
+                        Text(detail)
+                            .font(.inter(13, relativeTo: .footnote))
+                            .foregroundStyle(Theme.mutedForeground)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 52)
+            .opacity(event.declined ? 0.55 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle())
+    }
+
+    private var detail: String? {
+        let place = event.location?.isEmpty == false ? event.location : nil
+        if day == nil { return [PlanTime.shortDay(event.from).capitalizedFirst, place].compactMap { $0 }.joined(separator: " · ") }
+        return place
     }
 }
 
@@ -587,17 +928,20 @@ private struct DayColumn: View {
                         Spacer(minLength: 0)
                     }
                 }
-                // Empty room starts a new event there, on the half hour.
+                // Holding empty room starts a new event there, on the quarter. A tap
+                // does nothing, so scrolling past never makes one by accident.
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { point in
-                        let minutes = Int(point.y / PlanMetrics.hour * 2) * 30
+                    .gesture(HoldGesture { state, _, local in
+                        guard state == .began else { return }
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        let minutes = Int(local.y / PlanMetrics.hour * 4) * 15
                         store.newEvent(at: PlanTime.at(min(max(minutes, 0), 23 * 60), on: day))
-                    }
+                    })
                     .accessibilityHidden(true)
                 ForEach(slots) { slot in
                     let column = width / CGFloat(slot.columns)
-                    EventBlock(slot: slot, narrow: column < 76)
+                    EventBlock(slot: slot, narrow: column < 76, day: day)
                         .frame(width: max(column - 2, 8), height: max(CGFloat(slot.end - slot.start) / 60 * PlanMetrics.hour - 2, 14))
                         .offset(x: 2 + column * CGFloat(slot.column), y: CGFloat(slot.start) / 60 * PlanMetrics.hour + 1)
                 }
@@ -624,31 +968,72 @@ private struct NowLine: View {
     }
 }
 
+/// Holding a finger down, and where it goes from there. UIKit's own long press,
+/// since it gets along with the scrolling around it: a hold stops the scroll, a
+/// scroll ends the hold.
+private struct HoldGesture: UIGestureRecognizerRepresentable {
+    var enabled = true
+    /// The state, the finger on the screen, and the finger within the view.
+    let onChange: (UIGestureRecognizer.State, CGPoint, CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.35
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        onChange(recognizer.state, context.converter.location(in: .global), context.converter.localLocation)
+    }
+}
+
 /// An event in its day: tinted with its calendar's colour, a bar of it at the side.
+/// Held, it comes loose and moves to another time, a quarter at a time.
 private struct EventBlock: View {
     let slot: DaySlot
     /// A week on a phone leaves room for a few letters: smaller type, cut at
     /// the edge, since dots would take half of what fits.
     let narrow: Bool
+    let day: Date
 
     @Environment(PlanStore.self) private var store
+    /// Where the finger was when the event came loose, and how far it has gone since, in minutes.
+    @State private var heldAt: CGFloat?
+    @State private var shift = 0
+    /// Letting go of a hold is not a tap.
+    @State private var held = false
+
+    /// Only what starts and ends on this day, and may be changed, moves.
+    private var movable: Bool {
+        let event = slot.event
+        return event.canEdit && !event.allDay && event.from >= day && event.to <= PlanTime.add(1, to: day)
+    }
 
     var body: some View {
         let event = slot.event
         let color = store.color(event)
         let tall = slot.end - slot.start >= 50
+        let moving = heldAt != nil
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        Button { store.opened = event } label: {
+        Button {
+            if held { return }
+            store.opened = event
+        } label: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(event.title.isEmpty ? t("(No title)", "(Geen titel)") : event.title)
+                Text(moving && !tall ? times(event) : event.title.isEmpty ? t("(No title)", "(Geen titel)") : event.title)
                     .font(.inter(narrow ? 10.5 : 12.5, .semibold, relativeTo: .caption))
                     .strikethrough(event.declined)
                     .foregroundStyle(Theme.foreground)
                     .lineLimit(tall && !narrow ? 2 : 1)
                     .fixedSize(horizontal: narrow, vertical: false)
                 if tall && !narrow {
-                    Text(detail(event))
+                    Text(moving ? times(event) : detail(event))
                         .font(.inter(11.5, relativeTo: .caption2))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.foreground.opacity(0.65))
                         .lineLimit(1)
                 }
@@ -657,7 +1042,7 @@ private struct EventBlock: View {
             .padding(.trailing, narrow ? 1 : 4)
             .padding(.vertical, tall ? 5 : 2)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-            .background(color.opacity(event.unanswered ? 0.08 : 0.2), in: shape)
+            .background(color.opacity(moving ? 0.38 : event.unanswered ? 0.08 : 0.2), in: shape)
             .background(Theme.background, in: shape)
             .overlay(alignment: .leading) {
                 UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7).fill(color).frame(width: 3)
@@ -670,7 +1055,56 @@ private struct EventBlock: View {
             .contentShape(shape)
         }
         .buttonStyle(PressStyle())
+        .gesture(HoldGesture(enabled: movable) { state, finger, _ in hold(state, finger.y) })
+        .shadow(color: .black.opacity(moving ? 0.18 : 0), radius: 10, y: 4)
+        .scaleEffect(moving ? 1.02 : 1)
+        .offset(y: CGFloat(shift) / 60 * PlanMetrics.hour)
+        .zIndex(moving ? 1 : 0)
+        .animation(.snappy(duration: 0.18), value: moving)
         .accessibilityLabel("\(event.title), \(PlanTime.clock(event.from)) – \(PlanTime.clock(event.to))")
+    }
+
+    private func hold(_ state: UIGestureRecognizer.State, _ y: CGFloat) {
+        let event = slot.event
+        switch state {
+        case .began:
+            held = true
+            heldAt = y
+            shift = 0
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .changed:
+            guard let heldAt else { return }
+            let start = PlanTime.minutes(event.from)
+            let length = Int(event.to.timeIntervalSince(event.from) / 60)
+            let wanted = Int(((y - heldAt) / PlanMetrics.hour * 4).rounded()) * 15
+            // Not before midnight, not past the next.
+            let next = min(max(wanted, -start), 24 * 60 - length - start)
+            if next != shift {
+                shift = next
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+        case .ended:
+            if shift != 0 { store.move(event, to: event.from.addingTimeInterval(TimeInterval(shift * 60))) }
+            release()
+        default:
+            release()
+        }
+    }
+
+    private func release() {
+        heldAt = nil
+        shift = 0
+        // The button hears the finger lift too: it is told for a moment that this was no tap.
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            held = false
+        }
+    }
+
+    /// The times as they would be where the event is held now.
+    private func times(_ event: PlanEvent) -> String {
+        let offset = TimeInterval(shift * 60)
+        return "\(PlanTime.clock(event.from.addingTimeInterval(offset))) – \(PlanTime.clock(event.to.addingTimeInterval(offset)))"
     }
 
     private func detail(_ event: PlanEvent) -> String {

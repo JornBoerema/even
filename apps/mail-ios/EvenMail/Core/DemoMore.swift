@@ -12,6 +12,10 @@ extension Demo {
         PlanAccount(id: "a2", provider: "outlook", email: "sam@studio.example", color: 1, state: "ok", calendars: [
             PlanCalendar(id: "c4", accountId: "a2", name: "Studio", color: nil, canEdit: true, primary: true, shownByDefault: true),
         ]),
+        PlanAccount(id: "even", provider: "even", email: "", color: 0, state: "ok", calendars: [
+            PlanCalendar(id: "o1", accountId: "even", name: "Persoonlijk", color: "#4f8fe6", canEdit: true, primary: true, shownByDefault: true),
+            PlanCalendar(id: "o2", accountId: "even", name: "Werk", color: "#e2567f", canEdit: true, primary: false, shownByDefault: true),
+        ]),
     ]
 
     private static func event(_ id: Int, _ account: String, _ calendar: String, _ title: String, day: Int, at start: Double, hours: Double, location: String? = nil, guests: [PlanAttendee] = [], answer: String? = nil, meeting: Bool = false, repeats: Bool = false) -> PlanEvent {

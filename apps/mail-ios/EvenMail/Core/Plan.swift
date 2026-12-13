@@ -35,6 +35,22 @@ struct PlanAccount: Codable, Identifiable, Hashable {
     var label: String { isOwn ? t("My calendars", "Mijn agenda's") : email }
 }
 
+/// A mailbox of the person's whose calendars could be linked here (`LinkableMailbox`).
+struct PlanMailbox: Codable, Identifiable, Hashable {
+    let id: String
+    /// "gmail" or "outlook".
+    let provider: String
+    let email: String
+    let color: Int
+    /// Whether its grant covers the calendars already; if not, linking asks for it.
+    let hasAccess: Bool
+}
+
+/// The colours an own calendar can have (`OWN_CALENDAR_COLORS`).
+enum OwnCalendarColors {
+    static let all = ["#4f8fe6", "#e0a526", "#e2567f", "#3fae74", "#9a6ad8", "#3fb2c4", "#e05a3a", "#8a8f99"]
+}
+
 struct PlanPerson: Codable, Hashable {
     var email: String
     var name: String?
@@ -261,6 +277,8 @@ enum PlanTime {
     static func shortDay(_ date: Date) -> String { localized("EEE d MMM").string(from: date) }
     /// "zaterdag 12 december".
     static func longDay(_ date: Date) -> String { localized("EEEE d MMMM").string(from: date) }
+    /// "zondag 13 december 2026".
+    static func fullDay(_ date: Date) -> String { localized("EEEE d MMMM yyyy").string(from: date) }
     /// "za".
     static func weekday(_ date: Date) -> String { localized("EEEEEE").string(from: date) }
     static func week(_ date: Date) -> Int { calendar.component(.weekOfYear, from: date) }
@@ -287,14 +305,16 @@ extension Color {
     }
 }
 
-/// How many days show side by side.
+/// What the calendar shows: the months one under the other, or days side by side.
 enum PlanMode: String, CaseIterable, Identifiable {
-    case day, three, week
+    case month, day, three, week
 
     var id: String { rawValue }
-    var days: Int { self == .day ? 1 : self == .three ? 3 : 7 }
+    /// How many days show side by side.
+    var days: Int { self == .three ? 3 : self == .week ? 7 : 1 }
     var title: String {
         switch self {
+        case .month: t("Month", "Maand")
         case .day: t("Day", "Dag")
         case .three: t("3 days", "3 dagen")
         case .week: t("Week", "Week")
@@ -345,6 +365,14 @@ final class PlanStore {
     var opened: PlanEvent?
     var form: EventDraft?
     var managing = false
+    var searching = false
+    var inbox = false
+    /// The month as a small grid with the day's events listed under it, instead of the months in full.
+    var monthList: Bool {
+        didSet { UserDefaults.standard.set(monthList, forKey: "plan.monthList") }
+    }
+    /// The person's mailboxes whose calendars are not linked yet.
+    var linkable: [PlanMailbox] = []
     /// Mailboxes whose calendars could not be read just now.
     var failed: Set<String> = []
     var loading = false
@@ -379,6 +407,7 @@ final class PlanStore {
         let defaults = UserDefaults.standard
         shown = (defaults.dictionary(forKey: Self.shownKey) as? [String: Bool]) ?? [:]
         defaultKey = defaults.string(forKey: Self.defaultCalendarKey)
+        monthList = defaults.bool(forKey: "plan.monthList")
         if let stored = defaults.string(forKey: "plan.mode"), let mode = PlanMode(rawValue: stored) {
             self.mode = mode
         } else if UIDevice.current.userInterfaceIdiom == .pad {
@@ -429,7 +458,10 @@ final class PlanStore {
 
     // MARK: Reading
 
-    private struct Accounts: Decodable { let accounts: [PlanAccount] }
+    private struct Accounts: Decodable {
+        let accounts: [PlanAccount]
+        let mailboxes: [PlanMailbox]?
+    }
     private struct Events: Decodable {
         let events: [PlanEvent]
         let failed: [String]?
@@ -454,6 +486,7 @@ final class PlanStore {
         do {
             let answer: Accounts = try await API.get("/api/plan/accounts")
             accounts = answer.accounts
+            linkable = answer.mailboxes ?? []
             error = nil
         } catch {
             if !loaded { self.error = errorText(error) }
@@ -543,6 +576,36 @@ final class PlanStore {
 
     func events(on day: Date) -> [PlanEvent] { byDay[PlanTime.dayKey(day)] ?? [] }
 
+    /// Invitations still to answer, from today on, among what is read.
+    var invitations: [PlanEvent] {
+        let today = PlanTime.startOfDay(Date())
+        var seen: Set<String> = []
+        return byDay.values.joined()
+            .filter { $0.unanswered && $0.to >= today && seen.insert($0.id).inserted }
+            .sorted { $0.from < $1.from }
+    }
+
+    private struct Found: Decodable { let events: [PlanEvent] }
+
+    /// Events by their title, place or guests, around today (`GET /api/plan/search`).
+    func search(_ query: String) async throws -> [PlanEvent] {
+        if Demo.enabled {
+            let words = query.lowercased().split(separator: " ")
+            return Demo.planEvents
+                .filter { event in words.allSatisfy { "\(event.title) \(event.location ?? "")".lowercased().contains($0) } }
+                .sorted { $0.from < $1.from }
+        }
+        let found: Found = try await API.get("/api/plan/search?q=\(query.queryEncoded)&tz=\(PlanTime.zone.queryEncoded)")
+        return found.events
+    }
+
+    /// Goes to an event's day and opens it there.
+    func reveal(_ event: PlanEvent) {
+        select(event.from)
+        if mode == .month { mode = .day }
+        opened = event
+    }
+
     /// What sits above the hours: all-day events and ones that span the whole day.
     func allDay(on day: Date) -> [PlanEvent] {
         let next = PlanTime.add(1, to: day)
@@ -593,6 +656,7 @@ final class PlanStore {
     /// Opens a day, and the event on it when it is named (from one of Evi's cards).
     func show(day key: String, event: String? = nil) {
         if let date = PlanTime.day(String(key.prefix(10))) { select(date) }
+        if mode == .month { mode = .day }
         wanted = event
         openWanted()
     }
@@ -682,6 +746,36 @@ final class PlanStore {
         Task { await reload() }
     }
 
+    /// Moves an event to another start, keeping its length: the screen first, the provider after.
+    func move(_ event: PlanEvent, to start: Date) {
+        guard start != event.from else { return }
+        let before = months
+        var moved = event
+        moved.from = start
+        moved.to = start.addingTimeInterval(event.to.timeIntervalSince(event.from))
+        change { $0.filter { $0.id != event.id } }
+        put(moved)
+        guard !Demo.enabled, !API.blocksWrites else { return }
+        let input = EventInput(
+            title: event.title, start: PlanTime.wall(moved.from), end: PlanTime.wall(moved.to), allDay: false, timeZone: PlanTime.zone,
+            location: event.location ?? "", description: event.description ?? "",
+            attendees: event.guests.map { PlanPerson(email: $0.email, name: $0.name) }, repeat: nil
+        )
+        Task {
+            do {
+                let saved: Saved = try await API.post("/api/plan/events", Update(ref: event.ref, event: input), method: "PATCH")
+                if let next = saved.event {
+                    change { $0.filter { $0.id != event.id && $0.id != next.id } }
+                    put(next)
+                }
+            } catch {
+                months = before
+                index()
+                notify(Toast(message: errorText(error), isError: true))
+            }
+        }
+    }
+
     func delete(_ event: PlanEvent, series: Bool = false) {
         let before = months
         // A whole series goes on the next read; one event goes now.
@@ -769,23 +863,56 @@ final class PlanStore {
         await reload()
     }
 
-    private struct CalendarName: Encodable { let name: String }
+    private struct CalendarFields: Encodable {
+        let name: String
+        let color: String
+    }
 
     /// The person's own calendars, kept by Even (`useOwnCalendars` on the web).
-    func createCalendar(name: String) async {
+    var ownCalendars: [PlanCalendar] { calendars.filter { $0.accountId == Self.ownAccountId } }
+
+    /// Makes an own calendar, or with `calendar` changes its name and colour. Says whether it worked.
+    func saveCalendar(_ calendar: PlanCalendar?, name: String, color: String) async -> Bool {
+        if Demo.enabled || API.blocksWrites { return true }
         do {
-            try await API.run("/api/plan/calendars", CalendarName(name: name))
+            if let calendar {
+                try await API.run("/api/plan/calendars/\(calendar.id.queryEncoded)", CalendarFields(name: name, color: color), method: "PATCH")
+            } else {
+                try await API.run("/api/plan/calendars", CalendarFields(name: name, color: color))
+                notify(Toast(message: t("\(name) created.", "\(name) aangemaakt.")))
+            }
             await loadAccounts()
-            notify(Toast(message: t("\(name) created.", "\(name) aangemaakt.")))
+            return true
+        } catch {
+            notify(Toast(message: errorText(error), isError: true))
+            return false
+        }
+    }
+
+    /// Shows a mailbox's calendars here; one whose grant lacks the calendar asks for it next.
+    func link(_ mailbox: PlanMailbox) async {
+        struct Linked: Decodable { let hasAccess: Bool }
+        do {
+            let answer: Linked = try await API.post("/api/plan/mailboxes/\(mailbox.id.queryEncoded)", method: "PUT")
+            await loadAccounts()
+            if !answer.hasAccess, let provider = MailProvider(rawValue: mailbox.provider) {
+                if try await connect(provider) { notify(Toast(message: t("Calendar connected.", "Agenda gekoppeld."))) }
+            } else {
+                await reload()
+            }
         } catch {
             notify(Toast(message: errorText(error), isError: true))
         }
     }
 
-    func renameCalendar(_ calendar: PlanCalendar, to name: String) async {
+    /// Takes a mailbox's calendars out again; the mailbox stays in mail.
+    func unlink(_ account: PlanAccount) async {
         do {
-            try await API.run("/api/plan/calendars/\(calendar.id.queryEncoded)", CalendarName(name: name), method: "PATCH")
+            try await API.run("/api/plan/mailboxes/\(account.id.queryEncoded)", method: "DELETE")
+            accounts.removeAll { $0.id == account.id }
+            change { $0.filter { $0.accountId != account.id } }
             await loadAccounts()
+            notify(Toast(message: t("Calendar removed from Even.", "Agenda uit Even gehaald.")))
         } catch {
             notify(Toast(message: errorText(error), isError: true))
         }
