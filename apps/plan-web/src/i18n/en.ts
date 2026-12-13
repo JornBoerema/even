@@ -33,6 +33,8 @@ export const en = {
     apple: "Apple",
     accountMenu: (email: string) => `Options for ${email}`,
     disconnect: "Disconnect",
+    fromMailboxes: "Your mailboxes",
+    otherAccount: "Another account",
     makeDefault: "Use for new events",
     isDefault: "New events go here",
     defaultChosen: (name: string) => `New events now go in ${name}`,
@@ -49,6 +51,8 @@ export const en = {
     apple: "Connect Apple",
     allowTitle: "Allow Even plannen to see your calendars",
     allowBody: "Your mailboxes are connected for mail only. Give permission once per mailbox and its calendars show up here.",
+    chooseTitle: "Choose which calendars to show",
+    chooseBody: "Pick a mailbox from Even mailen to show its calendars here, or connect another account.",
   },
   connect: {
     connected: "Calendar connected.",
@@ -56,6 +60,7 @@ export const en = {
     denied: "Permission wasn't given, so nothing changed.",
     adminConsent: "Your organization's admin has to approve Even first.",
     disconnected: "Calendar disconnected.",
+    unlinked: "Calendar removed. The mailbox stays in Even mailen.",
   },
   apple: {
     title: "Connect Apple Calendar",

@@ -16,11 +16,15 @@ export const OUTLOOK_CALENDAR_SCOPE = "Calendars.ReadWrite"
 /** Whether the grant a mailbox holds covers its calendars. */
 export function hasCalendarScope(provider: "gmail" | "outlook", scope: string) {
   const granted = scope.split(/\s+/)
-  if (provider === "gmail") return GOOGLE_CALENDAR_SCOPES.every((name) => granted.includes(name))
-  return granted.some((name) => name.toLowerCase().endsWith(OUTLOOK_CALENDAR_SCOPE.toLowerCase()))
+  if (provider === "gmail")
+    return GOOGLE_CALENDAR_SCOPES.every((name) => granted.includes(name))
+  return granted.some((name) =>
+    name.toLowerCase().endsWith(OUTLOOK_CALENDAR_SCOPE.toLowerCase())
+  )
 }
 
-export type CalendarResponse = "accepted" | "tentative" | "declined" | "needsAction"
+export type CalendarResponse =
+  "accepted" | "tentative" | "declined" | "needsAction"
 
 /** One calendar of a mailbox: the main one, a shared one, a holiday calendar. */
 export type CalendarView = {
@@ -79,7 +83,14 @@ export type CalendarEvent = {
   canEdit: boolean
 }
 
-export const CALENDAR_REPEATS = ["none", "daily", "weekdays", "weekly", "monthly", "yearly"] as const
+export const CALENDAR_REPEATS = [
+  "none",
+  "daily",
+  "weekdays",
+  "weekly",
+  "monthly",
+  "yearly",
+] as const
 export type CalendarRepeat = (typeof CALENDAR_REPEATS)[number]
 
 /** A new event, or the fields of one that change. */
@@ -111,6 +122,16 @@ export type CalendarAccountView = {
   color: number
   state: CalendarAccountState
   calendars: CalendarView[]
+}
+
+/** A mailbox of the person's whose calendars they could link in Even plannen. */
+export type LinkableMailbox = {
+  id: string
+  provider: "gmail" | "outlook"
+  email: string
+  color: number
+  /** Whether the mailbox's grant covers its calendars already; if not, linking asks for it. */
+  hasAccess: boolean
 }
 
 /** The longest stretch one request may ask for: a month view shows six weeks. */

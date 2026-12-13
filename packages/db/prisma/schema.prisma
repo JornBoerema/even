@@ -510,6 +510,8 @@ model MailConnection {
   signatureReply   MailSignature? @relation("SignatureForReply", fields: [signatureReplyId], references: [id], onDelete: SetNull)
   /// Whether new mail here rings the user's phones and computers. Kept the same across their organizations.
   notify           Boolean        @default(true)
+  /// Whether this mailbox's calendars show in Even plannen (and to Evi). Chosen by the person, never automatic.
+  calendar         Boolean        @default(false)
   createdAt        DateTime       @default(now()) @map("created_at")
 
   @@unique([accountId, userId, organizationId], map: "mail_connections_account_user_organization_unique")

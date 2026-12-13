@@ -35,6 +35,8 @@ export const nl: typeof en = {
     apple: "Apple",
     accountMenu: (email: string) => `Opties voor ${email}`,
     disconnect: "Ontkoppelen",
+    fromMailboxes: "Je mailboxen",
+    otherAccount: "Ander account",
     makeDefault: "Gebruiken voor nieuwe afspraken",
     isDefault: "Nieuwe afspraken komen hier",
     defaultChosen: (name: string) => `Nieuwe afspraken komen nu in ${name}`,
@@ -51,6 +53,8 @@ export const nl: typeof en = {
     apple: "Apple koppelen",
     allowTitle: "Laat Even plannen je agenda's zien",
     allowBody: "Je mailboxen zijn alleen voor mail gekoppeld. Geef per mailbox één keer toestemming en de agenda's verschijnen hier.",
+    chooseTitle: "Kies welke agenda's je wilt zien",
+    chooseBody: "Kies een mailbox uit Even mailen om de agenda's ervan hier te tonen, of koppel een ander account.",
   },
   connect: {
     connected: "Agenda gekoppeld.",
@@ -58,6 +62,7 @@ export const nl: typeof en = {
     denied: "Er is geen toestemming gegeven, er is niets veranderd.",
     adminConsent: "De beheerder van je organisatie moet Even eerst goedkeuren.",
     disconnected: "Agenda ontkoppeld.",
+    unlinked: "Agenda weggehaald. De mailbox blijft in Even mailen.",
   },
   apple: {
     title: "Apple Agenda koppelen",

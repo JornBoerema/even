@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query"
 import { toast } from "sonner"
 import type {
   CalendarAccountView,
@@ -7,6 +13,7 @@ import type {
   CalendarEventInput,
   CalendarResponse,
   CalendarView,
+  LinkableMailbox,
 } from "@even/mail-core/calendar-types"
 import { MAIL_ACCOUNT_COLORS } from "@even/mail-core/types"
 import { appUrl, isDesktop } from "@even/auth/client"
@@ -26,11 +33,14 @@ export const ACCOUNT_COLORS = [
   "oklch(0.65 0.02 260)",
 ] as const
 
-export const accountColor = (color: number) => ACCOUNT_COLORS[color % MAIL_ACCOUNT_COLORS]!
+export const accountColor = (color: number) =>
+  ACCOUNT_COLORS[color % MAIL_ACCOUNT_COLORS]!
 
-export const calendarKey = (accountId: string, calendarId: string) => `${accountId}:${calendarId}`
-export const eventKey = (event: Pick<CalendarEvent, "accountId" | "calendarId" | "id">) =>
-  `${event.accountId}:${event.calendarId}:${event.id}`
+export const calendarKey = (accountId: string, calendarId: string) =>
+  `${accountId}:${calendarId}`
+export const eventKey = (
+  event: Pick<CalendarEvent, "accountId" | "calendarId" | "id">
+) => `${event.accountId}:${event.calendarId}:${event.id}`
 
 const ACCOUNTS_KEY = ["plan", "accounts"]
 const EVENTS_KEY = ["plan", "events"]
@@ -38,7 +48,10 @@ const EVENTS_KEY = ["plan", "events"]
 export function useCalendarAccounts() {
   return useQuery({
     queryKey: ACCOUNTS_KEY,
-    queryFn: () => api<{ accounts: CalendarAccountView[] }>("/api/plan/accounts"),
+    queryFn: () =>
+      api<{ accounts: CalendarAccountView[]; mailboxes?: LinkableMailbox[] }>(
+        "/api/plan/accounts"
+      ),
     staleTime: 5 * 60_000,
   })
 }
@@ -51,7 +64,10 @@ let shownCache: Record<string, boolean> | null = null
 function readShown(): Record<string, boolean> {
   if (shownCache) return shownCache
   try {
-    shownCache = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "{}") as Record<string, boolean>
+    shownCache = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "{}") as Record<
+      string,
+      boolean
+    >
   } catch {
     shownCache = {}
   }
@@ -76,12 +92,17 @@ const subscribe = (listener: () => void) => {
 export function useShownCalendars(accounts: CalendarAccountView[] | undefined) {
   const choices = useSyncExternalStore(subscribe, readShown)
   const isShown = useCallback(
-    (calendar: CalendarView) => choices[calendarKey(calendar.accountId, calendar.id)] ?? calendar.shownByDefault,
+    (calendar: CalendarView) =>
+      choices[calendarKey(calendar.accountId, calendar.id)] ??
+      calendar.shownByDefault,
     [choices]
   )
   const toggle = useCallback(
     (calendar: CalendarView) =>
-      writeShown({ ...readShown(), [calendarKey(calendar.accountId, calendar.id)]: !isShown(calendar) }),
+      writeShown({
+        ...readShown(),
+        [calendarKey(calendar.accountId, calendar.id)]: !isShown(calendar),
+      }),
     [isShown]
   )
   const hidden = useMemo(
@@ -118,7 +139,10 @@ export function useDefaultCalendar() {
   }, readDefaultCalendar)
   const choose = useCallback((calendar: CalendarView) => {
     try {
-      localStorage.setItem(DEFAULT_KEY, calendarKey(calendar.accountId, calendar.id))
+      localStorage.setItem(
+        DEFAULT_KEY,
+        calendarKey(calendar.accountId, calendar.id)
+      )
     } catch {
       // Not kept; the main calendar stays the default.
     }
@@ -129,15 +153,28 @@ export function useDefaultCalendar() {
 
 type EventsAnswer = { events: CalendarEvent[]; failed: string[] }
 
-export function eventsQueryKey(from: Date, to: Date, hidden: string[]): QueryKey {
+export function eventsQueryKey(
+  from: Date,
+  to: Date,
+  hidden: string[]
+): QueryKey {
   return [...EVENTS_KEY, from.toISOString(), to.toISOString(), hidden.join(",")]
 }
 
-export function useEvents(from: Date, to: Date, hidden: string[], enabled: boolean) {
+export function useEvents(
+  from: Date,
+  to: Date,
+  hidden: string[],
+  enabled: boolean
+) {
   return useQuery({
     queryKey: eventsQueryKey(from, to, hidden),
     queryFn: () => {
-      const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), tz: localTimeZone() })
+      const params = new URLSearchParams({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        tz: localTimeZone(),
+      })
       for (const key of hidden) params.append("hidden", key)
       return api<EventsAnswer>(`/api/plan/events?${params}`)
     },
@@ -149,7 +186,11 @@ export function useEvents(from: Date, to: Date, hidden: string[], enabled: boole
   })
 }
 
-export type EventRef = { accountId: string; calendarId: string; eventId: string }
+export type EventRef = {
+  accountId: string
+  calendarId: string
+  eventId: string
+}
 export const refOf = (event: CalendarEvent): EventRef => ({
   accountId: event.accountId,
   calendarId: event.calendarId,
@@ -161,9 +202,13 @@ function useEventsCache() {
   const queryClient = useQueryClient()
   const change = useCallback(
     (edit: (events: CalendarEvent[]) => CalendarEvent[]) => {
-      const before = queryClient.getQueriesData<EventsAnswer>({ queryKey: EVENTS_KEY })
-      queryClient.setQueriesData<EventsAnswer>({ queryKey: EVENTS_KEY }, (answer) =>
-        answer ? { ...answer, events: edit(answer.events) } : answer
+      const before = queryClient.getQueriesData<EventsAnswer>({
+        queryKey: EVENTS_KEY,
+      })
+      queryClient.setQueriesData<EventsAnswer>(
+        { queryKey: EVENTS_KEY },
+        (answer) =>
+          answer ? { ...answer, events: edit(answer.events) } : answer
       )
       return () => {
         for (const [key, data] of before) queryClient.setQueryData(key, data)
@@ -171,32 +216,51 @@ function useEventsCache() {
     },
     [queryClient]
   )
-  const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: EVENTS_KEY }), [queryClient])
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: EVENTS_KEY }),
+    [queryClient]
+  )
   return { change, refresh }
 }
 
 const sameRef = (event: CalendarEvent, ref: EventRef) =>
-  event.id === ref.eventId && event.accountId === ref.accountId && event.calendarId === ref.calendarId
+  event.id === ref.eventId &&
+  event.accountId === ref.accountId &&
+  event.calendarId === ref.calendarId
 
 export function useEventActions() {
   const cache = useEventsCache()
   const timeZone = localTimeZone()
 
   const create = useMutation({
-    mutationFn: (input: { target: { accountId: string; calendarId: string }; event: CalendarEventInput }) =>
-      api<{ event: CalendarEvent | null }>("/api/plan/events", { method: "POST", body: JSON.stringify(input) }),
+    mutationFn: (input: {
+      target: { accountId: string; calendarId: string }
+      event: CalendarEventInput
+    }) =>
+      api<{ event: CalendarEvent | null }>("/api/plan/events", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
     onSettled: cache.refresh,
     onError: (error) => toast.error(errorText(error)),
   })
 
   const update = useMutation({
-    mutationFn: (input: { ref: EventRef; event: CalendarEventInput; optimistic?: CalendarEvent }) =>
+    mutationFn: (input: {
+      ref: EventRef
+      event: CalendarEventInput
+      optimistic?: CalendarEvent
+    }) =>
       api<{ event: CalendarEvent | null }>("/api/plan/events", {
         method: "PATCH",
         body: JSON.stringify({ ref: input.ref, event: input.event }),
       }),
     onMutate: ({ ref, optimistic }) =>
-      optimistic ? cache.change((events) => events.map((event) => (sameRef(event, ref) ? optimistic : event))) : undefined,
+      optimistic
+        ? cache.change((events) =>
+            events.map((event) => (sameRef(event, ref) ? optimistic : event))
+          )
+        : undefined,
     onError: (error, _input, undo) => {
       undo?.()
       toast.error(errorText(error))
@@ -206,10 +270,17 @@ export function useEventActions() {
 
   const remove = useMutation({
     mutationFn: (input: { ref: EventRef; series: boolean }) =>
-      api("/api/plan/events/delete", { method: "POST", body: JSON.stringify({ ...input, timeZone }) }),
+      api("/api/plan/events/delete", {
+        method: "POST",
+        body: JSON.stringify({ ...input, timeZone }),
+      }),
     onMutate: ({ ref, series }) =>
       // A whole series goes on the next read; one event goes now.
-      series ? undefined : cache.change((events) => events.filter((event) => !sameRef(event, ref))),
+      series
+        ? undefined
+        : cache.change((events) =>
+            events.filter((event) => !sameRef(event, ref))
+          ),
     onError: (error, _input, undo) => {
       undo?.()
       toast.error(errorText(error))
@@ -218,13 +289,20 @@ export function useEventActions() {
   })
 
   const respond = useMutation({
-    mutationFn: (input: { ref: EventRef; answer: Exclude<CalendarResponse, "needsAction"> }) =>
+    mutationFn: (input: {
+      ref: EventRef
+      answer: Exclude<CalendarResponse, "needsAction">
+    }) =>
       api<{ event: CalendarEvent | null }>("/api/plan/events/respond", {
         method: "POST",
         body: JSON.stringify({ ...input, timeZone }),
       }),
     onMutate: ({ ref, answer }) =>
-      cache.change((events) => events.map((event) => (sameRef(event, ref) ? { ...event, myResponse: answer } : event))),
+      cache.change((events) =>
+        events.map((event) =>
+          sameRef(event, ref) ? { ...event, myResponse: answer } : event
+        )
+      ),
     onError: (error, _input, undo) => {
       undo?.()
       toast.error(errorText(error))
@@ -243,13 +321,15 @@ export function useEventActions() {
 export function usePlanRefresh() {
   const queryClient = useQueryClient()
   useEffect(() => {
-    const refresh = () => void queryClient.invalidateQueries({ queryKey: ["plan"] })
+    const refresh = () =>
+      void queryClient.invalidateQueries({ queryKey: ["plan"] })
     const stopWatching = watchChannel({
       fetchSubscription: () => api("/api/mail/realtime"),
       onChange: refresh,
     })
     // Only the list of calendars on focus: events refetch on their own timer.
-    const onFocus = () => void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+    const onFocus = () =>
+      void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
     window.addEventListener("focus", onFocus)
     return () => {
       stopWatching()
@@ -267,11 +347,45 @@ export async function connectCalendar(provider: "gmail" | "outlook") {
     return
   }
   try {
-    const { url } = await api<{ url: string }>(`/api/plan/connect/${provider}`, { method: "POST" })
+    const { url } = await api<{ url: string }>(
+      `/api/plan/connect/${provider}`,
+      { method: "POST" }
+    )
     window.location.assign(url)
   } catch (error) {
     toast.error(errorText(error))
   }
+}
+
+/**
+ * Linking the calendars of a mailbox already in Even mailen, and taking them out
+ * again. The mailbox itself stays. One whose grant lacks the calendar goes to
+ * Google or Microsoft next to allow it.
+ */
+export function useMailboxCalendars() {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["plan"] })
+  const link = useMutation({
+    mutationFn: (mailbox: Pick<LinkableMailbox, "id" | "provider">) =>
+      api<{ hasAccess: boolean }>(
+        `/api/plan/mailboxes/${encodeURIComponent(mailbox.id)}`,
+        { method: "PUT" }
+      ),
+    onSuccess: (answer, mailbox) => {
+      void refresh()
+      if (!answer.hasAccess) void connectCalendar(mailbox.provider)
+    },
+    onError: (error) => toast.error(errorText(error)),
+  })
+  const unlink = useMutation({
+    mutationFn: (id: string) =>
+      api(`/api/plan/mailboxes/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(errorText(error)),
+  })
+  return { link, unlink }
 }
 
 /**
@@ -287,7 +401,8 @@ export function useIcloudAccounts() {
     onSuccess: refresh,
   })
   const disconnect = useMutation({
-    mutationFn: (id: string) => api(`/api/plan/icloud/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    mutationFn: (id: string) =>
+      api(`/api/plan/icloud/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: refresh,
     onError: (error) => toast.error(errorText(error)),
   })
@@ -300,9 +415,19 @@ export function useEventColor(accounts: CalendarAccountView[] | undefined) {
     const calendars = new Map<string, string>()
     for (const account of accounts ?? [])
       for (const calendar of account.calendars)
-        calendars.set(calendarKey(account.id, calendar.id), calendar.color ?? accountColor(account.color))
-    const fallback = new Map((accounts ?? []).map((account) => [account.id, accountColor(account.color)]))
+        calendars.set(
+          calendarKey(account.id, calendar.id),
+          calendar.color ?? accountColor(account.color)
+        )
+    const fallback = new Map(
+      (accounts ?? []).map((account) => [
+        account.id,
+        accountColor(account.color),
+      ])
+    )
     return (event: Pick<CalendarEvent, "accountId" | "calendarId">) =>
-      calendars.get(calendarKey(event.accountId, event.calendarId)) ?? fallback.get(event.accountId) ?? ACCOUNT_COLORS[0]
+      calendars.get(calendarKey(event.accountId, event.calendarId)) ??
+      fallback.get(event.accountId) ??
+      ACCOUNT_COLORS[0]
   }, [accounts])
 }

@@ -1,18 +1,43 @@
 import { Hono, type Context } from "hono"
 import { every } from "hono/combine"
 import { z } from "zod"
-import { CALENDAR_REPEATS, MAX_RANGE_DAYS } from "@even/mail-core/calendar-types"
+import {
+  CALENDAR_REPEATS,
+  MAX_RANGE_DAYS,
+} from "@even/mail-core/calendar-types"
 import { isTimeZone } from "@even/mail-core/calendar-time"
-import { isRateLimited, ProviderError, ReauthRequiredError } from "@even/mail-core/provider"
-import { MAX_SEARCH_LENGTH, isMailProvider, searchWords } from "@even/mail-core/types"
-import { MAX_EVERYTHING_HITS, type EventSearch } from "@even/mail-core/search-types"
+import {
+  isRateLimited,
+  ProviderError,
+  ReauthRequiredError,
+} from "@even/mail-core/provider"
+import {
+  MAX_SEARCH_LENGTH,
+  isMailProvider,
+  searchWords,
+} from "@even/mail-core/types"
+import {
+  MAX_EVERYTHING_HITS,
+  type EventSearch,
+} from "@even/mail-core/search-types"
 import type { CalendarEvent } from "@even/mail-core/calendar-types"
 import { msg } from "../i18n"
 import { canUse, requireAppAccess } from "../lib/access"
+import { defer } from "../lib/defer"
+import { notifyMailChanged } from "../lib/realtime"
 import { activeOrganization } from "../lib/organization"
 import { report } from "../lib/report"
-import { noStore, requireSession as signedIn, requireTrustedOrigin, type AppEnv } from "../lib/session"
-import { MailNotConfiguredError, startConnect, type MailViewer } from "../mail/accounts-server"
+import {
+  noStore,
+  requireSession as signedIn,
+  requireTrustedOrigin,
+  type AppEnv,
+} from "../lib/session"
+import {
+  MailNotConfiguredError,
+  startConnect,
+  type MailViewer,
+} from "../mail/accounts-server"
 import {
   CalendarAccessError,
   CalendarNotFoundError,
@@ -22,7 +47,9 @@ import {
   createEvent,
   deleteEvent,
   disconnectIcloud,
+  linkMailboxCalendar,
   listCalendarAccounts,
+  listLinkableMailboxes,
   listEvents,
   respondToEvent,
   updateEvent,
@@ -43,7 +70,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const id = z.string().min(1).max(2000)
 const timeZone = z.string().max(100).refine(isTimeZone)
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/)
-const person = z.object({ email: z.email().max(320), name: z.string().max(200).nullable() })
+const person = z.object({
+  email: z.email().max(320),
+  name: z.string().max(200).nullable(),
+})
 const eventFields = z
   .object({
     title: z.string().max(1000),
@@ -61,24 +91,47 @@ const target = z.object({ accountId: id, calendarId: id })
 const ref = target.extend({ eventId: id })
 const createBody = z.object({ target, event: eventFields })
 const updateBody = z.object({ ref, event: eventFields })
-const deleteBody = z.object({ ref, series: z.boolean().default(false), timeZone: timeZone.default("UTC") })
+const deleteBody = z.object({
+  ref,
+  series: z.boolean().default(false),
+  timeZone: timeZone.default("UTC"),
+})
 // Apple shows an app-specific password as four groups of four letters.
-const icloudBody = z.object({ email: z.email().max(320), password: z.string().trim().min(8).max(200) })
-const respondBody = z.object({ ref, answer: z.enum(["accepted", "tentative", "declined"]), timeZone })
+const icloudBody = z.object({
+  email: z.email().max(320),
+  password: z.string().trim().min(8).max(200),
+})
+const respondBody = z.object({
+  ref,
+  answer: z.enum(["accepted", "tentative", "declined"]),
+  timeZone,
+})
 
-async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
+async function readBody<T extends z.ZodType>(
+  c: Context,
+  schema: T
+): Promise<z.output<T> | null> {
   const parsed = schema.safeParse(await c.req.json().catch(() => null))
   return parsed.success ? parsed.data : null
 }
 
 export function failure(c: Context, error: unknown) {
-  if (error instanceof CalendarNotFoundError || (error instanceof ProviderError && [404, 410].includes(error.status ?? 0)))
+  if (
+    error instanceof CalendarNotFoundError ||
+    (error instanceof ProviderError && [404, 410].includes(error.status ?? 0))
+  )
     return c.json({ error: msg(c, "calendarGone") }, 404)
-  if (error instanceof CalendarReadOnlyError) return c.json({ error: msg(c, "calendarReadOnly") }, 403)
-  if (error instanceof CalendarAccessError || (error instanceof ProviderError && error.status === 403))
+  if (error instanceof CalendarReadOnlyError)
+    return c.json({ error: msg(c, "calendarReadOnly") }, 403)
+  if (
+    error instanceof CalendarAccessError ||
+    (error instanceof ProviderError && error.status === 403)
+  )
     return c.json({ error: msg(c, "calendarNoAccess"), needsAccess: true }, 403)
-  if (error instanceof ReauthRequiredError) return c.json({ error: msg(c, "mailReconnect"), reauth: true }, 409)
-  if (error instanceof MailNotConfiguredError) return c.json({ error: msg(c, "mailNotConfigured") }, 503)
+  if (error instanceof ReauthRequiredError)
+    return c.json({ error: msg(c, "mailReconnect"), reauth: true }, 409)
+  if (error instanceof MailNotConfiguredError)
+    return c.json({ error: msg(c, "mailNotConfigured") }, 503)
   if (isRateLimited(error)) return c.json({ error: msg(c, "mailBusy") }, 429)
   report("Calendar request failed", error)
   return c.json({ error: msg(c, "calendarFailed") }, 502)
@@ -86,8 +139,42 @@ export function failure(c: Context, error: unknown) {
 
 export const planRoutes = new Hono<AppEnv>()
 
-planRoutes.get("/accounts", requireSession, async (c) =>
-  c.json({ accounts: await listCalendarAccounts(await viewerOf(c)) }, 200, noStore)
+planRoutes.get("/accounts", requireSession, async (c) => {
+  const viewer = await viewerOf(c)
+  const [accounts, mailboxes] = await Promise.all([
+    listCalendarAccounts(viewer),
+    listLinkableMailboxes(viewer),
+  ])
+  return c.json({ accounts, mailboxes }, 200, noStore)
+})
+
+/** Links a connected mailbox's calendars (PUT) or takes them out again (DELETE); the mailbox stays. */
+const setLinked = (linked: boolean) => async (c: Context<AppEnv>) => {
+  try {
+    const viewer = await viewerOf(c)
+    const answer = await linkMailboxCalendar(
+      viewer,
+      c.req.param("id") ?? "",
+      linked
+    )
+    // Other windows (the desktop app, another tab, the phone) follow.
+    defer(() => notifyMailChanged(viewer.userId))
+    return c.json({ ok: true, ...answer }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+}
+planRoutes.put(
+  "/mailboxes/:id",
+  requireTrustedOrigin,
+  requireSession,
+  setLinked(true)
+)
+planRoutes.delete(
+  "/mailboxes/:id",
+  requireTrustedOrigin,
+  requireSession,
+  setLinked(false)
 )
 
 // ?from=…&to=… (instants), ?tz=Europe/Amsterdam, ?hidden=account:calendar,… to leave out.
@@ -104,7 +191,11 @@ planRoutes.get("/events", requireSession, async (c) => {
   )
     return c.json({ error: msg(c, "invalidRequest") }, 400)
   const hidden = new Set(c.req.queries("hidden") ?? [])
-  return c.json(await listEvents(await viewerOf(c), from, to, zone, hidden), 200, noStore)
+  return c.json(
+    await listEvents(await viewerOf(c), from, to, zone, hidden),
+    200,
+    noStore
+  )
 })
 
 /**
@@ -115,12 +206,16 @@ planRoutes.get("/events", requireSession, async (c) => {
 const SEARCH_BACK_DAYS = 31
 const SEARCH_AHEAD_DAYS = 183
 const SEARCH_CACHE_MS = 60_000
-const searched = new Map<string, { until: number; events: Promise<CalendarEvent[]> }>()
+const searched = new Map<
+  string,
+  { until: number; events: Promise<CalendarEvent[]> }
+>()
 
 function eventsToSearch(viewer: MailViewer, zone: string) {
   const key = `${viewer.userId}:${viewer.organizationId}:${zone}`
   const now = Date.now()
-  for (const [old, entry] of searched) if (entry.until < now) searched.delete(old)
+  for (const [old, entry] of searched)
+    if (entry.until < now) searched.delete(old)
   const cached = searched.get(key)
   if (cached) return cached.events
   const events = listEvents(
@@ -139,24 +234,36 @@ function eventsToSearch(viewer: MailViewer, zone: string) {
 planRoutes.get("/search", requireSession, async (c) => {
   const query = c.req.query("q")?.trim() ?? ""
   const zone = c.req.query("tz") ?? "UTC"
-  if (!query || query.length > MAX_SEARCH_LENGTH || !isTimeZone(zone)) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  if (!query || query.length > MAX_SEARCH_LENGTH || !isTimeZone(zone))
+    return c.json({ error: msg(c, "invalidRequest") }, 400)
   const words = searchWords(query)
   try {
     const events = await eventsToSearch(await viewerOf(c), zone)
     const text = (event: CalendarEvent) =>
-      [event.title, event.location ?? "", ...event.attendees.map((person) => `${person.name ?? ""} ${person.email}`)]
+      [
+        event.title,
+        event.location ?? "",
+        ...event.attendees.map(
+          (person) => `${person.name ?? ""} ${person.email}`
+        ),
+      ]
         .join(" ")
         .toLocaleLowerCase()
     const now = new Date().toISOString()
     const seen = new Set<string>()
     const found = events
-      .filter((event) => words.length > 0 && words.every((word) => text(event).includes(word)))
+      .filter(
+        (event) =>
+          words.length > 0 && words.every((word) => text(event).includes(word))
+      )
       // A repeating event once: its next time.
       .sort((a, b) => {
         const aComing = a.end >= now
         const bComing = b.end >= now
         if (aComing !== bComing) return aComing ? -1 : 1
-        return aComing ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start)
+        return aComing
+          ? a.start.localeCompare(b.start)
+          : b.start.localeCompare(a.start)
       })
       .filter((event) => {
         const key = `${event.accountId}:${event.calendarId}:${event.recurring ? event.title : event.id}`
@@ -175,7 +282,11 @@ planRoutes.post("/events", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, createBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    return c.json({ event: await createEvent(await viewerOf(c), body.target, body.event) }, 200, noStore)
+    return c.json(
+      { event: await createEvent(await viewerOf(c), body.target, body.event) },
+      200,
+      noStore
+    )
   } catch (error) {
     return failure(c, error)
   }
@@ -185,46 +296,8 @@ planRoutes.patch("/events", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, updateBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    return c.json({ event: await updateEvent(await viewerOf(c), body.ref, body.event) }, 200, noStore)
-  } catch (error) {
-    return failure(c, error)
-  }
-})
-
-// A POST rather than DELETE: event ids are long and go in the body.
-planRoutes.post("/events/delete", requireTrustedOrigin, requireSession, async (c) => {
-  const body = await readBody(c, deleteBody)
-  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
-  try {
-    await deleteEvent(await viewerOf(c), body.ref, body.series, body.timeZone)
-    return c.json({ ok: true }, 200, noStore)
-  } catch (error) {
-    return failure(c, error)
-  }
-})
-
-planRoutes.post("/events/respond", requireTrustedOrigin, requireSession, async (c) => {
-  const body = await readBody(c, respondBody)
-  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
-  try {
-    const event = await respondToEvent(await viewerOf(c), body.ref, body.answer, body.timeZone)
-    return c.json({ event }, 200, noStore)
-  } catch (error) {
-    return failure(c, error)
-  }
-})
-
-/** Connects a mailbox, or asks an existing one again, with its calendars this time. */
-planRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, async (c) => {
-  const provider = c.req.param("provider")
-  if (!isMailProvider(provider)) return c.json({ error: msg(c, "invalidRequest") }, 400)
-  if (provider === "gmail" && !(await canUse(c.get("session").user, "gmail")))
-    return c.json({ error: msg(c, "gmailInviteOnly"), gmailInvite: true }, 403)
-  // The iPhone app asks to end in its own browser sheet, and finishes there signed in.
-  const body = (await c.req.json().catch(() => null)) as { returnTo?: unknown } | null
-  try {
     return c.json(
-      { url: await startConnect(await viewerOf(c), provider, body?.returnTo === "ios" ? "ios-plan" : "plan") },
+      { event: await updateEvent(await viewerOf(c), body.ref, body.event) },
       200,
       noStore
     )
@@ -232,6 +305,80 @@ planRoutes.post("/connect/:provider", requireTrustedOrigin, requireSession, asyn
     return failure(c, error)
   }
 })
+
+// A POST rather than DELETE: event ids are long and go in the body.
+planRoutes.post(
+  "/events/delete",
+  requireTrustedOrigin,
+  requireSession,
+  async (c) => {
+    const body = await readBody(c, deleteBody)
+    if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+    try {
+      await deleteEvent(await viewerOf(c), body.ref, body.series, body.timeZone)
+      return c.json({ ok: true }, 200, noStore)
+    } catch (error) {
+      return failure(c, error)
+    }
+  }
+)
+
+planRoutes.post(
+  "/events/respond",
+  requireTrustedOrigin,
+  requireSession,
+  async (c) => {
+    const body = await readBody(c, respondBody)
+    if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+    try {
+      const event = await respondToEvent(
+        await viewerOf(c),
+        body.ref,
+        body.answer,
+        body.timeZone
+      )
+      return c.json({ event }, 200, noStore)
+    } catch (error) {
+      return failure(c, error)
+    }
+  }
+)
+
+/** Connects a mailbox, or asks an existing one again, with its calendars this time. */
+planRoutes.post(
+  "/connect/:provider",
+  requireTrustedOrigin,
+  requireSession,
+  async (c) => {
+    const provider = c.req.param("provider")
+    if (!isMailProvider(provider))
+      return c.json({ error: msg(c, "invalidRequest") }, 400)
+    if (provider === "gmail" && !(await canUse(c.get("session").user, "gmail")))
+      return c.json(
+        { error: msg(c, "gmailInviteOnly"), gmailInvite: true },
+        403
+      )
+    // The iPhone app asks to end in its own browser sheet, and finishes there signed in.
+    const body = (await c.req.json().catch(() => null)) as {
+      returnTo?: unknown
+    } | null
+    try {
+      return c.json(
+        {
+          url: await startConnect(
+            await viewerOf(c),
+            provider,
+            body?.returnTo === "ios" ? "ios-plan" : "plan"
+          ),
+        },
+        200,
+        noStore
+      )
+    } catch (error) {
+      return failure(c, error)
+    }
+  }
+)
 
 /**
  * Connects an iCloud account for its calendars. Apple has no sign-in to send the
@@ -245,16 +392,22 @@ planRoutes.post("/icloud", requireTrustedOrigin, requireSession, async (c) => {
     await connectIcloud(await viewerOf(c), body.email.trim(), body.password)
     return c.json({ ok: true }, 200, noStore)
   } catch (error) {
-    if (error instanceof IcloudRejectedError) return c.json({ error: msg(c, "icloudRejected"), rejected: true }, 400)
+    if (error instanceof IcloudRejectedError)
+      return c.json({ error: msg(c, "icloudRejected"), rejected: true }, 400)
     return failure(c, error)
   }
 })
 
-planRoutes.delete("/icloud/:id", requireTrustedOrigin, requireSession, async (c) => {
-  try {
-    await disconnectIcloud(await viewerOf(c), c.req.param("id"))
-    return c.json({ ok: true }, 200, noStore)
-  } catch (error) {
-    return failure(c, error)
+planRoutes.delete(
+  "/icloud/:id",
+  requireTrustedOrigin,
+  requireSession,
+  async (c) => {
+    try {
+      await disconnectIcloud(await viewerOf(c), c.req.param("id"))
+      return c.json({ ok: true }, 200, noStore)
+    } catch (error) {
+      return failure(c, error)
+    }
   }
-})
+)
