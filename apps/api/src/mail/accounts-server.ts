@@ -52,10 +52,7 @@ function credentials(provider: MailProviderId) {
   return { clientId, clientSecret }
 }
 
-function providerFor(
-  id: MailProviderId,
-  options?: MailboxOptions
-): MailProvider {
+function providerFor(id: MailProviderId, options?: MailboxOptions): MailProvider {
   return id === "gmail"
     ? createGmailProvider(credentials(id))
     : createOutlookProvider(credentials(id), options)
@@ -67,15 +64,12 @@ export function tokenKey() {
   return parseTokenKey(hex)
 }
 
-const redirectUri = (provider: MailProviderId) =>
-  `${env.apiUrl}/api/mail/callback/${provider}`
-const stateContext = (userId: string, provider: MailProviderId) =>
-  `state:${userId}:${provider}`
+const redirectUri = (provider: MailProviderId) => `${env.apiUrl}/api/mail/callback/${provider}`
+const stateContext = (userId: string, provider: MailProviderId) => `state:${userId}:${provider}`
 const tokenContext = (
   account: Pick<MailAccount, "sealedFor" | "provider" | "providerAccountId">,
   kind: "access" | "refresh"
-) =>
-  `${kind}:${account.sealedFor}:${account.provider}:${account.providerAccountId}`
+) => `${kind}:${account.sealedFor}:${account.provider}:${account.providerAccountId}`
 
 /**
  * Who is looking at mail, and within which organization. A mailbox shows for
@@ -83,17 +77,12 @@ const tokenContext = (
  */
 export type MailViewer = { userId: string; organizationId: string }
 
-const connectionOf = (viewer: MailViewer) => ({
-  userId: viewer.userId,
-  organizationId: viewer.organizationId,
-})
+const connectionOf = (viewer: MailViewer) => ({ userId: viewer.userId, organizationId: viewer.organizationId })
 
 function toView({
   account,
   ...connection
-}: MailConnection & {
-  account: MailAccount & { parent: MailAccount | null }
-}): MailAccountView {
+}: MailConnection & { account: MailAccount & { parent: MailAccount | null } }): MailAccountView {
   return {
     id: account.id,
     provider: account.provider,
@@ -104,18 +93,13 @@ function toView({
     kind: account.parentId ? "split" : account.mailbox ? "shared" : "own",
     parentId: account.parentId,
     color: connection.color,
-    signatures: {
-      newId: connection.signatureNewId,
-      replyId: connection.signatureReplyId,
-    },
+    signatures: { newId: connection.signatureNewId, replyId: connection.signatureReplyId },
     notify: connection.notify,
     createdAt: connection.createdAt.toISOString(),
   }
 }
 
-export async function listAccounts(
-  viewer: MailViewer
-): Promise<MailAccountView[]> {
+export async function listAccounts(viewer: MailViewer): Promise<MailAccountView[]> {
   const connections = await getDb().mailConnection.findMany({
     where: connectionOf(viewer),
     include: { account: { include: { parent: true } } },
@@ -125,15 +109,9 @@ export async function listAccounts(
 }
 
 /** The mailboxes the viewer sees, optionally only the active ones. */
-export async function visibleAccounts(
-  viewer: MailViewer,
-  options?: { active?: boolean }
-) {
+export async function visibleAccounts(viewer: MailViewer, options?: { active?: boolean }) {
   const connections = await getDb().mailConnection.findMany({
-    where: {
-      ...connectionOf(viewer),
-      ...(options?.active && { account: { status: "active" } }),
-    },
+    where: { ...connectionOf(viewer), ...(options?.active && { account: { status: "active" } }) },
     include: { account: true },
     orderBy: { createdAt: "asc" },
   })
@@ -146,9 +124,7 @@ export async function visibleAccounts(
  */
 export function withoutSplits(accounts: MailAccount[]) {
   const visible = new Set(accounts.map((account) => account.id))
-  return accounts.filter(
-    (account) => !account.parentId || !visible.has(account.parentId)
-  )
+  return accounts.filter((account) => !account.parentId || !visible.has(account.parentId))
 }
 
 /** The ids of the mailboxes the viewer sees, for filtering what is stored about them. */
@@ -190,14 +166,10 @@ export async function listeningUsers(accountId: string) {
 export type ConnectReturn = "welcome" | "plan" | "ios" | "ios-plan"
 
 const isConnectReturn = (value: unknown): value is ConnectReturn =>
-  value === "welcome" ||
-  value === "plan" ||
-  value === "ios" ||
-  value === "ios-plan"
+  value === "welcome" || value === "plan" || value === "ios" || value === "ios-plan"
 
 /** Connected from Even plannen: the mailbox's calendars are asked for, and linked. */
-const asksCalendar = (returnTo: string | null | undefined) =>
-  returnTo === "plan" || returnTo === "ios-plan"
+const asksCalendar = (returnTo: string | null | undefined) => returnTo === "plan" || returnTo === "ios-plan"
 
 /**
  * Starts a connect flow and returns the provider URL to send the browser to.
@@ -213,25 +185,18 @@ export async function startConnect(
   const { userId } = viewer
   const provider = providerFor(providerId)
   const sharedMailbox = shared === undefined ? null : normalizeAddress(shared)
-  if (shared !== undefined && (!sharedMailbox || !provider.checkSharedMailbox))
-    throw new SharedMailboxError("denied")
+  if (shared !== undefined && (!sharedMailbox || !provider.checkSharedMailbox)) throw new SharedMailboxError("denied")
   const key = tokenKey()
   const { state, codeVerifier, codeChallenge } = createOAuthState()
   const db = getDb()
-  await db.mailOauthState.deleteMany({
-    where: { expiresAt: { lt: new Date() } },
-  })
+  await db.mailOauthState.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   await db.mailOauthState.create({
     data: {
       id: hashState(state),
       userId,
       organizationId: viewer.organizationId,
       provider: providerId,
-      codeVerifier: sealToken(
-        codeVerifier,
-        key,
-        stateContext(userId, providerId)
-      ),
+      codeVerifier: sealToken(codeVerifier, key, stateContext(userId, providerId)),
       returnTo: returnTo ?? null,
       sharedMailbox,
       expiresAt: new Date(Date.now() + STATE_TTL_MS),
@@ -247,23 +212,14 @@ export async function startConnect(
 }
 
 /** Where the browser goes back to for a connect flow under way; read before it is finished. */
-export async function connectReturn(
-  state: string
-): Promise<ConnectReturn | null> {
-  const pending = await getDb().mailOauthState.findUnique({
-    where: { id: hashState(state) },
-    select: { returnTo: true },
-  })
+export async function connectReturn(state: string): Promise<ConnectReturn | null> {
+  const pending = await getDb().mailOauthState.findUnique({ where: { id: hashState(state) }, select: { returnTo: true } })
   return isConnectReturn(pending?.returnTo) ? pending.returnTo : null
 }
 
 /** The link an organization's admin opens to approve Even mailen for everyone in it. */
 export function outlookAdminConsentUrl() {
-  return (
-    providerFor("outlook").adminConsentUrl?.({
-      redirectUri: redirectUri("outlook"),
-    }) ?? null
-  )
+  return providerFor("outlook").adminConsentUrl?.({ redirectUri: redirectUri("outlook") }) ?? null
 }
 
 /**
@@ -292,11 +248,7 @@ export async function finishConnect(
 
   const tokens = await provider.exchangeCode({
     code,
-    codeVerifier: openToken(
-      pending.codeVerifier,
-      key,
-      stateContext(userId, providerId)
-    ),
+    codeVerifier: openToken(pending.codeVerifier, key, stateContext(userId, providerId)),
     redirectUri: redirectUri(providerId),
     calendar: asksCalendar(pending.returnTo),
     shared: Boolean(pending.sharedMailbox),
@@ -304,39 +256,24 @@ export async function finishConnect(
   const signedIn = await provider.identity(tokens.accessToken)
   // Asked for their own address as a shared mailbox: that is simply their mailbox.
   const shared =
-    pending.sharedMailbox &&
-    pending.sharedMailbox !== signedIn.email.toLowerCase()
-      ? pending.sharedMailbox
-      : null
+    pending.sharedMailbox && pending.sharedMailbox !== signedIn.email.toLowerCase() ? pending.sharedMailbox : null
   if (shared) {
-    const check =
-      (await provider.checkSharedMailbox?.(tokens.accessToken, shared)) ??
-      "denied"
+    const check = (await provider.checkSharedMailbox?.(tokens.accessToken, shared)) ?? "denied"
     if (check !== "ok") throw new SharedMailboxError(check)
   }
   // A shared mailbox is known by its address: this sign-in can't read who it is in the directory.
   const identity: MailIdentity = shared
-    ? {
-        providerAccountId: `shared:${shared}`,
-        email: shared,
-        displayName: null,
-      }
+    ? { providerAccountId: `shared:${shared}`, email: shared, displayName: null }
     : signedIn
-  const organizationId =
-    pending.organizationId ?? (await personalOrganization())
+  const organizationId = pending.organizationId ?? (await personalOrganization())
   const member = await db.member.findUnique({
     where: { organizationId_userId: { organizationId, userId } },
     select: { id: true },
   })
   if (!member) throw new ConnectExpiredError()
 
-  const where = {
-    provider: providerId,
-    providerAccountId: identity.providerAccountId,
-  }
-  const existing = await db.mailAccount.findUnique({
-    where: { provider_providerAccountId: where },
-  })
+  const where = { provider: providerId, providerAccountId: identity.providerAccountId }
+  const existing = await db.mailAccount.findUnique({ where: { provider_providerAccountId: where } })
   // Tokens stay sealed for whoever connected the mailbox first.
   const sealing = { ...where, sealedFor: existing?.sealedFor ?? userId }
   const refreshToken = tokens.refreshToken
@@ -348,11 +285,7 @@ export async function finishConnect(
     email: identity.email,
     displayName: identity.displayName,
     mailbox: shared,
-    accessToken: sealToken(
-      tokens.accessToken,
-      key,
-      tokenContext(sealing, "access")
-    ),
+    accessToken: sealToken(tokens.accessToken, key, tokenContext(sealing, "access")),
     refreshToken,
     accessTokenExpiresAt: tokens.expiresAt,
     scope: tokens.scope,
@@ -366,39 +299,20 @@ export async function finishConnect(
   await connect(account.id, userId, organizationId)
   // Connected from Even plannen to show its calendars: that is the choice to link them.
   if (asksCalendar(pending.returnTo) && !shared)
-    await db.mailConnection.updateMany({
-      where: { accountId: account.id, userId, organizationId },
-      data: { calendar: true },
-    })
+    await db.mailConnection.updateMany({ where: { accountId: account.id, userId, organizationId }, data: { calendar: true } })
   // Addresses split off this mailbox come along: without them their mail would be nowhere in this list.
-  const splits = await db.mailAccount.findMany({
-    where: { parentId: account.id },
-    select: { id: true },
-  })
+  const splits = await db.mailAccount.findMany({ where: { parentId: account.id }, select: { id: true } })
   for (const split of splits) await connect(split.id, userId, organizationId)
-  return {
-    account,
-    organizationId,
-    alreadySynced: Boolean(existing?.syncCursor),
-  }
+  return { account, organizationId, alreadySynced: Boolean(existing?.syncCursor) }
 }
 
 /** Puts a mailbox in someone's list in an organization, in a color not yet used there. */
-async function connect(
-  accountId: string,
-  userId: string,
-  organizationId: string
-) {
+async function connect(accountId: string, userId: string, organizationId: string) {
   const db = getDb()
-  const others = await db.mailConnection.findMany({
-    where: { userId, organizationId },
-    select: { accountId: true, color: true },
-  })
+  const others = await db.mailConnection.findMany({ where: { userId, organizationId }, select: { accountId: true, color: true } })
   if (others.some((connection) => connection.accountId === accountId)) return
   await db.mailConnection.upsert({
-    where: {
-      accountId_userId_organizationId: { accountId, userId, organizationId },
-    },
+    where: { accountId_userId_organizationId: { accountId, userId, organizationId } },
     create: {
       id: randomUUID(),
       accountId,
@@ -420,20 +334,12 @@ const movedId = (accountId: string) =>
  * mailbox of its own, for everyone who has the mailbox. Nothing changes at the
  * provider; the mail stays where it is there.
  */
-export async function createSplit(
-  viewer: MailViewer,
-  accountId: string,
-  email: string
-) {
+export async function createSplit(viewer: MailViewer, accountId: string, email: string) {
   const parent = await ownedAccount(viewer, accountId)
   const address = normalizeAddress(email)
-  if (!address || parent.parentId || address === parent.email.toLowerCase())
-    throw new InvalidSplitError()
+  if (!address || parent.parentId || address === parent.email.toLowerCase()) throw new InvalidSplitError()
   const db = getDb()
-  const where = {
-    provider: parent.provider,
-    providerAccountId: `split:${parent.id}:${address}`,
-  }
+  const where = { provider: parent.provider, providerAccountId: `split:${parent.id}:${address}` }
   const split = await db.mailAccount.upsert({
     where: { provider_providerAccountId: where },
     create: {
@@ -454,8 +360,7 @@ export async function createSplit(
     where: { accountId: parent.id },
     select: { userId: true, organizationId: true },
   })
-  for (const holder of holders)
-    await connect(split.id, holder.userId, holder.organizationId)
+  for (const holder of holders) await connect(split.id, holder.userId, holder.organizationId)
   const own = parent.email.toLowerCase()
   // What is synced already moves over now; the sync sorts new mail as it arrives.
   await db.$executeRaw`
@@ -479,9 +384,7 @@ export async function createSplit(
 async function dropUnconnected(account: MailAccount) {
   const db = getDb()
   if (!account.parentId) {
-    const { count } = await db.mailAccount.deleteMany({
-      where: { id: account.id, connections: { none: {} } },
-    })
+    const { count } = await db.mailAccount.deleteMany({ where: { id: account.id, connections: { none: {} } } })
     return count === 1
   }
   const unconnected = Prisma.sql`NOT EXISTS (SELECT 1 FROM mail_connections WHERE account_id = ${account.id})`
@@ -495,32 +398,18 @@ async function dropUnconnected(account: MailAccount) {
       UPDATE mail_messages SET account_id = ${account.parentId}, id = ${movedId(account.parentId)}
       WHERE account_id = ${account.id} AND ${unconnected}
     `,
-    db.mailAccount.deleteMany({
-      where: { id: account.id, connections: { none: {} } },
-    }),
+    db.mailAccount.deleteMany({ where: { id: account.id, connections: { none: {} } } }),
   ])
   return count === 1
 }
 
-async function storeRefreshed(
-  account: MailAccount,
-  tokens: TokenSet,
-  key: Buffer
-) {
+async function storeRefreshed(account: MailAccount, tokens: TokenSet, key: Buffer) {
   const data = {
-    accessToken: sealToken(
-      tokens.accessToken,
-      key,
-      tokenContext(account, "access")
-    ),
+    accessToken: sealToken(tokens.accessToken, key, tokenContext(account, "access")),
     accessTokenExpiresAt: tokens.expiresAt,
     // Microsoft rotates refresh tokens; Google keeps the existing one valid.
     ...(tokens.refreshToken && {
-      refreshToken: sealToken(
-        tokens.refreshToken,
-        key,
-        tokenContext(account, "refresh")
-      ),
+      refreshToken: sealToken(tokens.refreshToken, key, tokenContext(account, "refresh")),
     }),
   }
   await getDb().mailAccount.update({ where: { id: account.id }, data })
@@ -528,16 +417,9 @@ async function storeRefreshed(
 }
 
 /** Refreshes under way, per account: calls side by side share one instead of each refreshing. */
-const refreshing = new Map<
-  string,
-  Promise<{ accessToken: string; stored: Partial<MailAccount> }>
->()
+const refreshing = new Map<string, Promise<{ accessToken: string; stored: Partial<MailAccount> }>>()
 
-async function validAccessToken(
-  account: MailAccount,
-  provider: MailProvider,
-  key: Buffer
-) {
+async function validAccessToken(account: MailAccount, provider: MailProvider, key: Buffer) {
   if (account.accessTokenExpiresAt.getTime() - Date.now() > EXPIRY_MARGIN_MS)
     return openToken(account.accessToken, key, tokenContext(account, "access"))
   let pending = refreshing.get(account.id)
@@ -547,10 +429,7 @@ async function validAccessToken(
         openToken(account.refreshToken, key, tokenContext(account, "refresh")),
         account.scope
       )
-      return {
-        accessToken: tokens.accessToken,
-        stored: await storeRefreshed(account, tokens, key),
-      }
+      return { accessToken: tokens.accessToken, stored: await storeRefreshed(account, tokens, key) }
     })().finally(() => refreshing.delete(account.id))
     refreshing.set(account.id, pending)
   }
@@ -573,17 +452,13 @@ export async function withAccessToken<T>(
     ? await getDb().mailAccount.findUnique({ where: { id: account.parentId } })
     : account
   if (!holder) throw new MailAccountNotFoundError()
-  if (holder.status === "reauth_required")
-    throw new ReauthRequiredError("Already marked")
+  if (holder.status === "reauth_required") throw new ReauthRequiredError("Already marked")
   const provider = providerFor(holder.provider, {
     mailbox: holder.mailbox,
     sendAs: account.parentId ? account.email : null,
   })
   try {
-    return await call(
-      provider,
-      await validAccessToken(holder, provider, tokenKey())
-    )
+    return await call(provider, await validAccessToken(holder, provider, tokenKey()))
   } catch (error) {
     if (error instanceof ReauthRequiredError) {
       const { count } = await getDb().mailAccount.updateMany({
@@ -598,18 +473,9 @@ export async function withAccessToken<T>(
 }
 
 async function tellOwnerToReconnect(account: MailAccount) {
-  const owners = await getDb().user.findMany({
-    where: { id: { in: await connectedUsers(account.id) } },
-    select: { email: true },
-  })
+  const owners = await getDb().user.findMany({ where: { id: { in: await connectedUsers(account.id) } }, select: { email: true } })
   for (const owner of owners)
-    await sendEmail(
-      mailEmails.reconnect({
-        to: owner.email,
-        mailbox: account.email,
-        url: `${env.mailWebUrl}/?settings=mailboxes`,
-      })
-    )
+    await sendEmail(mailEmails.reconnect({ to: owner.email, mailbox: account.email, url: `${env.mailWebUrl}/?settings=mailboxes` }))
 }
 
 /** A mailbox the viewer has in their list in this organization. */
@@ -631,47 +497,26 @@ export type AccountSettings = {
   notify?: boolean
 }
 
-export async function updateAccountSettings(
-  viewer: MailViewer,
-  id: string,
-  settings: AccountSettings
-) {
+export async function updateAccountSettings(viewer: MailViewer, id: string, settings: AccountSettings) {
   const { userId } = viewer
   const account = await ownedAccount(viewer, id)
   const db = getDb()
-  const chosen = [settings.signatureNewId, settings.signatureReplyId].filter(
-    (value) => typeof value === "string"
-  )
+  const chosen = [settings.signatureNewId, settings.signatureReplyId].filter((value) => typeof value === "string")
   // A mailbox may only point at its owner's signatures.
   if (chosen.length > 0) {
-    const owned = await db.mailSignature.count({
-      where: { userId, id: { in: chosen } },
-    })
+    const owned = await db.mailSignature.count({ where: { userId, id: { in: chosen } } })
     if (owned !== new Set(chosen).size) throw new MailSignatureNotFoundError()
   }
   const { notify, ...here } = settings
   if (Object.keys(here).length > 0)
-    await db.mailConnection.updateMany({
-      where: { accountId: account.id, ...connectionOf(viewer) },
-      data: here,
-    })
+    await db.mailConnection.updateMany({ where: { accountId: account.id, ...connectionOf(viewer) }, data: here })
   // A phone rings once per mailbox, whichever organization it shows in, so this holds in all of them.
-  if (notify !== undefined)
-    await db.mailConnection.updateMany({
-      where: { accountId: account.id, userId },
-      data: { notify },
-    })
+  if (notify !== undefined) await db.mailConnection.updateMany({ where: { accountId: account.id, userId }, data: { notify } })
 }
 
-export async function readInboxSummary(
-  viewer: MailViewer,
-  id: string
-): Promise<InboxSummary> {
+export async function readInboxSummary(viewer: MailViewer, id: string): Promise<InboxSummary> {
   const account = await ownedAccount(viewer, id)
-  if (!account.parentId)
-    return withAccessToken(account, (provider, token) =>
-      provider.inboxSummary(token)
-    )
+  if (!account.parentId) return withAccessToken(account, (provider, token) => provider.inboxSummary(token))
   // The provider only counts the whole mailbox; a split-off address counts what is synced of it.
   const inbox = { accountId: account.id, folder: "inbox" as const }
   const db = getDb()
@@ -690,17 +535,11 @@ export async function readInboxSummary(
 export async function disconnectAccount(viewer: MailViewer, id: string) {
   const account = await ownedAccount(viewer, id)
   const db = getDb()
-  await db.mailConnection.deleteMany({
-    where: { accountId: account.id, ...connectionOf(viewer) },
-  })
+  await db.mailConnection.deleteMany({ where: { accountId: account.id, ...connectionOf(viewer) } })
   // Without the mailbox itself in this list, its split-off addresses have nothing to show from.
-  const splits = await db.mailAccount.findMany({
-    where: { parentId: account.id },
-  })
+  const splits = await db.mailAccount.findMany({ where: { parentId: account.id } })
   for (const split of splits) {
-    await db.mailConnection.deleteMany({
-      where: { accountId: split.id, ...connectionOf(viewer) },
-    })
+    await db.mailConnection.deleteMany({ where: { accountId: split.id, ...connectionOf(viewer) } })
     await dropUnconnected(split)
   }
   if (await dropUnconnected(account)) defer(() => letGo(account))
@@ -719,17 +558,9 @@ export async function dropUnconnectedMailboxes() {
   })
   for (const account of orphans) {
     // A mailbox someone still reads a split-off address of stays, to keep that address filled.
-    if (
-      !account.parentId &&
-      (await db.mailConnection.count({
-        where: { account: { parentId: account.id } },
-      })) > 0
-    )
-      continue
+    if (!account.parentId && (await db.mailConnection.count({ where: { account: { parentId: account.id } } })) > 0) continue
     if (await dropUnconnected(account))
-      await letGo(account).catch((error) =>
-        console.error("Letting go of a mailbox failed", error)
-      )
+      await letGo(account).catch((error) => console.error("Letting go of a mailbox failed", error))
   }
   return orphans.length
 }
@@ -738,11 +569,7 @@ async function letGo(account: MailAccount) {
   // A split-off address never had a grant of its own.
   if (account.parentId) return
   const provider = providerFor(account.provider)
-  const refreshToken = openToken(
-    account.refreshToken,
-    tokenKey(),
-    tokenContext(account, "refresh")
-  )
+  const refreshToken = openToken(account.refreshToken, tokenKey(), tokenContext(account, "refresh"))
   if (provider.unwatch && account.watchId) {
     const { accessToken } = await provider.refresh(refreshToken)
     await provider.unwatch(accessToken, account.watchId)
