@@ -18,8 +18,8 @@ Even is a family of small apps for everyday work, made in the Netherlands. The p
 
 - Outlook first. Most fast mail apps are built for Gmail; Dutch small business sits on Microsoft 365.
 - Dutch: interface, support and invoice with VAT, from a Dutch sole proprietorship.
-- European and private: the app runs in Frankfurt, the mailbox stays with Microsoft or Google, and no AI model is trained on your mail.
-- One subscription, Even Pro, covers mail and later agenda and chat. Even doen (tasks) and Even noteren (notes) are free.
+- European and private: the app runs in Frankfurt, the mailbox stays with Microsoft or Google, and no language model is trained on your mail.
+- One subscription, Even Pro, covers mail, the assistant Evi and the calendar (Even plannen). Even doen (tasks) and Even noteren (notes) are free. Teams: one subscription per organisation, 25 euro per person.
 - "Even" is Dutch for "just a moment", which is how long each thing should take.
 
 ## Operating Context
@@ -28,18 +28,24 @@ The visitor is at a desk, mid-workday, usually with Outlook open in another tab.
 
 ## Capabilities and Constraints
 
-Even mailen, real today: connects Outlook and Gmail mailboxes (several at once); keyboard shortcuts for everything; command search; AI summary of a conversation; reply suggestions; AI help with writing; translation; snooze; send later; unsubscribe button; turn a mail into a task; parcel tracking from mail; invoices from mail, optionally on to Moneybird; signatures.
+Even mailen, real today: connects Outlook and Gmail mailboxes (several at once), shared Outlook mailboxes and split-off group addresses; keyboard shortcuts for everything, each one changeable; command search; screener for new senders; snooze; send later; unsubscribe button; turn a mail into a task; parcel tracking from mail; invoices from mail, optionally on to Moneybird; signatures.
+
+Evi, real today: the assistant (never called "AI" on the site or in the app). In mail: summary of a conversation, reply suggestions, help with writing (⌘J), translation. As its own app (/evi, first in the app): a conversation that searches mail (only mailboxes the user opts in), tasks, notes and calendar, answers with links to the source, adds tasks and notes at once with undo, and only prepares mails and events for the user to send.
+
+Even plannen, real today: Outlook, Google and iCloud calendars plus calendars kept by Even itself; day/week/month, invitations.
 
 - Outlook is open to everyone. Gmail is invite-only until Google's verification is done.
 - Even Pro: 25 euro per month or 240 euro per year, VAT included. 14 days free trial.
-- Even doen and Even noteren: free. Even plannen (agenda) and Even chatten: not built yet, "soon".
+- Even doen and Even noteren: free. Even chatten is not built yet and is not on the site.
+- Organisations: members, invitations, one invoice per organisation, seats follow the members.
+- iPhone/iPad app exists on TestFlight only; the site does not offer it yet.
 - Site is plain HTML and CSS in a Vite multi-page app (`apps/home`), with /privacy, /terms and /download beside it (the admin lives at app.jornboerema.nl/admin). Dutch and English; language follows the browser, with a switch.
 - Domain stays jornboerema.nl for now; the site is for "Even", not for the person.
 - The apps, sign-up, sign-in and the account all live on app.jornboerema.nl (mail at /mail).
 
 ## Brand Commitments
 
-- Name: Even. Apps are "Even mailen", "Even doen", "Even noteren", "Even plannen", "Even chatten".
+- Name: Even. Apps are "Evi", "Even mailen", "Even doen", "Even noteren", "Even plannen". The assistant is Evi; the site never says "AI".
 - The orange accent (#f07a2b) and the Even icon (orange rounded square with a pale dot, `public/icon.svg`) stay. Everything else of the old look may be replaced.
 - Voice: plain, calm, a little dry. Not a standard SaaS template, not loud or hype, not corporate and stiff.
 

@@ -601,6 +601,105 @@ kbd {
   font-weight: 600;
 }
 
+/* Evi: a page of conversation lying on the sheet, beside what Evi does. */
+.evi {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(40px, 7vw, 112px);
+  align-items: start;
+  margin-top: clamp(40px, 7vh, 72px);
+}
+
+.chat {
+  display: grid;
+  gap: 14px;
+  padding: 28px 30px 30px;
+  rotate: -1.2deg;
+}
+
+.chat .demo-head {
+  border-bottom: 2px solid var(--ink);
+}
+
+.ask {
+  justify-self: end;
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 550;
+}
+
+.answer {
+  display: grid;
+  gap: 8px;
+  max-width: 90%;
+}
+
+.source {
+  justify-self: start;
+  padding: 3px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+
+.card b,
+.card small {
+  display: block;
+}
+
+.card small,
+.card-undo {
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--orange);
+}
+
+.evi-points {
+  list-style: none;
+}
+
+.evi-points li {
+  padding: 18px 0;
+  border-top: 2px solid var(--ink);
+  font-size: clamp(1.05rem, 1.45vw, 1.25rem);
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.evi-points kbd {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  font-size: 13px;
+  vertical-align: 0.1em;
+}
+
+.evi-points li:last-child {
+  border-bottom: 2px solid var(--ink);
+}
+
 /* Privé */
 .claims {
   display: grid;
@@ -1034,6 +1133,7 @@ a.spine:hover {
 
   .hero,
   .index,
+  .evi,
   .price {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1046,6 +1146,11 @@ a.spine:hover {
   .demo {
     rotate: 0.8deg;
     margin-top: 12px;
+  }
+
+  .chat {
+    rotate: -0.6deg;
+    padding: 22px 20px 24px;
   }
 
   .claims {

@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Even mailen is de snelle mailapp voor Outlook: alles met het toetsenbord, met AI die samenvat en meeschrijft. Gemaakt in Nederland. 14 dagen gratis, daarna 25 euro per maand, inclusief btw." />
+    <meta name="description" content="Even mailen is de snelle mailapp voor Outlook: alles met het toetsenbord, met assistent Evi die samenvat, meeschrijft en in je mail, taken en agenda zoekt. Gemaakt in Nederland. 14 dagen gratis, daarna 25 euro per maand, inclusief btw." />
     <link rel="canonical" href="https://www.jornboerema.nl/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Even" />
     <meta property="og:locale" content="nl_NL" />
     <meta property="og:url" content="https://www.jornboerema.nl/" />
     <meta property="og:title" content="Even. De snelle mailapp voor Outlook" />
-    <meta property="og:description" content="Alles met het toetsenbord, met AI die samenvat en meeschrijft. Gemaakt in Nederland." />
+    <meta property="og:description" content="Alles met het toetsenbord, met assistent Evi die samenvat en meeschrijft. Gemaakt in Nederland." />
     <meta property="og:image" content="https://www.jornboerema.nl/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -29,9 +29,9 @@
         "name": "Even mailen",
         "url": "https://www.jornboerema.nl/",
         "image": "https://www.jornboerema.nl/og.png",
-        "description": "De snelle mailapp voor Outlook: alles met het toetsenbord, met AI die samenvat en meeschrijft. Gemaakt in Nederland.",
+        "description": "De snelle mailapp voor Outlook: alles met het toetsenbord, met assistent Evi die samenvat en meeschrijft. Gemaakt in Nederland.",
         "applicationCategory": "BusinessApplication",
-        "operatingSystem": "Web, macOS, Windows, iOS",
+        "operatingSystem": "Web, macOS, Windows",
         "offers": { "@type": "Offer", "price": "25.00", "priceCurrency": "EUR" }
       }
     </script>
@@ -77,8 +77,9 @@
     <nav class="tabs" aria-label="Secties" data-i18n-label="tabsLabel">
       <a class="tab is-orange" href="#mail" data-i18n="tabMail">Mail</a>
       <a class="tab is-paper" href="#toetsen" data-i18n="tabKeys">Toetsen</a>
+      <a class="tab is-yellow" href="#evi">Evi</a>
       <a class="tab is-blue" href="#prive" data-i18n="tabPrivate">Privé</a>
-      <a class="tab is-yellow" href="#erbij" data-i18n="tabIncluded">Erbij</a>
+      <a class="tab is-paper" href="#erbij" data-i18n="tabIncluded">Erbij</a>
       <a class="tab is-green" href="#prijs" data-i18n="tabPrice">Prijs</a>
       <a class="tab is-paper" href="#vragen" data-i18n="tabQuestions">Vragen</a>
       <a class="tab is-cover" href="#begin" data-i18n="tabStart">Begin</a>
@@ -102,7 +103,7 @@
           <div class="hero-text">
             <h1 data-i18n="heroTitle">Even je mail doen.</h1>
             <p class="lead" data-i18n="heroLead">
-              Even mailen is de snelle mailapp voor Outlook. Alles met het toetsenbord, met AI
+              Even mailen is de snelle mailapp voor Outlook. Alles met het toetsenbord, met Evi
               die samenvat en meeschrijft. Gemaakt in Nederland.
             </p>
             <div class="hero-action">
@@ -179,22 +180,56 @@
             <div><dt><kbd>T</kbd></dt><dd data-i18n="k4">Taak maken in Even doen</dd></div>
             <div><dt><kbd>C</kbd></dt><dd data-i18n="k5">Nieuw bericht</dd></div>
             <div><dt><kbd>⌘</kbd><kbd>K</kbd></dt><dd data-i18n="k6">Zoeken in al je mailboxen tegelijk</dd></div>
-            <div><dt><kbd>⌘</kbd><kbd>J</kbd></dt><dd data-i18n="k7">Laten schrijven door AI</dd></div>
-            <div><dt><kbd>?</kbd></dt><dd data-i18n="k8">Alle toetsen op een rij</dd></div>
+            <div><dt><kbd>⌘</kbd><kbd>J</kbd></dt><dd data-i18n="k7">Laten schrijven door Evi</dd></div>
+            <div><dt><kbd>?</kbd></dt><dd data-i18n="k8">Alle toetsen op een rij, en elke toets naar je hand te zetten</dd></div>
           </dl>
           <div class="more">
             <h3 data-i18n="moreTitle">En zonder toets</h3>
             <ul>
-              <li data-i18n="x1">Een samenvatting boven elk lang gesprek</li>
+              <li data-i18n="x1">Een samenvatting van Evi boven elk lang gesprek</li>
               <li data-i18n="x2">Later versturen, op het uur dat jij kiest</li>
-              <li data-i18n="x3">Vertalen wat je niet kunt lezen</li>
+              <li data-i18n="x9">Screener: nieuwe afzenders wachten apart tot jij ze toelaat of blokkeert</li>
               <li data-i18n="x4">Uitschrijven van nieuwsbrieven met één klik</li>
               <li data-i18n="x5">Pakketten volgen vanuit de bevestigingsmail</li>
               <li data-i18n="x6">Facturen uit je mail, door naar Moneybird</li>
-              <li data-i18n="x7">Meerdere mailboxen in één inbox</li>
+              <li data-i18n="x7">Meerdere mailboxen in één inbox, ook gedeelde Outlook-mailboxen</li>
               <li data-i18n="x8">In de browser, en als <a href="/download">app voor Mac en Windows</a></li>
             </ul>
           </div>
+        </div>
+      </section>
+
+      <section id="evi" class="divider is-yellow">
+        <h2 data-i18n="eviTitle">Vraag het Evi.</h2>
+        <p class="lead" data-i18n="eviLead">
+          Evi is de assistent in Even. Evi zoekt in je mail, taken, notities en agenda, en
+          antwoordt met links naar waar het staat.
+        </p>
+        <div class="evi">
+          <div class="sheet chat drop" role="figure" aria-label="Voorbeeldgesprek met Evi" data-i18n-label="chatLabel">
+            <div class="demo-head">
+              <h3 class="demo-title">Evi</h3>
+              <span class="demo-tag" data-i18n="demoTag">voorbeeld</span>
+            </div>
+            <p class="ask" data-i18n="c1">Wanneer wil Sanne de offerte hebben?</p>
+            <div class="answer">
+              <p data-i18n="c2">Vóór vrijdag. Sanne de Vries vroeg het vanochtend in haar mail over de website.</p>
+              <span class="source" data-i18n="c3">Offerte website · Sanne de Vries</span>
+            </div>
+            <p class="ask" data-i18n="c4">Zet er een taak van voor donderdag.</p>
+            <div class="answer">
+              <div class="card">
+                <span class="card-check" aria-hidden="true"></span>
+                <span><b data-i18n="c5">Offerte naar Sanne sturen</b><small data-i18n="c6">Even doen · donderdag</small></span>
+                <span class="card-undo" data-i18n="c7">Ongedaan maken</span>
+              </div>
+            </div>
+          </div>
+          <ul class="evi-points">
+            <li data-i18n="e1">Alles in één gesprek: mail, taken, notities en je agenda. Evi leest alleen de mailboxen die jij aanzet.</li>
+            <li data-i18n="e2">Taken en notities zet Evi er meteen in, met ongedaan maken. Een mail of afspraak maakt Evi klaar; versturen doe je zelf.</li>
+            <li data-i18n="e3">In Even mailen vat Evi lange gesprekken samen, zet drie antwoorden klaar en schrijft mee met <kbd>⌘</kbd><kbd>J</kbd>.</li>
+          </ul>
         </div>
       </section>
 
@@ -202,22 +237,34 @@
         <h2 data-i18n="privateTitle">Je mail blijft van jou.</h2>
         <div class="claims">
           <p data-i18n="p1">Je mailbox blijft bij Microsoft staan. Even mailen werkt erbovenop, en Outlook blijft gewoon werken.</p>
-          <p data-i18n="p2">Geen AI-model wordt getraind op jouw mail. Niets wordt verkocht, niets wordt gebruikt voor reclame.</p>
+          <p data-i18n="p2">Evi wordt niet getraind op jouw mail, en ook geen ander taalmodel. Niets wordt verkocht, niets wordt gebruikt voor reclame.</p>
           <p data-i18n="p3">Erachter zit een Nederlandse eenmanszaak. Je krijgt een factuur met btw en antwoord van een mens.</p>
         </div>
         <a class="quiet" href="/privacy" data-i18n="privateLink">Lees precies wat er met je gegevens gebeurt</a>
       </section>
 
-      <section id="erbij" class="divider is-yellow">
+      <section id="erbij" class="divider is-paper">
         <h2 data-i18n="includedTitle">De rest zit erbij.</h2>
         <p class="lead" data-i18n="includedLead">
-          Taken en notities zijn gratis, met of zonder abonnement. Agenda en chat komen bij
-          Even Pro zodra ze af zijn.
+          Evi en de agenda zitten in Even Pro. Taken en notities zijn gratis, met of zonder
+          abonnement. Alles in één app op de Mac en Windows, en in de browser.
         </p>
         <ul class="shelf">
           <li>
+            <a class="spine is-yellow drop" href="https://app.jornboerema.nl/evi">
+              <span class="label"><small data-i18n="assistant">assistent</small><b>Evi</b></span>
+              <span class="state">Even Pro</span><span class="ring"></span>
+            </a>
+          </li>
+          <li>
             <a class="spine is-orange drop" href="https://app.jornboerema.nl/mail">
               <span class="label"><small>Even</small><b>mailen</b></span>
+              <span class="state">Even Pro</span><span class="ring"></span>
+            </a>
+          </li>
+          <li>
+            <a class="spine is-ink drop" href="https://app.jornboerema.nl/plan">
+              <span class="label"><small>Even</small><b>plannen</b></span>
               <span class="state">Even Pro</span><span class="ring"></span>
             </a>
           </li>
@@ -239,18 +286,6 @@
               <span class="state" data-i18n="free">gratis</span><span class="ring"></span>
             </a>
           </li>
-          <li>
-            <div class="spine is-soon drop">
-              <span class="label"><small>Even</small><b>plannen</b></span>
-              <span class="state" data-i18n="soon">binnenkort</span><span class="ring"></span>
-            </div>
-          </li>
-          <li>
-            <div class="spine is-soon drop">
-              <span class="label"><small>Even</small><b>chatten</b></span>
-              <span class="state" data-i18n="soon">binnenkort</span><span class="ring"></span>
-            </div>
-          </li>
         </ul>
       </section>
 
@@ -261,6 +296,9 @@
             <p class="lead" data-i18n="priceLead">
               Veertien dagen gratis. Je betaalt niets tot de proefperiode afloopt, en opzeggen
               kan altijd.
+            </p>
+            <p class="note" data-i18n="teamNote">
+              Met je team: één abonnement per organisatie, € 25 per persoon, op één factuur.
             </p>
             <p class="note" data-i18n="gmailNote">
               Outlook en Microsoft 365 werken direct. Gmail gaat voorlopig op uitnodiging, tot
@@ -285,9 +323,9 @@
             </p>
             <ul class="in">
               <li data-i18n="i1">Even mailen, met al je mailboxen</li>
-              <li data-i18n="i2">Samenvatten, antwoorden en schrijven met AI</li>
-              <li data-i18n="i3">Even doen en Even noteren</li>
-              <li data-i18n="i4">Agenda en chat, zodra ze er zijn</li>
+              <li data-i18n="i2">Evi, je assistent in mail, taken, notities en agenda</li>
+              <li data-i18n="i3">Even plannen: Outlook, Google, iCloud en eigen agenda's</li>
+              <li data-i18n="i4">Even doen en Even noteren</li>
             </ul>
             <a class="button" href="https://app.jornboerema.nl/signup?returnTo=%2Fmail" data-i18n="trial">Probeer 14 dagen gratis</a>
           </div>
@@ -312,10 +350,20 @@
             </p>
           </details>
           <details>
-            <summary data-i18n="q3">Wat doet de AI met mijn mail?</summary>
+            <summary data-i18n="q3">Wat doet Evi met mijn mail?</summary>
             <p data-i18n="a3">
-              Samenvatten, antwoorden voorstellen en meeschrijven als je erom vraagt. De
-              aanbieders bewaren niets en trainen nergens op. Je kunt het ook uitzetten.
+              Samenvatten, antwoorden voorstellen en meeschrijven als je erom vraagt. In een
+              gesprek leest Evi alleen mailboxen die jij daarvoor aanzet; uitzetten wist de
+              bewaarde tekst meteen. De taalmodellen erachter bewaren niets en trainen nergens
+              op. Elk onderdeel kun je ook uitzetten.
+            </p>
+          </details>
+          <details>
+            <summary data-i18n="q7">Kan ik het met mijn team gebruiken?</summary>
+            <p data-i18n="a7">
+              Ja. Maak een organisatie aan en nodig je collega's uit. Je betaalt € 25 per persoon
+              per maand, op één factuur, en het aantal plekken loopt vanzelf mee. Mailboxen,
+              lijsten en notities horen bij de organisatie.
             </p>
           </details>
           <details>

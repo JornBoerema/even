@@ -1,4 +1,4 @@
-// jornboerema.nl/download: Even, the desktop app with Even mailen and Even doen,
+// jornboerema.nl/download: Even, the desktop app with Evi, mail, calendar, tasks and notes,
 // and Even vastleggen, the screenshot app.
 import { latestReleaseUrl, releaseUrl, startDownloadPage, type DownloadTexts } from "./download"
 
@@ -8,7 +8,7 @@ const en = {
   file: { mac: "dmg ↓", "mac-intel": "dmg ↓", windows: "exe ↓" },
   version: (version: string) => `version ${version}`,
   switchTo: "Nederlands",
-  intro: "Even mailen and Even doen in one desktop app.",
+  intro: "Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app.",
   introCapture: "Screenshots in a moment: capture, draw on it, copy or save.",
   alsoFor: "also for",
   source: "source",
@@ -20,7 +20,7 @@ const nl: typeof en = {
   file: en.file,
   version: (version) => `versie ${version}`,
   switchTo: "English",
-  intro: "Even mailen en Even doen in één desktop-app.",
+  intro: "Evi, Even mailen, Even plannen, Even doen en Even noteren in één desktop-app.",
   introCapture: "Screenshots in een moment: vastleggen, erop tekenen, kopiëren of bewaren.",
   alsoFor: "ook voor",
   source: "broncode",
