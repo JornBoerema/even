@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
@@ -117,6 +117,36 @@ function NoAccess() {
   )
 }
 
+/** One calm list for the empty state: every way to add calendars looks the same. */
+function ChoiceGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="plan-choice-group">
+      <p className="plan-choice-label">{label}</p>
+      <div className="plan-choice-list">{children}</div>
+    </div>
+  )
+}
+
+function Choice({
+  provider,
+  label,
+  disabled,
+  onClick,
+}: {
+  provider: "google" | "microsoft" | "apple"
+  label: string
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button type="button" className="plan-choice" disabled={disabled} onClick={onClick}>
+      <ProviderLogo provider={provider} mono className="plan-choice-logo" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="plan-choice-arrow" aria-hidden="true" />
+    </button>
+  )
+}
+
 function NoCalendars({
   allow,
   mailboxes,
@@ -126,7 +156,7 @@ function NoCalendars({
   mailboxes: LinkableMailbox[]
   onConnectApple: () => void
 }) {
-  const t = useI18n().t.empty
+  const { empty: t, sidebar } = useI18n().t
   const { link } = useMailboxCalendars()
   const choose = allow.length === 0 && mailboxes.length > 0
   return (
@@ -138,28 +168,25 @@ function NoCalendars({
         <EmptyTitle>{allow.length > 0 ? t.allowTitle : choose ? t.chooseTitle : t.title}</EmptyTitle>
         <EmptyDescription>{allow.length > 0 ? t.allowBody : choose ? t.chooseBody : t.body}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
+      <EmptyContent className="plan-choices">
         {mailboxes.length > 0 && (
-          <div className="flex w-full max-w-sm flex-col gap-2">
+          <ChoiceGroup label={sidebar.fromMailboxes}>
             {mailboxes.map((mailbox) => (
-              <Button key={mailbox.id} variant="outline" disabled={link.isPending} onClick={() => link.mutate(mailbox)}>
-                <ProviderLogo provider={mailbox.provider === "gmail" ? "google" : "microsoft"} mono className="size-3.5" />
-                <span className="min-w-0 truncate">{mailbox.email}</span>
-              </Button>
+              <Choice
+                key={mailbox.id}
+                provider={mailbox.provider === "gmail" ? "google" : "microsoft"}
+                label={mailbox.email}
+                disabled={link.isPending}
+                onClick={() => link.mutate(mailbox)}
+              />
             ))}
-          </div>
+          </ChoiceGroup>
         )}
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button variant={mailboxes.length > 0 ? "outline" : "default"} onClick={() => void connectCalendar("outlook")}>
-            {t.outlook}
-          </Button>
-          <Button variant="outline" onClick={() => void connectCalendar("gmail")}>
-            {t.google}
-          </Button>
-          <Button variant="outline" onClick={onConnectApple}>
-            {t.apple}
-          </Button>
-        </div>
+        <ChoiceGroup label={mailboxes.length > 0 ? sidebar.otherAccount : sidebar.addMailbox}>
+          <Choice provider="microsoft" label={sidebar.outlook} onClick={() => void connectCalendar("outlook")} />
+          <Choice provider="google" label={sidebar.gmail} onClick={() => void connectCalendar("gmail")} />
+          <Choice provider="apple" label={sidebar.apple} onClick={onConnectApple} />
+        </ChoiceGroup>
       </EmptyContent>
     </Empty>
   )

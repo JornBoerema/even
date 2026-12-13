@@ -324,6 +324,72 @@
 .plan-empty {
   flex: 1;
 }
+/* The empty state's ways to add calendars: one list, every row alike. */
+.plan-choices {
+  width: 100%;
+  max-width: 340px;
+  gap: 18px;
+}
+.plan-choice-group {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.plan-choice-label {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.plan-choice-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.plan-choice {
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--foreground);
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+.plan-choice + .plan-choice {
+  border-top: 1px solid var(--border);
+}
+.plan-choice:hover:not(:disabled) {
+  background: var(--muted);
+}
+.plan-choice:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.plan-choice:disabled {
+  opacity: 0.6;
+}
+.plan-choice-logo {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.plan-choice-arrow {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+.plan-choice:hover .plan-choice-arrow {
+  opacity: 1;
+}
 .plan-loading {
   display: flex;
   align-items: center;
