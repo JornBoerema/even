@@ -67,7 +67,7 @@ struct EventSheet: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(store.calendar(event.calendarKey)?.name ?? t("Calendar", "Agenda")).font(.inter(16)).foregroundStyle(Theme.foreground)
                             if let account = store.account(event.accountId) {
-                                Text(account.email).font(.inter(13, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground)
+                                Text(account.label).font(.inter(13, relativeTo: .footnote)).foregroundStyle(Theme.mutedForeground)
                             }
                         }
                     }
@@ -320,7 +320,7 @@ struct EventForm: View {
                     Card {
                         choice(dot: store.color(calendar), title: t("Calendar", "Agenda"), value: calendar.name) {
                             ForEach(store.accounts.filter { $0.calendars.contains(where: \.canEdit) }) { account in
-                                Section(account.email) {
+                                Section(account.label) {
                                     ForEach(account.calendars.filter(\.canEdit), id: \.key) { item in
                                         Button { calendarKey = item.key } label: {
                                             if item.key == calendar.key { Label(item.name, systemImage: "checkmark") } else { Text(item.name) }
@@ -339,6 +339,8 @@ struct EventForm: View {
                     }
                 }
 
+                // Own calendars invite nobody: Even sends no invitations of its own.
+                if calendar?.accountId != PlanStore.ownAccountId {
                 Card(t("Guests", "Gasten"), footer: guests.isEmpty ? nil : t("Guests get an invitation by mail.", "Gasten krijgen een uitnodiging per mail.")) {
                     ForEach(guests, id: \.email) { person in
                         HStack(spacing: 12) {
@@ -367,6 +369,7 @@ struct EventForm: View {
                             .focused($focus, equals: .guest)
                             .onSubmit { if addGuest() { focus = .guest } }
                     }
+                }
                 }
 
                 Card {
@@ -486,7 +489,7 @@ struct EventForm: View {
             allDay: allDay, timeZone: PlanTime.zone,
             location: location.trimmingCharacters(in: .whitespaces),
             description: description.trimmingCharacters(in: .whitespacesAndNewlines),
-            attendees: guests,
+            attendees: calendar.accountId == PlanStore.ownAccountId ? [] : guests,
             repeat: editing || repeats == "none" ? nil : repeats
         )
         saving = true
@@ -513,13 +516,20 @@ struct CalendarsSheet: View {
     @State private var busy: String?
     @State private var apple = false
     @State private var disconnecting: PlanAccount?
+    @State private var naming = false
+    @State private var newName = ""
 
     var body: some View {
         NavigationStack {
             GroupedScreen {
                 ForEach(store.accounts) { account in
-                    Card(account.email, footer: note(account)) {
-                        ForEach(account.calendars, id: \.key) { calendar in CalendarRow(calendar: calendar) }
+                    Card(account.label, footer: note(account)) {
+                        ForEach(account.calendars, id: \.key) { calendar in
+                            CalendarRow(calendar: calendar, own: account.isOwn ? account.calendars.count : nil)
+                        }
+                        if account.isOwn {
+                            ActionRow(icon: "add-01", title: t("New calendar", "Nieuwe agenda")) { newName = ""; naming = true }
+                        }
                         switch account.state {
                         case "needs_access":
                             ActionRow(icon: "calendar-add-01", title: t("Allow calendar", "Agenda toestaan"), busy: busy == account.id) { connect(account) }
@@ -554,6 +564,16 @@ struct CalendarsSheet: View {
             .refreshable { await store.refresh(force: true) }
         }
         .sheet(isPresented: $apple) { AppleConnectSheet().environment(store) }
+        .alert(t("New calendar", "Nieuwe agenda"), isPresented: $naming) {
+            TextField(t("Name", "Naam"), text: $newName)
+            Button(t("Cancel", "Annuleren"), role: .cancel) {}
+            Button(t("Create", "Aanmaken")) {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { Task { await store.createCalendar(name: name) } }
+            }
+        } message: {
+            Text(t("A calendar of your own, kept in Even.", "Een eigen agenda, bewaard in Even."))
+        }
         .confirmationDialog(
             t("Disconnect \(disconnecting?.email ?? "")?", "\(disconnecting?.email ?? "") ontkoppelen?"),
             isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }), titleVisibility: .visible
@@ -599,8 +619,13 @@ struct CalendarsSheet: View {
 /// One calendar: whether it shows, and whether new events go in it.
 private struct CalendarRow: View {
     let calendar: PlanCalendar
+    /// For an own calendar, how many own calendars there are: the last one can't be deleted.
+    var own: Int?
 
     @Environment(PlanStore.self) private var store
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var deleting = false
 
     var body: some View {
         let shown = store.isShown(calendar)
@@ -641,6 +666,28 @@ private struct CalendarRow: View {
                 .disabled(isDefault)
                 .accessibilityLabel(isDefault ? t("New events go here", "Nieuwe afspraken komen hier") : t("Use for new events", "Gebruiken voor nieuwe afspraken"))
             }
+        }
+        .contextMenu {
+            if let own {
+                Button { name = calendar.name; renaming = true } label: { Label(t("Rename", "Naam wijzigen"), systemImage: "pencil") }
+                if own > 1 {
+                    Button(role: .destructive) { deleting = true } label: { Label(t("Delete", "Verwijderen"), systemImage: "trash") }
+                }
+            }
+        }
+        .alert(t("Rename calendar", "Naam wijzigen"), isPresented: $renaming) {
+            TextField(t("Name", "Naam"), text: $name)
+            Button(t("Cancel", "Annuleren"), role: .cancel) {}
+            Button(t("Save", "Opslaan")) {
+                let next = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !next.isEmpty, next != calendar.name { Task { await store.renameCalendar(calendar, to: next) } }
+            }
+        }
+        .confirmationDialog(t("Delete \(calendar.name)?", "\(calendar.name) verwijderen?"), isPresented: $deleting, titleVisibility: .visible) {
+            Button(t("Delete", "Verwijderen"), role: .destructive) { Task { await store.deleteCalendar(calendar) } }
+            Button(t("Cancel", "Annuleren"), role: .cancel) {}
+        } message: {
+            Text(t("Every event in this calendar goes too.", "Alle afspraken in deze agenda verdwijnen ook."))
         }
     }
 }

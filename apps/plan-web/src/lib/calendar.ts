@@ -332,3 +332,25 @@ export function useEventColor(accounts: CalendarAccountView[] | undefined) {
       calendars.get(calendarKey(event.accountId, event.calendarId)) ?? fallback.get(event.accountId) ?? ACCOUNT_COLORS[0]
   }, [accounts])
 }
+
+/** Making, changing and deleting the person's own calendars, kept by Even. */
+export function useOwnCalendars() {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["plan"] })
+  const create = useMutation({
+    mutationFn: (input: { name: string; color: string }) =>
+      api<{ id: string }>("/api/plan/calendars", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: refresh,
+  })
+  const update = useMutation({
+    mutationFn: ({ id, ...change }: { id: string; name: string; color: string }) =>
+      api(`/api/plan/calendars/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
+    onSuccess: refresh,
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => api(`/api/plan/calendars/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(errorText(error)),
+  })
+  return { create, update, remove }
+}

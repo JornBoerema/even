@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { CalendarAccount, MailAccount } from "@even/db"
 import { getDb } from "@even/db"
 import {
@@ -27,7 +27,10 @@ import {
   respondOutlookEvent,
   updateOutlookEvent,
 } from "@even/mail-core/calendar-outlook"
+import { buildIcs, changeIcs, eventsFromIcs, icsWindow, removeOccurrence, splitEventId } from "@even/mail-core/calendar-ics"
 import {
+  OWN_CALENDARS_ID,
+  OWN_CALENDAR_COLORS,
   hasCalendarScope,
   type CalendarAccountView,
   type CalendarEvent,
@@ -48,6 +51,8 @@ export class CalendarReadOnlyError extends Error {}
 export class CalendarAccessError extends Error {}
 /** Apple refused the address or the app-specific password. */
 export class IcloudRejectedError extends Error {}
+/** The last own calendar stays: there is always one to put an event in. */
+export class LastCalendarError extends Error {}
 
 /** Refused for lack of the calendar grant (Google 403, Graph ErrorAccessDenied). */
 const isMissingAccess = (error: unknown) => error instanceof ProviderError && error.status === 403
@@ -92,11 +97,119 @@ const icloudCalendars = (account: IcloudAccount): Calendars => ({
   respond: (calendar, eventId, answer, timeZone) => respondIcloudEvent(account, calendar, eventId, answer, timeZone),
 })
 
-/** An account whose calendars show: a connected mailbox, or an iCloud account. */
-type Source = { color: number } & ({ kind: "mailbox"; account: MailAccount } | { kind: "icloud"; account: CalendarAccount })
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const ownerOf = (viewer: MailViewer) => ({ userId: viewer.userId, organizationId: viewer.organizationId })
+
+/** Own calendars have no guests: nobody would be told of an invitation. */
+const withoutGuests = (input: CalendarEventInput): CalendarEventInput => ({ ...input, attendees: [] })
+const NOBODY = { email: "", name: null }
+
+const ownContext = (calendar: CalendarView, timeZone: string) => ({
+  accountId: OWN_CALENDARS_ID,
+  calendar,
+  addresses: [],
+  timeZone,
+})
+
+/** The event as it stands in `ics` around the time `input` gives it. */
+function ownWritten(ics: string, id: string, calendar: CalendarView, input: CalendarEventInput) {
+  const around = new Date(`${input.start.slice(0, 10)}T00:00:00Z`).getTime()
+  const events = eventsFromIcs(
+    ics,
+    splitEventId(id).resource,
+    ownContext(calendar, input.timeZone),
+    new Date(around - 2 * DAY_MS),
+    new Date(around + 3 * DAY_MS)
+  )
+  return events.find((event) => event.id === id) ?? events[0] ?? null
+}
+
+const windowOf = (ics: string) => {
+  const window = icsWindow(ics)
+  return { startsAt: window?.from ?? null, endsAt: window?.to ?? null }
+}
+
+/** The person's own calendars, kept by Even: each event an iCalendar file in the database. */
+const ownCalendars = (viewer: MailViewer): Calendars => {
+  const db = getDb()
+  const stored = async (calendar: CalendarView, resource: string) => {
+    const row = await db.ownCalendarEvent.findFirst({ where: { id: resource, calendarId: calendar.id } })
+    if (!row) throw new CalendarNotFoundError()
+    return row
+  }
+  return {
+    list: async () => {
+      const rows = await db.ownCalendar.findMany({
+        where: ownerOf(viewer),
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      })
+      return rows.map((row, index) => ({
+        id: row.id,
+        accountId: OWN_CALENDARS_ID,
+        name: row.name,
+        color: row.color,
+        canEdit: true,
+        primary: index === 0,
+        shownByDefault: true,
+      }))
+    },
+    events: async (calendar, from, to, timeZone) => {
+      const rows = await db.ownCalendarEvent.findMany({
+        where: {
+          calendarId: calendar.id,
+          OR: [{ startsAt: null }, { startsAt: { lt: to }, endsAt: { gt: from } }],
+        },
+      })
+      return rows.flatMap((row) => {
+        try {
+          return eventsFromIcs(row.ics, row.id, ownContext(calendar, timeZone), from, to)
+        } catch {
+          // One file that can't be read doesn't hide the rest of the calendar.
+          return []
+        }
+      })
+    },
+    create: async (calendar, input) => {
+      const id = randomUUID()
+      const ics = buildIcs(withoutGuests(input), id, NOBODY, [])
+      await db.ownCalendarEvent.create({ data: { id, calendarId: calendar.id, ics, ...windowOf(ics) } })
+      return ownWritten(ics, id, calendar, input)
+    },
+    update: async (calendar, eventId, input) => {
+      const { resource, occurrence } = splitEventId(eventId)
+      const row = await stored(calendar, resource)
+      const ics = changeIcs(row.ics, occurrence, withoutGuests(input), NOBODY, [])
+      await db.ownCalendarEvent.update({ where: { id: row.id }, data: { ics, ...windowOf(ics) } })
+      return ownWritten(ics, eventId, calendar, input)
+    },
+    remove: async (calendar, eventId, series, timeZone) => {
+      const { resource, occurrence } = splitEventId(eventId)
+      if (occurrence && !series) {
+        const row = await stored(calendar, resource)
+        const ics = removeOccurrence(row.ics, occurrence, timeZone)
+        if (ics) return void (await db.ownCalendarEvent.update({ where: { id: row.id }, data: { ics, ...windowOf(ics) } }))
+      }
+      // Already gone counts as done.
+      await db.ownCalendarEvent.deleteMany({ where: { id: resource, calendarId: calendar.id } })
+    },
+    respond: async () => {
+      // Nobody invites anyone to an own calendar.
+      throw new CalendarReadOnlyError()
+    },
+  }
+}
+
+/** An account whose calendars show: a connected mailbox, an iCloud account, or the person's own calendars. */
+type OwnAccount = { id: typeof OWN_CALENDARS_ID; email: string; status: "active" }
+type Source = { color: number } & (
+  | { kind: "mailbox"; account: MailAccount }
+  | { kind: "icloud"; account: CalendarAccount }
+  | { kind: "own"; account: OwnAccount; viewer: MailViewer }
+)
 
 const mayRead = (source: Source) =>
-  source.kind === "icloud" || hasCalendarScope(source.account.provider, source.account.scope)
+  source.kind !== "mailbox" || hasCalendarScope(source.account.provider, source.account.scope)
 
 /** Calendars belong to whoever signed in: a shared mailbox or a split-off address has none here. */
 const ownMailboxes = (viewer: MailViewer) => ({
@@ -123,6 +236,13 @@ async function sourcesOf(viewer: MailViewer): Promise<Source[]> {
   return [
     ...mailboxes.map((connection) => ({ kind: "mailbox" as const, account: connection.account, color: connection.color })),
     ...icloud.map((account) => ({ kind: "icloud" as const, account, color: account.color })),
+    // Last, so a mailbox's main calendar stays where new events go unless the person chooses.
+    {
+      kind: "own" as const,
+      account: { id: OWN_CALENDARS_ID, email: "", status: "active" as const },
+      viewer,
+      color: 0,
+    },
   ]
 }
 
@@ -154,6 +274,7 @@ async function withIcloud<T>(account: CalendarAccount, call: (calendars: Calenda
 
 function withCalendars<T>(source: Source, call: (calendars: Calendars) => Promise<T>) {
   if (source.kind === "icloud") return withIcloud(source.account, call)
+  if (source.kind === "own") return call(ownCalendars(source.viewer))
   const { account } = source
   return withAccessToken(account, (_provider, token) =>
     call(account.provider === "gmail" ? googleCalendars(account, token) : outlookCalendars(account, token))
@@ -162,7 +283,8 @@ function withCalendars<T>(source: Source, call: (calendars: Calendars) => Promis
 
 async function loadAccount(source: Source): Promise<CalendarAccountView> {
   const { account } = source
-  const provider = source.kind === "icloud" ? ("icloud" as const) : source.account.provider
+  const provider =
+    source.kind === "icloud" ? ("icloud" as const) : source.kind === "own" ? ("even" as const) : source.account.provider
   const base = { id: account.id, provider, email: account.email, color: source.color }
   if (account.status !== "active") return { ...base, state: "reauth", calendars: [] }
   if (!mayRead(source)) return { ...base, state: "needs_access", calendars: [] }
@@ -325,4 +447,52 @@ export async function disconnectIcloud(viewer: MailViewer, id: string) {
     where: { id, userId: viewer.userId, organizationId: viewer.organizationId },
   })
   if (count === 0) throw new CalendarNotFoundError()
+}
+
+/** The first own calendar's id: the same for a person and organization, so two first visits make one. */
+const firstCalendarId = (viewer: MailViewer) => {
+  const hex = createHash("sha256").update(`own-calendar:${viewer.userId}:${viewer.organizationId}`).digest("hex")
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+/** Everyone has a calendar of their own from the start; this makes it the first time. */
+export async function ensureOwnCalendar(viewer: MailViewer, name: string) {
+  const db = getDb()
+  if ((await db.ownCalendar.count({ where: ownerOf(viewer) })) > 0) return
+  await db.ownCalendar.createMany({
+    data: [{ id: firstCalendarId(viewer), ...ownerOf(viewer), name, color: OWN_CALENDAR_COLORS[0] }],
+    skipDuplicates: true,
+  })
+}
+
+export async function createOwnCalendar(viewer: MailViewer, name: string, color: string | null) {
+  const db = getDb()
+  const others = await db.ownCalendar.findMany({ where: ownerOf(viewer), select: { color: true, position: true } })
+  const free = OWN_CALENDAR_COLORS.find((candidate) => !others.some((other) => other.color === candidate))
+  const row = await db.ownCalendar.create({
+    data: {
+      id: randomUUID(),
+      ...ownerOf(viewer),
+      name,
+      color: color ?? free ?? OWN_CALENDAR_COLORS[others.length % OWN_CALENDAR_COLORS.length]!,
+      position: Math.max(-1, ...others.map((other) => other.position)) + 1,
+    },
+  })
+  return { id: row.id }
+}
+
+export async function updateOwnCalendar(viewer: MailViewer, id: string, change: { name?: string; color?: string }) {
+  const { count } = await getDb().ownCalendar.updateMany({ where: { id, ...ownerOf(viewer) }, data: change })
+  if (count === 0) throw new CalendarNotFoundError()
+}
+
+/** Deletes an own calendar with its events; the last one stays. */
+export async function deleteOwnCalendar(viewer: MailViewer, id: string) {
+  const db = getDb()
+  await db.$transaction(async (tx) => {
+    const calendars = await tx.ownCalendar.findMany({ where: ownerOf(viewer), select: { id: true } })
+    if (!calendars.some((calendar) => calendar.id === id)) throw new CalendarNotFoundError()
+    if (calendars.length <= 1) throw new LastCalendarError()
+    await tx.ownCalendar.delete({ where: { id } })
+  })
 }

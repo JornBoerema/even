@@ -7,7 +7,7 @@ import {
   listIcloudEvents,
   readMultistatus,
 } from "../src/calendar-icloud"
-import { answerIcs, buildIcs, changeIcs, eventsFromIcs, removeOccurrence, splitEventId, type IcsContext } from "../src/calendar-ics"
+import { answerIcs, buildIcs, changeIcs, eventsFromIcs, icsWindow, removeOccurrence, splitEventId, type IcsContext } from "../src/calendar-ics"
 import type { CalendarEventInput } from "../src/calendar-types"
 
 const context: IcsContext = {
@@ -377,5 +377,42 @@ describe("the iCloud client", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe("icsWindow", () => {
+  const input = (fields: Partial<CalendarEventInput>): CalendarEventInput => ({
+    title: "Lunch",
+    start: "2026-12-14T12:00",
+    end: "2026-12-14T13:00",
+    allDay: false,
+    timeZone: "Europe/Amsterdam",
+    location: "",
+    description: "",
+    attendees: [],
+    ...fields,
+  })
+  const nobody = { email: "", name: null }
+
+  it("covers a single event, a day wider on each side", () => {
+    const window = icsWindow(buildIcs(input({}), "one", nobody, []))
+    expect(window?.from.toISOString()).toBe("2026-12-13T11:00:00.000Z")
+    expect(window?.to.toISOString()).toBe("2026-12-15T12:00:00.000Z")
+  })
+
+  it("covers an all-day event in any zone", () => {
+    const window = icsWindow(buildIcs(input({ allDay: true, start: "2026-12-14", end: "2026-12-15" }), "day", nobody, []))
+    expect(window!.from.getTime()).toBeLessThan(Date.parse("2026-12-14T00:00:00+14:00"))
+    expect(window!.to.getTime()).toBeGreaterThan(Date.parse("2026-12-15T00:00:00-12:00"))
+  })
+
+  it("is null for a series, which is read whole", () => {
+    expect(icsWindow(buildIcs(input({ repeat: "weekly" }), "series", nobody, []))).toBeNull()
+  })
+
+  it("has no guests when none are given", () => {
+    const ics = buildIcs(input({}), "solo", nobody, [])
+    const [event] = eventsFromIcs(ics, "solo", context, ...range("2026-12-14T00:00:00Z", "2026-12-15T00:00:00Z"))
+    expect(event).toMatchObject({ isOrganizer: true, canEdit: true, attendees: [], myResponse: null })
   })
 })

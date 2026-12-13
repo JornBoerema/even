@@ -160,8 +160,14 @@ const minutesBetween = (from: string, to: string) => Math.round((Date.parse(`${t
 
 const calendarKey = (accountId: string, calendarId: string) => `${accountId}:${calendarId}`
 
-const PROVIDER_NAMES: Record<CalendarProviderId, string> = { icloud: "Apple iCloud", gmail: "Google", outlook: "Outlook" }
+const PROVIDER_NAMES: Record<CalendarProviderId, string> = {
+  icloud: "Apple iCloud",
+  gmail: "Google",
+  outlook: "Outlook",
+  even: "Even, kept by Even itself",
+}
 const PROVIDER_WORDS: Record<CalendarProviderId, string[]> = {
+  even: ["even", "eigen", "own"],
   icloud: ["apple", "icloud", "iphone", "mac"],
   gmail: ["google", "gmail"],
   outlook: ["outlook", "microsoft", "office", "exchange", "365"],
@@ -187,7 +193,10 @@ async function readableCalendars(context: CalendarToolContext): Promise<Readable
   const accountOf = (calendar: { accountId: string }) => byId.get(calendar.accountId)
   const label = (calendar: CalendarView) => {
     const account = accountOf(calendar)
-    return account ? `${calendar.name} (${PROVIDER_NAMES[account.provider]}, ${account.email})` : calendar.name
+    if (!account) return calendar.name
+    return account.email
+      ? `${calendar.name} (${PROVIDER_NAMES[account.provider]}, ${account.email})`
+      : `${calendar.name} (${PROVIDER_NAMES[account.provider]})`
   }
   const editable = calendars.filter((calendar) => calendar.canEdit)
   const defaultCalendar =

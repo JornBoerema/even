@@ -21,7 +21,7 @@ struct PlanCalendar: Codable, Hashable {
 
 struct PlanAccount: Codable, Identifiable, Hashable {
     let id: String
-    /// "gmail", "outlook" or "icloud".
+    /// "gmail", "outlook", "icloud", or "even" for the person's own calendars, kept by Even.
     let provider: String
     let email: String
     let color: Int
@@ -29,7 +29,10 @@ struct PlanAccount: Codable, Identifiable, Hashable {
     let state: String
     let calendars: [PlanCalendar]
 
-    var providerName: String { provider == "gmail" ? "Google" : provider == "icloud" ? "iCloud" : "Outlook" }
+    var providerName: String { provider == "gmail" ? "Google" : provider == "icloud" ? "iCloud" : provider == "even" ? "Even" : "Outlook" }
+    /// Own calendars have no address: they go by what they are.
+    var isOwn: Bool { provider == "even" }
+    var label: String { isOwn ? t("My calendars", "Mijn agenda's") : email }
 }
 
 struct PlanPerson: Codable, Hashable {
@@ -327,6 +330,9 @@ struct DaySlot: Identifiable {
 @Observable
 @MainActor
 final class PlanStore {
+    /// The account id the person's own calendars go by (`OWN_CALENDARS_ID`).
+    static let ownAccountId = "even"
+
     var accounts: [PlanAccount] = []
     var loaded = false
     var error: String?
@@ -761,6 +767,39 @@ final class PlanStore {
         try await API.run("/api/plan/icloud", Icloud(email: email, password: password))
         await loadAccounts()
         await reload()
+    }
+
+    private struct CalendarName: Encodable { let name: String }
+
+    /// The person's own calendars, kept by Even (`useOwnCalendars` on the web).
+    func createCalendar(name: String) async {
+        do {
+            try await API.run("/api/plan/calendars", CalendarName(name: name))
+            await loadAccounts()
+            notify(Toast(message: t("\(name) created.", "\(name) aangemaakt.")))
+        } catch {
+            notify(Toast(message: errorText(error), isError: true))
+        }
+    }
+
+    func renameCalendar(_ calendar: PlanCalendar, to name: String) async {
+        do {
+            try await API.run("/api/plan/calendars/\(calendar.id.queryEncoded)", CalendarName(name: name), method: "PATCH")
+            await loadAccounts()
+        } catch {
+            notify(Toast(message: errorText(error), isError: true))
+        }
+    }
+
+    func deleteCalendar(_ calendar: PlanCalendar) async {
+        do {
+            try await API.run("/api/plan/calendars/\(calendar.id.queryEncoded)", method: "DELETE")
+            await loadAccounts()
+            change { $0.filter { !($0.accountId == calendar.accountId && $0.calendarId == calendar.id) } }
+            notify(Toast(message: t("Calendar deleted.", "Agenda verwijderd.")))
+        } catch {
+            notify(Toast(message: errorText(error), isError: true))
+        }
     }
 
     func disconnectIcloud(_ account: PlanAccount) async {

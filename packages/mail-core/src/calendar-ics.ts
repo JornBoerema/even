@@ -278,6 +278,21 @@ export function eventsFromIcs(ics: string, resource: string, context: IcsContext
   return events.sort((a, b) => a.start.localeCompare(b.start))
 }
 
+/**
+ * When the event of a file takes place, to find it again by time: a day wider on
+ * each side, as an all-day event falls in whichever zone it is read. Null for a
+ * series, which is read whole.
+ */
+export function icsWindow(ics: string): { from: Date; to: Date } | null {
+  const { zones, masters, changed } = parse(ics, "UTC")
+  const master = masters[0]
+  if (!master || masters.length > 1 || changed.size > 0 || repeats(master)) return null
+  const start = master.getFirstPropertyValue("dtstart") as Time | null
+  const span = start ? spanOf(master, start, zones) : null
+  if (!span) return null
+  return { from: new Date(span.startMs - DAY_MS), to: new Date(Math.max(span.endMs, span.startMs) + DAY_MS) }
+}
+
 const RULES: Record<Exclude<CalendarRepeat, "none">, string> = {
   daily: "FREQ=DAILY",
   weekdays: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",

@@ -13,6 +13,16 @@ import { toast } from "sonner"
 import type { CalendarAccountView, CalendarEvent, CalendarView, LinkableMailbox } from "@even/mail-core/calendar-types"
 import { Button } from "@even/ui/components/button"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@even/ui/components/alert-dialog"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -33,7 +43,9 @@ import {
   useDefaultCalendar,
   useIcloudAccounts,
   useMailboxCalendars,
+  useOwnCalendars,
 } from "@/lib/calendar"
+import { OwnCalendarDialog } from "@/components/own-calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
 
@@ -111,16 +123,24 @@ function MiniMonth({ date, days, onPick }: { date: Date; days: Date[]; onPick: (
   )
 }
 
+type OwnActions = {
+  onNew: () => void
+  onEdit: (calendar: CalendarView) => void
+  onDelete: (calendar: CalendarView) => void
+}
+
 function AccountCalendars({
   account,
   isShown,
   onToggle,
   onConnectApple,
+  own,
 }: {
   account: CalendarAccountView
   isShown: (calendar: CalendarView) => boolean
   onToggle: (calendar: CalendarView) => void
   onConnectApple: (email?: string) => void
+  own: OwnActions
 }) {
   const { t: all } = useI18n()
   const t = all.sidebar
@@ -129,12 +149,23 @@ function AccountCalendars({
   const defaults = useDefaultCalendar()
   // An iCloud account has no sign-in page to return to: its password is asked for here.
   const apple = account.provider === "icloud"
-  const again = () => (account.provider === "icloud" ? onConnectApple(account.email) : void connectCalendar(account.provider))
+  // The person's own calendars, kept by Even: made and deleted here, never disconnected.
+  const mine = account.provider === "even"
+  const heading = mine ? t.own : account.email
+  const again = () => {
+    if (account.provider === "icloud") onConnectApple(account.email)
+    else if (account.provider !== "even") void connectCalendar(account.provider)
+  }
   return (
     <div className="plan-account">
-      <div className="plan-account-email" title={account.email}>
-        <span className="plan-dot" style={{ background: accountColor(account.color) }} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{account.email}</span>
+      <div className="plan-account-email" title={heading}>
+        {!mine && <span className="plan-dot" style={{ background: accountColor(account.color) }} aria-hidden="true" />}
+        <span className="min-w-0 flex-1 truncate">{heading}</span>
+        {mine ? (
+          <Button variant="ghost" size="icon-xs" className="plan-account-menu" aria-label={t.newCalendar} title={t.newCalendar} onClick={own.onNew}>
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
+          </Button>
+        ) : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-xs" className="plan-account-menu" aria-label={t.accountMenu(account.email)}>
@@ -154,6 +185,7 @@ function AccountCalendars({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
       {account.state === "ok" &&
         account.calendars.map((calendar) => {
@@ -161,7 +193,7 @@ function AccountCalendars({
           const key = calendarKey(account.id, calendar.id)
           const isDefault = defaults.current === key
           return (
-            <div key={key} className="plan-calendar-row">
+            <div key={key} className={cn("plan-calendar-row", mine && "has-menu")}>
               <label className="plan-calendar-toggle">
                 <input
                   type="checkbox"
@@ -192,6 +224,23 @@ function AccountCalendars({
                 >
                   <HugeiconsIcon icon={StarIcon} strokeWidth={2} aria-hidden="true" />
                 </button>
+              )}
+              {mine && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button type="button" className="plan-calendar-menu" aria-label={t.calendarMenu(calendar.name)}>
+                      <HugeiconsIcon icon={MoreHorizontalIcon} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => own.onEdit(calendar)}>{t.editCalendar}</DropdownMenuItem>
+                    {account.calendars.length > 1 && (
+                      <DropdownMenuItem variant="destructive" onSelect={() => own.onDelete(calendar)}>
+                        {t.deleteCalendar}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
           )
@@ -244,6 +293,20 @@ export function PlanSidebar({
   const { t, locale } = useI18n()
   const newHint = useShortcutHint("plan.new")
   const { link } = useMailboxCalendars()
+  const ownCalendars = useOwnCalendars()
+  // The dialog for a new own calendar (no calendar) or for changing one, and the one about to be deleted.
+  const [editing, setEditing] = useState<{ calendar?: CalendarView } | null>(null)
+  const [deleting, setDeleting] = useState<CalendarView | null>(null)
+  const ownColors = accounts
+    .filter((account) => account.provider === "even")
+    .flatMap((account) => account.calendars)
+    .filter((calendar) => calendar.id !== editing?.calendar?.id)
+    .flatMap((calendar) => (calendar.color ? [calendar.color] : []))
+  const own: OwnActions = {
+    onNew: () => setEditing({}),
+    onEdit: (calendar) => setEditing({ calendar }),
+    onDelete: setDeleting,
+  }
   const when = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" })
   return (
     <aside className="list-sidebar plan-sidebar max-lg:hidden!" aria-label={t.shell.sidebar}>
@@ -287,6 +350,11 @@ export function PlanSidebar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onSelect={own.onNew}>
+                  <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className={MARK} aria-hidden="true" />
+                  {t.sidebar.newCalendar}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 {mailboxes.length > 0 && (
                   <>
                     <DropdownMenuLabel>{t.sidebar.fromMailboxes}</DropdownMenuLabel>
@@ -323,12 +391,34 @@ export function PlanSidebar({
                 isShown={isShown}
                 onToggle={onToggle}
                 onConnectApple={onConnectApple}
+                own={own}
               />
             ))}
           </div>
         </section>
       </div>
       <ShellSidebarFoot />
+      {editing && <OwnCalendarDialog calendar={editing.calendar} taken={ownColors} onClose={() => setEditing(null)} />}
+      <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{deleting && t.own.deleteTitle(deleting.name)}</AlertDialogTitle>
+            <AlertDialogDescription>{t.own.deleteBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.own.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() =>
+                deleting &&
+                ownCalendars.remove.mutate(deleting.id, { onSuccess: () => toast.success(t.own.deleted) })
+              }
+            >
+              {t.own.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </aside>
   )
 }

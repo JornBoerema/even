@@ -20,7 +20,7 @@ import type {
   CalendarPerson,
   CalendarRepeat,
 } from "@even/mail-core/calendar-types"
-import { CALENDAR_REPEATS } from "@even/mail-core/calendar-types"
+import { CALENDAR_REPEATS, OWN_CALENDARS_ID } from "@even/mail-core/calendar-types"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -353,10 +353,11 @@ export function EventForm({
   }
 
   const busy = actions.create.isPending || actions.update.isPending
+  const ownTarget = (editing?.accountId ?? target.split(":")[0]) === OWN_CALENDARS_ID
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (guestInput.trim() && !addGuests(guestInput)) return
+    if (!ownTarget && guestInput.trim() && !addGuests(guestInput)) return
     if (end < start) {
       setError(t.form.endBeforeStart)
       return
@@ -375,7 +376,9 @@ export function EventForm({
       timeZone: localTimeZone(),
       location: location.trim(),
       description,
-      attendees: [...guests, ...pending.filter((person) => !guests.some((guest) => guest.email === person.email))],
+      attendees: ownTarget
+        ? []
+        : [...guests, ...pending.filter((person) => !guests.some((guest) => guest.email === person.email))],
       ...(!editing && { repeat }),
     }
     try {
@@ -445,7 +448,9 @@ export function EventForm({
                 <span className="plan-dot" style={{ background: calendar.color ?? accountColor(account.color) }} aria-hidden="true" />
                 <span className="truncate">
                   {calendar.name}
-                  {accounts.length > 1 && <span className="text-muted-foreground"> · {account.email}</span>}
+                  {accounts.length > 1 && (
+                    <span className="text-muted-foreground"> · {account.provider === "even" ? t.sidebar.own : account.email}</span>
+                  )}
                 </span>
               </SelectItem>
             ))}
@@ -496,6 +501,8 @@ export function EventForm({
         <Input id="plan-location" placeholder={t.form.locationPlaceholder} value={location} onChange={(event) => setLocation(event.target.value)} />
       </div>
 
+      {/* An own calendar invites nobody: Even sends no invitations of its own. */}
+      {!ownTarget && (
       <div className="plan-field">
         <Label htmlFor="plan-guests">{t.form.guests}</Label>
         <div className="plan-guest-input">
@@ -524,6 +531,7 @@ export function EventForm({
           />
         </div>
       </div>
+      )}
 
       <div className="plan-field">
         <Label htmlFor="plan-description">{t.form.description}</Label>

@@ -1,7 +1,13 @@
 import { Hono, type Context } from "hono"
 import { every } from "hono/combine"
 import { z } from "zod"
-import { CALENDAR_REPEATS, MAX_RANGE_DAYS } from "@even/mail-core/calendar-types"
+import {
+  CALENDAR_REPEATS,
+  MAX_CALENDAR_NAME,
+  MAX_RANGE_DAYS,
+  OWN_CALENDARS_ID,
+  OWN_CALENDAR_COLORS,
+} from "@even/mail-core/calendar-types"
 import { isTimeZone } from "@even/mail-core/calendar-time"
 import { isRateLimited, ProviderError, ReauthRequiredError } from "@even/mail-core/provider"
 import { MAX_SEARCH_LENGTH, isMailProvider, searchWords } from "@even/mail-core/types"
@@ -20,10 +26,15 @@ import {
   CalendarNotFoundError,
   CalendarReadOnlyError,
   IcloudRejectedError,
+  LastCalendarError,
   connectIcloud,
   createEvent,
+  createOwnCalendar,
   deleteEvent,
+  deleteOwnCalendar,
   disconnectIcloud,
+  ensureOwnCalendar,
+  updateOwnCalendar,
   linkMailboxCalendar,
   listCalendarAccounts,
   listLinkableMailboxes,
@@ -68,6 +79,12 @@ const updateBody = z.object({ ref, event: eventFields })
 const deleteBody = z.object({ ref, series: z.boolean().default(false), timeZone: timeZone.default("UTC") })
 // Apple shows an app-specific password as four groups of four letters.
 const icloudBody = z.object({ email: z.email().max(320), password: z.string().trim().min(8).max(200) })
+const calendarName = z.string().trim().min(1).max(MAX_CALENDAR_NAME)
+const calendarColor = z.enum(OWN_CALENDAR_COLORS)
+const newCalendarBody = z.object({ name: calendarName, color: calendarColor.optional() })
+const calendarChangeBody = z
+  .object({ name: calendarName.optional(), color: calendarColor.optional() })
+  .refine((change) => change.name !== undefined || change.color !== undefined)
 const respondBody = z.object({ ref, answer: z.enum(["accepted", "tentative", "declined"]), timeZone })
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
@@ -78,6 +95,7 @@ async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.o
 export function failure(c: Context, error: unknown) {
   if (error instanceof CalendarNotFoundError || (error instanceof ProviderError && [404, 410].includes(error.status ?? 0)))
     return c.json({ error: msg(c, "calendarGone") }, 404)
+  if (error instanceof LastCalendarError) return c.json({ error: msg(c, "calendarLast") }, 409)
   if (error instanceof CalendarReadOnlyError) return c.json({ error: msg(c, "calendarReadOnly") }, 403)
   if (error instanceof CalendarAccessError || (error instanceof ProviderError && error.status === 403))
     return c.json({ error: msg(c, "calendarNoAccess"), needsAccess: true }, 403)
@@ -90,8 +108,18 @@ export function failure(c: Context, error: unknown) {
 
 export const planRoutes = new Hono<AppEnv>()
 
+/**
+ * Other windows (the desktop app, another tab, the phone) read again after a
+ * change to an own calendar; the providers' calendars they read on their timer.
+ */
+const pingIfOwn = (viewer: MailViewer, accountId: string) => {
+  if (accountId === OWN_CALENDARS_ID) defer(() => notifyMailChanged(viewer.userId))
+}
+
 planRoutes.get("/accounts", requireSession, async (c) => {
   const viewer = await viewerOf(c)
+  // Everyone has a calendar of their own, also without connecting anything.
+  await ensureOwnCalendar(viewer, msg(c, "ownCalendarName"))
   const [accounts, mailboxes] = await Promise.all([listCalendarAccounts(viewer), listLinkableMailboxes(viewer)])
   return c.json({ accounts, mailboxes }, 200, noStore)
 })
@@ -196,7 +224,10 @@ planRoutes.post("/events", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, createBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    return c.json({ event: await createEvent(await viewerOf(c), body.target, body.event) }, 200, noStore)
+    const viewer = await viewerOf(c)
+    const event = await createEvent(viewer, body.target, body.event)
+    pingIfOwn(viewer, body.target.accountId)
+    return c.json({ event }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
@@ -206,7 +237,10 @@ planRoutes.patch("/events", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, updateBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    return c.json({ event: await updateEvent(await viewerOf(c), body.ref, body.event) }, 200, noStore)
+    const viewer = await viewerOf(c)
+    const event = await updateEvent(viewer, body.ref, body.event)
+    pingIfOwn(viewer, body.ref.accountId)
+    return c.json({ event }, 200, noStore)
   } catch (error) {
     return failure(c, error)
   }
@@ -217,7 +251,9 @@ planRoutes.post("/events/delete", requireTrustedOrigin, requireSession, async (c
   const body = await readBody(c, deleteBody)
   if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
   try {
-    await deleteEvent(await viewerOf(c), body.ref, body.series, body.timeZone)
+    const viewer = await viewerOf(c)
+    await deleteEvent(viewer, body.ref, body.series, body.timeZone)
+    pingIfOwn(viewer, body.ref.accountId)
     return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)
@@ -274,6 +310,44 @@ planRoutes.post("/icloud", requireTrustedOrigin, requireSession, async (c) => {
 planRoutes.delete("/icloud/:id", requireTrustedOrigin, requireSession, async (c) => {
   try {
     await disconnectIcloud(await viewerOf(c), c.req.param("id"))
+    return c.json({ ok: true }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+/** The person's own calendars: made, renamed, recoloured and deleted here. */
+planRoutes.post("/calendars", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, newCalendarBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const viewer = await viewerOf(c)
+    const made = await createOwnCalendar(viewer, body.name, body.color ?? null)
+    pingIfOwn(viewer, OWN_CALENDARS_ID)
+    return c.json({ ok: true, ...made }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+planRoutes.patch("/calendars/:id", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, calendarChangeBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const viewer = await viewerOf(c)
+    await updateOwnCalendar(viewer, c.req.param("id"), body)
+    pingIfOwn(viewer, OWN_CALENDARS_ID)
+    return c.json({ ok: true }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
+planRoutes.delete("/calendars/:id", requireTrustedOrigin, requireSession, async (c) => {
+  try {
+    const viewer = await viewerOf(c)
+    await deleteOwnCalendar(viewer, c.req.param("id"))
+    pingIfOwn(viewer, OWN_CALENDARS_ID)
     return c.json({ ok: true }, 200, noStore)
   } catch (error) {
     return failure(c, error)

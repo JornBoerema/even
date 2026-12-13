@@ -38,6 +38,7 @@ model User {
   invitations            Invitation[]
   mailConnections        MailConnection[]
   calendarAccounts       CalendarAccount[]
+  ownCalendars           OwnCalendar[]
   mailSignatures         MailSignature[]
   mailUploads            MailUpload[]
   mailOauthStates        MailOauthState[]
@@ -203,13 +204,14 @@ model Organization {
   stripeCustomerId String?  @map("stripe_customer_id")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  members         Member[]
-  invitations     Invitation[]
-  lists           List[]
-  statuses        WorkspaceStatus[]
-  projects        Project[]
-  mailConnections MailConnection[]
+  members          Member[]
+  invitations      Invitation[]
+  lists            List[]
+  statuses         WorkspaceStatus[]
+  projects         Project[]
+  mailConnections  MailConnection[]
   calendarAccounts CalendarAccount[]
+  ownCalendars     OwnCalendar[]
 
   @@map("organizations")
 }
@@ -544,6 +546,41 @@ model CalendarAccount {
 
   @@unique([userId, organizationId, email], map: "calendar_accounts_user_organization_email_unique")
   @@map("calendar_accounts")
+}
+
+/// A calendar kept by Even itself, per person and organization: no provider behind it.
+model OwnCalendar {
+  id             String             @id
+  userId         String             @map("user_id")
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String             @map("organization_id")
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  /// "#rrggbb".
+  color          String
+  position       Int                @default(0)
+  events         OwnCalendarEvent[]
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  @@index([userId, organizationId])
+  @@map("own_calendars")
+}
+
+/// One event of an own calendar, kept as an iCalendar file (a series with its changed occurrences).
+model OwnCalendarEvent {
+  id         String      @id
+  calendarId String      @map("calendar_id")
+  calendar   OwnCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  ics        String
+  /// When it takes place, to read a stretch of time; both null for a series, which is read whole.
+  startsAt   DateTime?   @map("starts_at")
+  endsAt     DateTime?   @map("ends_at")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @default(now()) @updatedAt @map("updated_at")
+
+  @@index([calendarId, startsAt])
+  @@map("own_calendar_events")
 }
 
 /// A signature the user wrote; mailboxes pick which one they use.

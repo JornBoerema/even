@@ -100,8 +100,29 @@ export type CalendarEventInput = {
 
 export type CalendarAccountState = "ok" | "needs_access" | "reauth" | "failed"
 
-/** Where calendars come from: a connected mailbox, or an iCloud account connected for its calendars alone. */
-export type CalendarProviderId = "gmail" | "outlook" | "icloud"
+/**
+ * Where calendars come from: a connected mailbox, an iCloud account connected for
+ * its calendars alone, or Even itself ("even": the person's own calendars).
+ */
+export type CalendarProviderId = "gmail" | "outlook" | "icloud" | "even"
+
+/** The account id the person's own calendars go by: one per person and organization. */
+export const OWN_CALENDARS_ID = "even"
+
+/** The colours an own calendar can have ("#rrggbb", as the providers give theirs). */
+export const OWN_CALENDAR_COLORS = [
+  "#4f8fe6",
+  "#e0a526",
+  "#e2567f",
+  "#3fae74",
+  "#9a6ad8",
+  "#3fb2c4",
+  "#e05a3a",
+  "#8a8f99",
+] as const
+
+/** The longest name an own calendar can have. */
+export const MAX_CALENDAR_NAME = 100
 
 /** A mailbox (or iCloud account) as the calendar app lists it, with its calendars once it may read them. */
 export type CalendarAccountView = {
