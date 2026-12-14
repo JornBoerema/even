@@ -35,6 +35,8 @@ model User {
   accounts               Account[]
   twoFactors             TwoFactor[]
   passkeys               Passkey[]
+  vaultAccount           VaultAccount?
+  vaultMembers           VaultMember[]
   lists                  List[]
   members                Member[]
   invitations            Invitation[]
@@ -73,6 +75,7 @@ model Session {
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// The organization the apps show (Better Auth organization plugin); the rail's picker sets it.
   activeOrganizationId String?  @map("active_organization_id")
+  vaultUnlock          VaultUnlock?
 
   @@index([userId], map: "session_user_idx")
   @@map("session")
@@ -1197,4 +1200,88 @@ model MailText {
 
   @@index([accountId], map: "mail_texts_account_idx")
   @@map("mail_texts")
+}
+
+// ─── Even inloggen (password manager) ───────────────────────────────────────
+//
+// Zero-knowledge: everything a person keeps is sealed on their device
+// (packages/vault-core). These tables hold sealed values and hashes only; nothing
+// here, in a backup or in a log can open a vault. Never add a column that holds
+// a title, a web address or anything else read from inside an item.
+
+/// One person's keys, each sealed: see the drawing in packages/vault-core/src/keys.ts.
+model VaultAccount {
+  userId                    String   @id @map("user_id")
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// How the master key is derived from the master password: { alg, m, t, p, salt }. Not secret.
+  kdf                       Json
+  /// SHA-256 of the auth key, which proves the master password without revealing it.
+  authHash                  String   @map("auth_hash")
+  /// The account key, sealed under the master password.
+  wrappedAccountKey         String   @map("wrapped_account_key")
+  recoveryAuthHash          String   @map("recovery_auth_hash")
+  /// The account key again, sealed under the recovery key.
+  recoveryWrappedAccountKey String   @map("recovery_wrapped_account_key")
+  /// The recovery key, sealed under the account key, so an open vault can show it again.
+  wrappedRecoveryKey        String   @map("wrapped_recovery_key")
+  /// X25519, for sharing vaults later.
+  publicKey                 String   @map("public_key")
+  wrappedPrivateKey         String   @map("wrapped_private_key")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("vault_account")
+}
+
+/// A set of items under one key. Every person starts with one; shared vaults come later.
+model Vault {
+  id        String        @id
+  members   VaultMember[]
+  items     VaultItem[]
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@map("vault")
+}
+
+/// Who may open a vault, with the vault's key sealed for that person.
+model VaultMember {
+  vaultId    String   @map("vault_id")
+  vault      Vault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wrappedKey String   @map("wrapped_key")
+  /// How wrapped_key is sealed: "account" = under the member's account key. A key sealed to a public key gets its own kind.
+  keyKind    String   @default("account") @map("key_kind")
+  role       String   @default("owner")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([vaultId, userId])
+  @@index([userId], map: "vault_member_user_idx")
+  @@map("vault_member")
+}
+
+/// A login, note or card, sealed whole.
+model VaultItem {
+  id        String    @id
+  vaultId   String    @map("vault_id")
+  vault     Vault     @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  /// Goes up by one with every change; part of the seal, and how two devices notice they both changed an item.
+  revision  Int
+  data      String
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  /// In the bin since; gone for good 30 days later.
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([vaultId], map: "vault_item_vault_idx")
+  @@map("vault_item")
+}
+
+/// A session that proved the master password. Without it the API hands out no sealed data, so a stolen session alone gets nothing to guess passwords against.
+model VaultUnlock {
+  sessionId String   @id @map("session_id")
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+
+  @@map("vault_unlock")
 }

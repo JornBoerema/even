@@ -1,0 +1,24 @@
+{
+  "name": "@even/vault-core",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Even inloggen's cryptography: everything is encrypted and decrypted on the device, the API only ever holds ciphertext. Shared by the web app, the desktop app and the browser extension.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.1"
+  }
+}

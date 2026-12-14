@@ -19,6 +19,7 @@ import { eviRoutes } from "./evi/routes"
 import { searchRoutes } from "./search/routes"
 import { statsRoutes } from "./stats/routes"
 import { todoRoutes } from "./todo/routes"
+import { vaultRoutes } from "./vault/routes"
 import { CLIENT_HEADER, requireCurrentClient } from "./lib/clients"
 import { ORGANIZATION_HEADER } from "./lib/organization"
 
@@ -65,4 +66,5 @@ app.route("/api/onboarding", onboardingRoutes)
 app.route("/api/preferences", preferencesRoutes)
 app.route("/api/admin", adminRoutes)
 app.route("/api/stats", statsRoutes)
+app.route("/api/vault", vaultRoutes)
 app.route("/api", todoRoutes)

@@ -19,6 +19,7 @@
     "@even/mail-core": "workspace:*",
     "@even/realtime": "workspace:*",
     "@even/todo-core": "workspace:*",
+    "@even/vault-core": "workspace:*",
     "@hono/node-server": "^2.1.5",
     "@neon/realtime": "0.2.1",
     "@sentry/hono": "11.12.0",
