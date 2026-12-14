@@ -4,6 +4,7 @@ import {
   Calendar03Icon,
   CheckmarkSquare02Icon,
   ComputerIcon,
+  DashboardSquare01Icon,
   FolderCloudIcon,
   LockPasswordIcon,
   Mail01Icon,
@@ -38,6 +39,12 @@ import {
   type DesktopApp,
 } from "@even/ui/components/desktop-app"
 import { DESKTOP_DOWNLOAD_URL } from "@even/ui/components/desktop-download"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@even/ui/components/dropdown-menu"
 import { ShellSidebarProvider } from "@even/ui/components/shell-sidebar"
 import {
   Tooltip,
@@ -86,15 +93,14 @@ const APP_LIST: {
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
 ]
 /**
- * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, behind
- * one button at the end of the sidebar's row.
+ * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
+ * behind the apps button at the sidebar's foot.
  */
-const UPCOMING = [
+const UPCOMING: { id: string; name: string; icon: IconSvgElement }[] = [
   { id: "drive", name: "Even bewaren", icon: FolderCloudIcon },
   { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
-] as const
-type UpcomingId = (typeof UPCOMING)[number]["id"]
+]
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
@@ -116,13 +122,9 @@ const TEXTS = {
     noResults: "No settings found.",
     close: "Close",
     soon: "Coming soon",
+    more: "More apps",
     download: "Even for desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
-    upcoming: {
-      drive: "Your files, everywhere",
-      passwords: "Your passwords, kept safe",
-      chat: "Talk with your team",
-    } satisfies Record<UpcomingId, string>,
   },
   nl: {
     title: "Instellingen",
@@ -131,13 +133,9 @@ const TEXTS = {
     noResults: "Geen instellingen gevonden.",
     close: "Sluiten",
     soon: "Binnenkort",
+    more: "Meer apps",
     download: "Even voor desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
-    upcoming: {
-      drive: "Je bestanden, overal bij de hand",
-      passwords: "Je wachtwoorden, veilig bewaard",
-      chat: "Praten met je team",
-    } satisfies Record<UpcomingId, string>,
   },
 }
 
@@ -285,11 +283,6 @@ export function EvenShell({
           paths: web ? APP_PATHS : undefined,
           open,
           request,
-          upcoming: UPCOMING.map((app) => ({
-            ...app,
-            description: texts.upcoming[app.id],
-          })),
-          soonLabel: texts.soon,
         }}
       >
         <DesktopSettingsProvider
@@ -400,7 +393,7 @@ function Rail({
     <AppRail
       organization={<OrganizationPicker />}
       apps={apps}
-      upcoming={[...UPCOMING]}
+      upcoming={UPCOMING}
       active={active}
       onSelect={onSelect}
       settingsLabel={texts.title}
@@ -416,6 +409,57 @@ function Rail({
         )
       }
     />
+  )
+}
+
+/**
+ * The apps still to come, in a menu from the sidebar's foot: the row of apps at the
+ * head stays as it is (it is full with the open app's name), and each app joins it
+ * once it is there.
+ */
+function UpcomingApps({ texts }: { texts: Texts }) {
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="shell-foot-button"
+              aria-label={texts.more}
+            >
+              <HugeiconsIcon
+                icon={DashboardSquare01Icon}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          <span>{texts.more}</span>
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        className="shell-upcoming"
+      >
+        {UPCOMING.map((app) => (
+          // Nothing to open yet: choosing one keeps the menu open.
+          <DropdownMenuItem
+            key={app.id}
+            aria-disabled
+            onSelect={(event) => event.preventDefault()}
+          >
+            <HugeiconsIcon icon={app.icon} strokeWidth={1.75} aria-hidden="true" />
+            <span className="flex-1">{app.name}</span>
+            <span className="shell-upcoming-soon">{texts.soon}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -482,6 +526,7 @@ function SidebarFoot({
             side="top"
           />
         )}
+        <UpcomingApps texts={texts} />
         <Tooltip>
           <TooltipTrigger asChild>
             <button

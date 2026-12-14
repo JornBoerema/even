@@ -144,7 +144,8 @@ body {
   width: 17px;
   height: 17px;
 }
-.shell-foot-button:hover {
+.shell-foot-button:hover,
+.shell-foot-button[data-state="open"] {
   background: var(--muted);
   color: var(--foreground);
 }
@@ -643,4 +644,17 @@ body {
   .shell-search-list {
     max-height: calc(100dvh - 24px - 56px - 38px) !important;
   }
+}
+
+/* The apps still to come, in a menu from the sidebar's foot (see UpcomingApps). */
+.shell-upcoming {
+  width: 216px;
+}
+.shell-upcoming [role="menuitem"] {
+  gap: 10px;
+  color: var(--muted-foreground);
+}
+.shell-upcoming-soon {
+  font-size: 11px;
+  opacity: 0.75;
 }

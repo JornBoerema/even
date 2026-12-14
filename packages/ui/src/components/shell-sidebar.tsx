@@ -8,22 +8,10 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
-import {
-  MoreHorizontalIcon,
-  PencilEdit02Icon,
-  SearchIcon,
-} from "@hugeicons/core-free-icons"
+import { PencilEdit02Icon, SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import {
-  useAppSwitcher,
-  type UpcomingApp,
-} from "@even/ui/components/app-switcher"
+import { useAppSwitcher } from "@even/ui/components/app-switcher"
 import { EvenBrand } from "@even/ui/components/even-brand"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@even/ui/components/popover"
 import { useShellSearch } from "@even/ui/components/shell-search"
 import {
   Tooltip,
@@ -126,66 +114,8 @@ export function ShellSidebarHead({
             </Tooltip>
           )
         })}
-        {switcher.upcoming && switcher.upcoming.length > 0 && (
-          <UpcomingApps
-            apps={switcher.upcoming}
-            label={switcher.soonLabel ?? "Coming soon"}
-          />
-        )}
       </nav>
     </>
-  )
-}
-
-/**
- * The apps still to come, behind one button at the end of the row: the row stays
- * as it is, and each joins it once it is there.
- */
-function UpcomingApps({ apps, label }: { apps: UpcomingApp[]; label: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className={cn("shell-app shell-app-more", open && "is-open")}
-              aria-label={label}
-            >
-              <HugeiconsIcon
-                icon={MoreHorizontalIcon}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          <span>{label}</span>
-        </TooltipContent>
-      </Tooltip>
-      <PopoverContent align="end" className="shell-upcoming">
-        <p className="shell-upcoming-title">{label}</p>
-        <ul>
-          {apps.map((app) => (
-            <li key={app.id}>
-              <span className="shell-upcoming-icon">
-                <HugeiconsIcon
-                  icon={app.icon}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </span>
-              <span className="shell-upcoming-text">
-                <span>{app.name}</span>
-                <span>{app.description}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
   )
 }
 

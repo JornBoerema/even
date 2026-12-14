@@ -29,18 +29,6 @@ type AppSwitcherState = {
   open?: (app: string, to: string) => void
   /** The last place asked for with `open`; `n` counts, so asking twice for the same place still goes there. */
   request?: AppRequest | null
-  /** Apps still to come, and "Coming soon" in the app's language. */
-  upcoming?: UpcomingApp[]
-  soonLabel?: string
-}
-
-/** An app still to come: shown in the sidebar's row behind one button, as "Coming soon". */
-export type UpcomingApp = {
-  id: string
-  name: string
-  /** One line on what it will do: "Your files, everywhere". */
-  description: string
-  icon: IconSvgElement
 }
 
 export type AppRequest = { app: string; to: string; n: number }
