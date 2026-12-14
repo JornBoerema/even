@@ -106,7 +106,8 @@ pub fn run() {
             mail_cache::mail_cache_put_thread,
             mail_cache::mail_cache_clear,
             downloads::save_download,
-            downloads::open_download
+            downloads::open_download,
+            downloads::reveal_download
         ])
         .setup(|app| {
             // Before the window, so the mail's first reads find it.

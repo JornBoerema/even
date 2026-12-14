@@ -44,6 +44,10 @@ export const en = {
     done: "Open my vault",
     close: "Done",
     fileName: "even-recovery-key.txt",
+    downloaded: "Recovery key downloaded",
+    savedInDownloads: "Recovery key saved in Downloads",
+    showFile: navigator.userAgent.includes("Mac") ? "Show in Finder" : "Show in folder",
+    downloadFailed: "Saving the recovery key didn't work.",
     fileText: (key: string, email: string) =>
       `Even inloggen: recovery key${email ? ` for ${email}` : ""}\n\n${key}\n\nThis key opens your vault when you have forgotten your master password.\nKeep it somewhere safe. Whoever has this key and your Even account can open your vault.\n`,
   },

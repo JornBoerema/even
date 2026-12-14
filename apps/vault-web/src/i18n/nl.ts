@@ -46,6 +46,10 @@ export const nl: typeof en = {
     done: "Mijn kluis openen",
     close: "Klaar",
     fileName: "even-herstelsleutel.txt",
+    downloaded: "Herstelsleutel gedownload",
+    savedInDownloads: "Herstelsleutel opgeslagen in Downloads",
+    showFile: navigator.userAgent.includes("Mac") ? "Toon in Finder" : "Toon in map",
+    downloadFailed: "De herstelsleutel opslaan is niet gelukt.",
     fileText: (key: string, email: string) =>
       `Even inloggen: herstelsleutel${email ? ` voor ${email}` : ""}\n\n${key}\n\nMet deze sleutel open je je kluis als je je hoofdwachtwoord bent vergeten.\nBewaar hem op een veilige plek. Wie deze sleutel en je Even-account heeft, kan je kluis openen.\n`,
   },

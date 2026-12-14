@@ -7,6 +7,7 @@ import { Checkbox } from "@even/ui/components/checkbox"
 import { Input } from "@even/ui/components/input"
 import { Spinner } from "@even/ui/components/spinner"
 import { Textarea } from "@even/ui/components/textarea"
+import { saveFile } from "@even/ui/lib/downloads"
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { errorText } from "@/lib/api"
@@ -340,14 +341,15 @@ export function RecoveryKeySheet({
   const keptId = useId()
   const text = t.recoveryKey.fileText(recoveryKey, email)
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }))
-    const link = document.createElement("a")
-    link.href = url
-    link.download = t.recoveryKey.fileName
-    link.click()
-    URL.revokeObjectURL(url)
-  }
+  // The desktop app saves it in Downloads and can show it there; a browser shows its own download.
+  const download = () =>
+    saveFile(t.recoveryKey.fileName, new Blob([text], { type: "text/plain;charset=utf-8" })).then(
+      (saved) =>
+        toast.success(saved.reveal ? t.recoveryKey.savedInDownloads : t.recoveryKey.downloaded, {
+          action: saved.reveal ? { label: t.recoveryKey.showFile, onClick: saved.reveal } : undefined,
+        }),
+      () => toast.error(t.recoveryKey.downloadFailed)
+    )
 
   return (
     <Gate title={t.recoveryKey.title} body={t.recoveryKey.body}>

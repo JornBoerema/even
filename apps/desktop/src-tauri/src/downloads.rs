@@ -1,6 +1,6 @@
-//! Attachments the user downloads: saved in their Downloads folder, and opened from
-//! there on request. Only files saved here can be opened, so the window cannot ask
-//! for any other path on the computer.
+//! Files the user downloads: saved in their Downloads folder, and opened or shown
+//! from there on request. Only files saved here can be opened or shown, so the
+//! window cannot ask for any other path on the computer.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -77,6 +77,16 @@ pub fn open_download(app: AppHandle, state: State<Downloads>, path: String) -> R
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// Shows the file in Finder (or Explorer), selected.
+#[tauri::command]
+pub fn reveal_download(app: AppHandle, state: State<Downloads>, path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !state.0.lock().unwrap().contains(&path) {
+        return Err("not a file Even saved".into());
+    }
+    app.opener().reveal_item_in_dir(&path).map_err(|e| e.to_string())
 }
 
 fn percent_decode(text: &str) -> String {
