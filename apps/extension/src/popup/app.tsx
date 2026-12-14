@@ -109,7 +109,7 @@ export function App() {
       email={account?.email ?? ""}
       page={page}
       onEntries={(entries) => setState({ view: "open", entries })}
-      onLock={() => void lock().then(() => setState({ view: "locked" }))}
+      onLock={() => void lock(true).then(() => setState({ view: "locked" }))}
       onSignOut={async () => {
         await api("/api/auth/sign-out", { method: "POST", body: {} }).catch(() => {})
         await clearSession()

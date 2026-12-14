@@ -2,6 +2,7 @@ mod downloads;
 mod mail_cache;
 mod sign_in;
 mod updates;
+pub mod vault_bridge;
 mod window_size;
 
 use tauri::webview::NewWindowResponse;
@@ -93,6 +94,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::UpdateState::default())
         .manage(downloads::Downloads::default())
+        .manage(vault_bridge::VaultBridge::default())
         .invoke_handler(tauri::generate_handler![
             updates::ready_update,
             updates::check_for_update,
@@ -107,13 +109,16 @@ pub fn run() {
             mail_cache::mail_cache_clear,
             downloads::save_download,
             downloads::open_download,
-            downloads::reveal_download
+            downloads::reveal_download,
+            vault_bridge::vault_bridge_set,
+            vault_bridge::vault_bridge_reply
         ])
         .setup(|app| {
             // Before the window, so the mail's first reads find it.
             app.manage(mail_cache::MailCache::open(app.handle()));
             create_main_window(app.handle())?;
             updates::watch(app.handle());
+            vault_bridge::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

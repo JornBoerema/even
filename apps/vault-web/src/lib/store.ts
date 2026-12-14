@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { bridgeRequestSchema, sealForBridge, type BridgeAnswer } from "@even/vault-core/bridge"
 import { toBase64, wipe } from "@even/vault-core/bytes"
 import { openItem, sealItem, type VaultItem } from "@even/vault-core/items"
 import * as keys from "@even/vault-core/keys"
@@ -287,6 +288,64 @@ export async function restore(id: string) {
 export async function remove(id: string) {
   await api(`/items/${id}`, { method: "DELETE" })
   patch(id, null)
+}
+
+// ─── Opening the browser extension along with this app ─────────────────────
+
+/**
+ * In the Even desktop app, an open vault can open the Even browser extension on
+ * the same computer too (vault-core bridge.ts has how). Off until the person
+ * switches it on, in the vault's security settings.
+ */
+const BRIDGE_KEY = "even.vault.bridge"
+let applyBridge: ((enabled: boolean) => void) | null = null
+
+/** Whether this is an app that can pass its open vault on (the desktop app). */
+export const bridgeAvailable = () => applyBridge !== null
+
+export function bridgeEnabled() {
+  try {
+    return localStorage.getItem(BRIDGE_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export function setBridgeEnabled(enabled: boolean) {
+  try {
+    if (enabled) localStorage.setItem(BRIDGE_KEY, "1")
+    else localStorage.removeItem(BRIDGE_KEY)
+  } catch {
+    // Stays for this session only.
+  }
+  applyBridge?.(enabled)
+}
+
+/** The desktop app says how it switches its side on and off, and hears the choice made before. */
+export function provideBridge(apply: (enabled: boolean) => void) {
+  applyBridge = apply
+  apply(bridgeEnabled())
+}
+
+/** The extension asks, through the desktop app, whether the vault is open, or for its keys. */
+export async function answerBridge(input: unknown): Promise<BridgeAnswer> {
+  const request = bridgeRequestSchema.safeParse(input)
+  if (!request.success || !bridgeEnabled()) return { open: false, reason: "off" }
+  if (!userId || request.data.userId !== userId) return { open: false, reason: "other-account" }
+  if (!accountKey) return { open: false, reason: "locked" }
+  if (request.data.type === "status") return { open: true }
+  try {
+    // This session proved the master password; it vouches for the extension's, once.
+    await api("/unlock/share", { method: "POST", body: { grant: request.data.grant } })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 423) lock()
+    return { open: false, reason: "locked" }
+  }
+  if (!accountKey) return { open: false, reason: "locked" }
+  // Used through the extension counts as used.
+  touch()
+  const vaults = Object.fromEntries(Array.from(vaultKeys, ([id, key]) => [id, toBase64(key)]))
+  return { open: true, ...sealForBridge(request.data.publicKey, { userId, vaultKeys: vaults }) }
 }
 
 // ─── Locking by itself ──────────────────────────────────────────────────────

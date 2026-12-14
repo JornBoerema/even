@@ -146,6 +146,8 @@ export const nl: typeof en = {
       servers: "De servers van Even bewaren alleen het versleutelde resultaat. Ze zien nooit je hoofdwachtwoord, je herstelsleutel of wat er in je kluis staat.",
       signIn: "Met alleen je Even-login gaat de kluis niet open: op elk apparaat wordt om het hoofdwachtwoord gevraagd.",
     },
+    bridge: "Browserextensie mee openen",
+    bridgeBody: "Zolang de kluis in deze app open is, gaat de Even-extensie in je browser op deze computer open zonder om je hoofdwachtwoord te vragen. Vergrendel je hier, dan gaat die ook op slot.",
     autoLock: "Automatisch vergrendelen",
     autoLockBody: "Na zo lang zonder de kluis te gebruiken op dit apparaat.",
     minutes: (count: number) => (count < 60 ? `${count} minuten` : count === 60 ? "1 uur" : `${count / 60} uur`),

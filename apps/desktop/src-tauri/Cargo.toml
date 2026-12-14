@@ -28,3 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Even mailen's cache on disk (mail_cache.rs); bundled, so no system SQLite is needed.
 rusqlite = { version = "0.42", features = ["bundled"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# vault_bridge.rs: who is on the other end of its socket.
+libc = "0.2"

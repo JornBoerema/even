@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto"
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { createMiddleware } from "hono/factory"
@@ -10,6 +10,8 @@ import {
   renewRecoverySchema,
   saveItemSchema,
   setupSchema,
+  shareUnlockSchema,
+  sharedUnlockSchema,
   unlockSchema,
   type AccountState,
   type SealedItem,
@@ -169,6 +171,51 @@ vaultRoutes.post("/recover", async (c) => {
     return c.json({ error: msg(c, "vaultWrongRecoveryKey") }, 403, noStore)
   await grantUnlock(sessionOf(c))
   return c.json(await unlockedAnswer(userId, account.recoveryWrappedAccountKey), 200, noStore)
+})
+
+// An open vault passed on to the browser extension on the same computer (vault-core
+// bridge.ts). The session that proved the master password registers the hash of a
+// one-time token the extension made up; the extension redeems the token for its own
+// session. Same person only, once, within a minute. What this adds for a thief: with
+// a stolen session that is already unlocked they could unlock a second stolen one,
+// and the first already reads everything sealed.
+const SHARE_SECONDS = 60
+const shareId = (grantHex: string) => `vault-share:${grantHex}`
+
+vaultRoutes.post("/unlock/share", requireUnlocked, async (c) => {
+  const body = await parse(c, shareUnlockSchema)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const userId = userOf(c)
+  if (await overLimit(`vault-share:${userId}`, 60, 15 * MINUTE))
+    return c.json({ error: msg(c, "vaultTooManyTries") }, 429, noStore)
+  const db = getDb()
+  await db.verification.deleteMany({ where: { identifier: { startsWith: "vault-share:" }, expiresAt: { lt: new Date() } } })
+  await db.verification.create({
+    data: {
+      id: randomUUID(),
+      identifier: shareId(Buffer.from(body.grant, "base64").toString("hex")),
+      value: userId,
+      expiresAt: new Date(Date.now() + SHARE_SECONDS * 1000),
+    },
+  })
+  return c.json({ ok: true }, 200, noStore)
+})
+
+vaultRoutes.post("/unlock/shared", async (c) => {
+  const body = await parse(c, sharedUnlockSchema)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const userId = userOf(c)
+  if (await overLimit(`vault-shared:${userId}`, 60, 15 * MINUTE))
+    return c.json({ error: msg(c, "vaultTooManyTries") }, 429, noStore)
+  const db = getDb()
+  // Taken away on the first try, right or wrong: a token is never tried twice.
+  const identifier = shareId(hashOf(body.token))
+  const found = await db.verification.findFirst({ where: { identifier } })
+  if (found) await db.verification.deleteMany({ where: { identifier } })
+  if (!found || found.expiresAt < new Date() || found.value !== userId)
+    return c.json({ error: msg(c, "vaultLocked"), locked: true }, 423, noStore)
+  await grantUnlock(sessionOf(c))
+  return c.json({ ok: true }, 200, noStore)
 })
 
 vaultRoutes.post("/lock", async (c) => {

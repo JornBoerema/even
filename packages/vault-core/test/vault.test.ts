@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fromBase64, toBase64, utf8 } from "../src/bytes"
+import { fromBase64, randomBytes, toBase64, utf8 } from "../src/bytes"
 import { generatePassword, generatorBits, GENERATOR_DEFAULTS, randomBelow } from "../src/generator"
 import { openItem, sealItem, type VaultItem } from "../src/items"
 import {
@@ -279,5 +279,24 @@ describe("totp", () => {
     expect(parseTotp("not a secret!")).toBeNull()
     expect(parseTotp("otpauth://hotp/x?secret=" + secret)).toBeNull()
     expect(parseTotp("")).toBeNull()
+  })
+})
+
+describe("bridge", () => {
+  it("passes vault keys from the app to the extension, for that one exchange only", async () => {
+    const { newBridgeExchange, sealForBridge, openFromBridge, bridgeRequestSchema } = await import("../src/bridge")
+    const payload = { userId: "user-1", vaultKeys: { "vault-1": toBase64(randomBytes(32)) } }
+    const asker = newBridgeExchange()
+    expect(bridgeRequestSchema.safeParse({ type: "unlock", userId: "user-1", publicKey: asker.publicKey, grant: asker.grant }).success).toBe(true)
+    const answer = sealForBridge(asker.publicKey, payload)
+    expect(answer.box).not.toContain(payload.vaultKeys["vault-1"])
+    expect(openFromBridge(asker.secret, answer.publicKey, answer.box)).toEqual(payload)
+    // Someone else's exchange, or a swapped public key, opens nothing.
+    const other = newBridgeExchange()
+    expect(() => openFromBridge(other.secret, answer.publicKey, answer.box)).toThrow()
+    expect(() => openFromBridge(asker.secret, other.publicKey, answer.box)).toThrow()
+    // The token and what the app is shown of it differ, and each exchange has its own.
+    expect(asker.grant).not.toBe(asker.token)
+    expect(other.token).not.toBe(asker.token)
   })
 })

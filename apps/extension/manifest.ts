@@ -37,7 +37,8 @@ export function manifest({ version, apiUrl, store }: { version: string; apiUrl: 
       },
     },
     // tabs: to know which site a tab shows, so a login is only ever offered on its own site.
-    permissions: ["storage", "tabs", "activeTab", "scripting", "identity", "alarms", "offscreen", "clipboardWrite"],
+    // nativeMessaging: to ask the Even desktop app on this computer whether its vault is open (lib/vault.ts).
+    permissions: ["storage", "tabs", "activeTab", "scripting", "identity", "alarms", "offscreen", "clipboardWrite", "nativeMessaging"],
     host_permissions: [`${api}/*`],
     content_scripts: [{ matches: SITES, js: ["content.js"], run_at: "document_idle" }],
     web_accessible_resources: [{ resources: ["pill.html", "assets/*", "icons/*"], matches: SITES }],

@@ -10,6 +10,7 @@ import { Desktop } from "./desktop"
 import { keepMailOnDisk } from "./mail-storage"
 import { saveDownloadsToDisk } from "./downloads"
 import { requireUpdate } from "./updates"
+import { openExtensionWithVault } from "./vault-bridge"
 
 // Links in e-mails, hand-offs to the browser and signing in all go to the Even web app.
 setWebOrigin(import.meta.env.VITE_WEB_URL)
@@ -19,6 +20,7 @@ identifyClient(`desktop/${import.meta.env.VITE_EVEN_VERSION}`, requireUpdate)
 // Before the mail mounts: it reads its cache from the app's database from the start.
 keepMailOnDisk()
 saveDownloadsToDisk()
+openExtensionWithVault()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

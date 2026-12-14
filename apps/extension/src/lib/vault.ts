@@ -1,4 +1,5 @@
 import "./zod"
+import { newBridgeExchange, openFromBridge, type BridgeAnswer, type BridgeRequest } from "@even/vault-core/bridge"
 import { fromBase64, toBase64, wipe } from "@even/vault-core/bytes"
 import { openItem, sealItem, type VaultItem } from "@even/vault-core/items"
 import * as keys from "@even/vault-core/keys"
@@ -18,6 +19,8 @@ type Keys = {
   userId: string
   /** Base64, per vault id. */
   vaultKeys: Record<string, string>
+  /** Opened by the Even desktop app's open vault, not by a master password typed here: it locks along with the app. */
+  viaDesktop?: boolean
 }
 type Open = Keys & {
   lastUse: number
@@ -34,10 +37,10 @@ export class WrongPasswordError extends Error {}
  * that was still busy when the vault locked (a click, a list being read again) can
  * put them back.
  */
-const STORED = ["keys", "sealed", "lastUse"] as const
+const STORED = ["keys", "sealed", "lastUse", "desktopSeen"] as const
 
 async function read(): Promise<Open | null> {
-  const { keys, sealed, lastUse } = (await chrome.storage.session.get([...STORED])) as { keys?: Keys; sealed?: SealedItem[]; lastUse?: number }
+  const { keys, sealed, lastUse } = (await chrome.storage.session.get(["keys", "sealed", "lastUse"])) as { keys?: Keys; sealed?: SealedItem[]; lastUse?: number }
   return keys ? { ...keys, sealed: sealed ?? [], lastUse: lastUse ?? 0 } : null
 }
 
@@ -47,22 +50,97 @@ async function writeSealed(sealed: SealedItem[]) {
   if (!(await read())) await chrome.storage.session.remove([...STORED])
 }
 
-export async function lock() {
+/**
+ * `byHand`: you pressed lock. Then the vault stays locked until you type your
+ * master password here, whatever the desktop app's vault does.
+ */
+export async function lock(byHand = false) {
   // With the keys goes a login that was waiting to be saved (background.ts).
   await chrome.storage.session.remove([...STORED, "offers"])
+  if (byHand) await chrome.storage.session.set({ stayLocked: true })
   await api("/api/vault/lock", { method: "POST" }).catch(() => {})
+}
+
+// ─── Opening along with the Even desktop app ────────────────────────────────
+
+/** The name the desktop app registers its helper under (apps/desktop/src-tauri/src/vault_bridge.rs). */
+const DESKTOP = "nl.jornboerema.even.vault"
+/** How often an open vault checks that the app's is still open, and a locked one asks whether it is. */
+const DESKTOP_EVERY = 20_000
+
+/** Null when there is no app to ask: not installed, not running, or not switched on there. */
+async function askDesktop(request: BridgeRequest): Promise<BridgeAnswer | null> {
+  try {
+    // The app answers within seconds or not at all; the vault's own screen must never wait on it for long.
+    const answer = (await Promise.race([
+      chrome.runtime.sendNativeMessage(DESKTOP, request),
+      new Promise((resolve) => setTimeout(resolve, 15_000)),
+    ])) as BridgeAnswer | undefined
+    return answer && typeof answer.open === "boolean" ? answer : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Asks the Even desktop app on this computer for its open vault. The keys come
+ * sealed for this one exchange; a one-time token, vouched for by the app's own
+ * session, makes the API hand this session the sealed items (vault-core bridge.ts).
+ */
+async function unlockViaDesktop(force: boolean): Promise<Open | null> {
+  const session = await readSession()
+  if (!session) return null
+  const { stayLocked, desktopTried } = (await chrome.storage.session.get(["stayLocked", "desktopTried"])) as { stayLocked?: boolean; desktopTried?: number }
+  if (stayLocked || (!force && desktopTried && Date.now() - desktopTried < DESKTOP_EVERY)) return null
+  await chrome.storage.session.set({ desktopTried: Date.now() })
+  const exchange = newBridgeExchange()
+  try {
+    const answer = await askDesktop({ type: "unlock", userId: session.account.id, publicKey: exchange.publicKey, grant: exchange.grant })
+    if (!answer?.open || !answer.publicKey || !answer.box) return null
+    const payload = openFromBridge(exchange.secret, answer.publicKey, answer.box)
+    if (payload.userId !== session.account.id) return null
+    await api("/api/vault/unlock/shared", { method: "POST", body: { token: exchange.token } })
+    const { items } = await api<{ items: SealedItem[] }>("/api/vault/items")
+    // You may have pressed lock while this was under way.
+    if (((await chrome.storage.session.get("stayLocked")) as { stayLocked?: boolean }).stayLocked) return null
+    const open: Open = { userId: payload.userId, vaultKeys: payload.vaultKeys, viaDesktop: true, lastUse: Date.now(), sealed: items }
+    await chrome.storage.session.set({
+      keys: { userId: open.userId, vaultKeys: open.vaultKeys, viaDesktop: true },
+      sealed: items,
+      lastUse: open.lastUse,
+      desktopSeen: Date.now(),
+    })
+    return open
+  } catch {
+    return null
+  } finally {
+    wipe(exchange.secret)
+  }
+}
+
+/** A vault the app opened locks when the app's does. An app that can't be asked (quit) changes nothing. */
+async function lockedByDesktop(open: Open) {
+  if (!open.viaDesktop) return false
+  const { desktopSeen } = (await chrome.storage.session.get("desktopSeen")) as { desktopSeen?: number }
+  if (desktopSeen && Date.now() - desktopSeen < DESKTOP_EVERY) return false
+  await chrome.storage.session.set({ desktopSeen: Date.now() })
+  const answer = await askDesktop({ type: "status", userId: open.userId })
+  return answer !== null && !answer.open && answer.reason !== "unreachable"
 }
 
 /** The open vault, or null when it is locked, was left too long, or belongs to someone else. */
 async function current() {
   const [open, session] = await Promise.all([read(), readSession()])
   if (!open) return null
-  if (!session || session.account.id !== open.userId || Date.now() - open.lastUse > AUTO_LOCK_MINUTES * 60_000) {
+  if (!session || session.account.id !== open.userId || Date.now() - open.lastUse > AUTO_LOCK_MINUTES * 60_000 || (await lockedByDesktop(open))) {
     await lock()
     return null
   }
   return open
 }
+
+/** The open vault; a locked one is opened by the desktop app's, when that is open. */
+const currentOrDesktop = async (force: boolean) => (await current()) ?? (await unlockViaDesktop(force))
 
 /** Locks a vault nobody used for too long; the background asks this every minute. */
 export const lockIfIdle = () => current().then(() => undefined)
@@ -84,13 +162,13 @@ function openAll(open: Open): Entry[] {
 }
 
 /** The items of an open vault straight from memory; null when it is locked. */
-export const openEntries = () => current().then((open) => (open ? openAll(open) : null))
+export const openEntries = () => currentOrDesktop(false).then((open) => (open ? openAll(open) : null))
 
 export type VaultStatus = { status: "none" } | { status: "locked" } | { status: "open"; entries: Entry[] }
 
 /** What the popup shows first: straight from memory when the vault is open. */
 export async function status(): Promise<VaultStatus> {
-  const open = await current()
+  const open = await currentOrDesktop(true)
   if (open) return { status: "open", entries: openAll(open) }
   const account = await api<AccountState>("/api/vault/account")
   return { status: account.exists ? "locked" : "none" }
@@ -134,6 +212,7 @@ export async function unlock(password: string) {
     wipe(accountKey)
     const { items } = await api<{ items: SealedItem[] }>("/api/vault/items")
     const open = { userId, vaultKeys, lastUse: Date.now(), sealed: items }
+    await chrome.storage.session.remove("stayLocked")
     await chrome.storage.session.set({ keys: { userId, vaultKeys }, sealed: items, lastUse: open.lastUse })
     return openAll(open)
   } catch (error) {

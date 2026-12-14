@@ -976,6 +976,7 @@ dependencies = [
 name = "even"
 version = "0.1.51"
 dependencies = [
+ "libc",
  "rusqlite",
  "serde",
  "serde_json",

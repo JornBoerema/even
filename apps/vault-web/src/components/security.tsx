@@ -12,11 +12,15 @@ import {
 import { Button } from "@even/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@even/ui/components/select"
 import { Spinner } from "@even/ui/components/spinner"
+import { Switch } from "@even/ui/components/switch"
 import { useI18n } from "@/i18n"
 import { errorText } from "@/lib/api"
 import {
   AUTO_LOCK_CHOICES,
   autoLockMinutes,
+  bridgeAvailable,
+  bridgeEnabled,
+  setBridgeEnabled,
   changePassword,
   recoveryKey,
   renewRecoveryKey,
@@ -119,6 +123,7 @@ export function Security({ onShowKey }: { onShowKey: (key: string, fresh: boolea
   const { t } = useI18n()
   const [minutes, setMinutes] = useState(autoLockMinutes)
   const [renewing, setRenewing] = useState(false)
+  const [bridge, setBridge] = useState(bridgeEnabled)
   return (
     <div className="vault-security scroll-fade">
       <h1>{t.security.title}</h1>
@@ -157,6 +162,23 @@ export function Security({ onShowKey }: { onShowKey: (key: string, fresh: boolea
           </SelectContent>
         </Select>
       </section>
+
+      {bridgeAvailable() && (
+        <section className="vault-setting">
+          <div>
+            <h2 id="vault-bridge">{t.security.bridge}</h2>
+            <p>{t.security.bridgeBody}</p>
+          </div>
+          <Switch
+            aria-labelledby="vault-bridge"
+            checked={bridge}
+            onCheckedChange={(next) => {
+              setBridge(next)
+              setBridgeEnabled(next)
+            }}
+          />
+        </section>
+      )}
 
       <section className="vault-setting">
         <div>

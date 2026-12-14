@@ -43,6 +43,10 @@ export const setupSchema = z.object({
 
 export const unlockSchema = z.object({ authKey: key })
 
+/** An open vault passed on to another of the person's sessions on the same computer (bridge.ts). */
+export const shareUnlockSchema = z.object({ grant: key })
+export const sharedUnlockSchema = z.object({ token: key })
+
 /** Proof for changing a lock: the auth key of the master password or of the recovery key. */
 const proof = z.object({ by: z.enum(["password", "recovery"]), authKey: key })
 

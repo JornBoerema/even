@@ -144,6 +144,8 @@ export const en = {
       servers: "Even's servers only store the encrypted result. They never see your master password, your recovery key or what is in your vault.",
       signIn: "Your Even sign-in alone doesn't open the vault: the master password is asked for on every device.",
     },
+    bridge: "Open the browser extension too",
+    bridgeBody: "While the vault is open in this app, the Even extension in your browser on this computer opens without asking for your master password. Locking here locks it there.",
     autoLock: "Lock automatically",
     autoLockBody: "After this long without using the vault on this device.",
     minutes: (count: number) => (count < 60 ? `${count} minutes` : count === 60 ? "1 hour" : `${count / 60} hours`),

@@ -5,6 +5,9 @@ import { I18nProvider } from "@/i18n"
 import { Root } from "./app"
 import "./vault.css"
 
+// For the desktop app, which passes an open vault on to the browser extension.
+export { answerBridge, provideBridge } from "./lib/store"
+
 /**
  * Even inloggen inside the Even shell (the desktop app, and app.jornboerema.nl).
  * The shell provides the theme, the toaster and signing in. What the vault shows
