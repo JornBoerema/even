@@ -14,6 +14,7 @@ import { billingRoutes } from "./billing/routes"
 import { connectionRoutes } from "./connections/routes"
 import { onboardingRoutes } from "./onboarding/routes"
 import { planRoutes } from "./plan/routes"
+import { preferencesRoutes } from "./preferences/routes"
 import { eviRoutes } from "./evi/routes"
 import { searchRoutes } from "./search/routes"
 import { statsRoutes } from "./stats/routes"
@@ -61,6 +62,7 @@ app.route("/api/billing", billingRoutes)
 app.route("/api/connections", connectionRoutes)
 app.route("/api/access", accessRoutes)
 app.route("/api/onboarding", onboardingRoutes)
+app.route("/api/preferences", preferencesRoutes)
 app.route("/api/admin", adminRoutes)
 app.route("/api/stats", statsRoutes)
 app.route("/api", todoRoutes)

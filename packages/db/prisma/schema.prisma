@@ -26,6 +26,8 @@ model User {
   stripeCustomerId String?   @map("stripe_customer_id")
   /// When the first-run steps at /welcome were finished or skipped; null sends a new user there.
   onboardedAt      DateTime? @map("onboarded_at")
+  /// The Even apps taken out of the sidebar's row (ids like "notes"); they open from the app launcher. Kept as the ones left out, so a new app shows in the row.
+  unpinnedApps     String[]  @default([]) @map("unpinned_apps")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
 

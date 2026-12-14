@@ -66,6 +66,7 @@ import {
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
+import { useUnpinnedApps } from "./pinned-apps"
 
 export type AppId = "evi" | "mail" | "todo" | "notes" | "plan"
 
@@ -116,20 +117,6 @@ export const APP_PATHS: Record<AppId, string> = {
 }
 
 const APP_KEY = "even.desktop.app"
-/**
- * The apps taken out of the sidebar's row, on this device. Kept as the ones left out,
- * not the ones in, so an app that joins Even shows in the row from the start.
- */
-const UNPINNED_KEY = "even.shell.unpinned"
-
-function storedUnpinned(): AppId[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(UNPINNED_KEY) ?? "[]")
-    return Array.isArray(stored) ? stored.filter(isAppId) : []
-  } catch {
-    return []
-  }
-}
 
 /** The shell's own words; the settings pages come from the apps, in their language. */
 const TEXTS = {
@@ -289,21 +276,11 @@ export function EvenShell({
   }
 
   // The apps in the sidebar's row; the others open from the launcher.
-  const [unpinned, setUnpinned] = useState(storedUnpinned)
+  // Kept with the account, so every device shows the same row.
+  const { unpinned, pin } = useUnpinnedApps(isAppId)
   const pinned = APP_LIST.map((app) => app.id).filter(
     (id) => !unpinned.includes(id)
   )
-  const pin = (app: AppId, keep: boolean) => {
-    const next = keep
-      ? unpinned.filter((id) => id !== app)
-      : [...new Set([...unpinned, app])]
-    setUnpinned(next)
-    try {
-      localStorage.setItem(UNPINNED_KEY, JSON.stringify(next))
-    } catch {
-      // Back to every app in the row next time.
-    }
-  }
 
   // A place in another app, asked for from an app: its router goes there.
   const [request, setRequest] = useState<AppRequest | null>(null)
