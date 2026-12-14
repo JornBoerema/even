@@ -266,6 +266,62 @@
     opacity: 1;
   }
 }
+/* The apps still to come, behind one button at the far end of the row. */
+.shell-app.shell-app-more {
+  margin-left: auto;
+}
+.shell-app.shell-app-more.is-open {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.shell-upcoming {
+  width: 248px;
+  padding: 6px;
+}
+.shell-upcoming-title {
+  padding: 4px 8px 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 550;
+}
+.shell-upcoming li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: default;
+}
+.shell-upcoming-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.shell-upcoming-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.shell-upcoming-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.shell-upcoming-text > span:first-child {
+  font-weight: 550;
+}
+.shell-upcoming-text > span:last-child {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
 @media (prefers-reduced-motion: reduce) {
   .shell-app,
   .shell-app-label {

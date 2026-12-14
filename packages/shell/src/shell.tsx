@@ -4,6 +4,8 @@ import {
   Calendar03Icon,
   CheckmarkSquare02Icon,
   ComputerIcon,
+  FolderCloudIcon,
+  LockPasswordIcon,
   Mail01Icon,
   Note01Icon,
   Settings01Icon,
@@ -83,10 +85,16 @@ const APP_LIST: {
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
 ]
-/** Shown greyed out on the narrow rail, until they join APP_LIST. */
+/**
+ * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, behind
+ * one button at the end of the sidebar's row.
+ */
 const UPCOMING = [
+  { id: "drive", name: "Even bewaren", icon: FolderCloudIcon },
+  { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
-]
+] as const
+type UpcomingId = (typeof UPCOMING)[number]["id"]
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
@@ -110,6 +118,11 @@ const TEXTS = {
     soon: "Coming soon",
     download: "Even for desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
+    upcoming: {
+      drive: "Your files, everywhere",
+      passwords: "Your passwords, kept safe",
+      chat: "Talk with your team",
+    } satisfies Record<UpcomingId, string>,
   },
   nl: {
     title: "Instellingen",
@@ -120,6 +133,11 @@ const TEXTS = {
     soon: "Binnenkort",
     download: "Even voor desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
+    upcoming: {
+      drive: "Je bestanden, overal bij de hand",
+      passwords: "Je wachtwoorden, veilig bewaard",
+      chat: "Praten met je team",
+    } satisfies Record<UpcomingId, string>,
   },
 }
 
@@ -267,6 +285,11 @@ export function EvenShell({
           paths: web ? APP_PATHS : undefined,
           open,
           request,
+          upcoming: UPCOMING.map((app) => ({
+            ...app,
+            description: texts.upcoming[app.id],
+          })),
+          soonLabel: texts.soon,
         }}
       >
         <DesktopSettingsProvider
@@ -377,7 +400,7 @@ function Rail({
     <AppRail
       organization={<OrganizationPicker />}
       apps={apps}
-      upcoming={UPCOMING}
+      upcoming={[...UPCOMING]}
       active={active}
       onSelect={onSelect}
       settingsLabel={texts.title}
