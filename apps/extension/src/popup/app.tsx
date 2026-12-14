@@ -384,37 +384,37 @@ function Vault({
 
 /**
  * Even as the browser's password manager: the browser's own stops offering to save
- * passwords, so only Even asks. Switching it off gives the browser's setting back.
+ * passwords, and stops dropping its list of addresses under a sign-in field (it
+ * takes the e-mail field for one), so only Even shows there. Switching it off
+ * gives the browser's own settings back.
  */
 function Standard() {
   const { t } = useI18n()
   const id = useId()
-  const setting = chrome.privacy.services.passwordSavingEnabled
   const [state, setState] = useState<{ on: boolean; fixed: boolean } | null>(null)
-  const read = useCallback(
-    () =>
-      setting.get({}).then(({ value, levelOfControl }) =>
-        setState({
-          on: levelOfControl === "controlled_by_this_extension" && value === false,
-          fixed: levelOfControl === "not_controllable" || levelOfControl === "controlled_by_other_extensions",
-        })
-      ),
-    [setting]
-  )
+  const read = useCallback(async () => {
+    const { passwordSavingEnabled, autofillAddressEnabled } = chrome.privacy.services
+    const [saving, addresses] = await Promise.all([passwordSavingEnabled.get({}), autofillAddressEnabled.get({})])
+    // Saving passwords is the heart of it; an address list someone else decides about doesn't undo that.
+    const on = saving.levelOfControl === "controlled_by_this_extension" && saving.value === false
+    setState({ on, fixed: saving.levelOfControl === "not_controllable" || saving.levelOfControl === "controlled_by_other_extensions" })
+    // Switched on before the address list was part of it: bring that along.
+    if (on && addresses.levelOfControl === "controllable_by_this_extension") await autofillAddressEnabled.set({ value: false })
+  }, [])
   useEffect(() => void read().catch(() => {}), [read])
   if (!state) return null
+  const change = async (next: boolean) => {
+    const { passwordSavingEnabled, autofillAddressEnabled } = chrome.privacy.services
+    for (const setting of [passwordSavingEnabled, autofillAddressEnabled])
+      await (next ? setting.set({ value: false }) : setting.clear({})).catch(() => {})
+  }
   return (
     <div className="ext-standard">
       <div>
         <span id={id}>{t.list.standard}</span>
         <small>{state.fixed ? t.list.standardFixed : t.list.standardBody}</small>
       </div>
-      <Switch
-        aria-labelledby={id}
-        checked={state.on}
-        disabled={state.fixed}
-        onCheckedChange={(next) => void (next ? setting.set({ value: false }) : setting.clear({})).then(read, read)}
-      />
+      <Switch aria-labelledby={id} checked={state.on} disabled={state.fixed} onCheckedChange={(next) => void change(next).then(read, read)} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 {
   "name": "@even/extension",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "private": true,
   "description": "The Even browser extension (Chrome, Edge, Brave, Arc): opens your Even inloggen vault beside any site and fills a login in when you ask. Everything is opened on the device with packages/vault-core; the extension never reads a page until you tell it to fill.",
