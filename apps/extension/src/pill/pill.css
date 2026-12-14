@@ -14,22 +14,22 @@
   --danger: oklch(0.577 0.245 27.325);
   --shadow: 0 1px 2px oklch(0 0 0 / 0.08), 0 10px 28px -6px oklch(0 0 0 / 0.22);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: oklch(0.215 0 0);
-    --line: oklch(1 0 0 / 0.13);
-    --text: oklch(0.985 0 0);
-    --muted: oklch(0.72 0 0);
-    --hover: oklch(1 0 0 / 0.07);
-    --primary: oklch(0.769 0.188 70.08);
-    --on-primary: oklch(0.279 0.077 45.635);
-    --danger: oklch(0.75 0.17 22);
-    --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px -6px oklch(0 0 0 / 0.6);
-  }
-  .avatar:not(.is-even) {
-    background: oklch(0.36 0.06 var(--hue)) !important;
-    color: oklch(0.9 0.07 var(--hue)) !important;
-  }
+/* Dark when the computer is: said by content.ts in the frame's address, because inside
+   the frame the question always answers "light", after the frame element's fixed scheme. */
+:root.dark {
+  --surface: oklch(0.215 0 0);
+  --line: oklch(1 0 0 / 0.13);
+  --text: oklch(0.985 0 0);
+  --muted: oklch(0.72 0 0);
+  --hover: oklch(1 0 0 / 0.07);
+  --primary: oklch(0.769 0.188 70.08);
+  --on-primary: oklch(0.279 0.077 45.635);
+  --danger: oklch(0.75 0.17 22);
+  --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px -6px oklch(0 0 0 / 0.6);
+}
+.dark .avatar:not(.is-even) {
+  background: oklch(0.36 0.06 var(--hue)) !important;
+  color: oklch(0.9 0.07 var(--hue)) !important;
 }
 
 * {

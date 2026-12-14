@@ -51,6 +51,7 @@ const t = nl
 const send = <T>(message: Message) => chrome.runtime.sendMessage(message) as Promise<T | undefined>
 const root = document.getElementById("root")!
 document.documentElement.lang = nl ? "nl" : "en"
+document.documentElement.classList.toggle("dark", location.hash === "#dark")
 
 const ICONS = {
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',

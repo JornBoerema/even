@@ -50,7 +50,8 @@ import { fillLogin } from "./lib/fill"
     const root = host.attachShadow({ mode: "closed" })
     frame = document.createElement("iframe")
     frame.title = "Even"
-    frame.src = chrome.runtime.getURL("pill.html")
+    // The bar is dark when the computer is; only out here can that be asked (see pill.css).
+    frame.src = chrome.runtime.getURL("pill.html") + (matchMedia("(prefers-color-scheme: dark)").matches ? "#dark" : "")
     // color-scheme matches the frame's own page, or the browser would paint it a solid backdrop.
     frame.style.cssText =
       "position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(440px, 100vw); height: 0; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; z-index: 2147483647;"
