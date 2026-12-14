@@ -4,7 +4,7 @@ import { answerBridge, provideBridge } from "@even/vault-web/embed"
 
 /**
  * An open vault in this app opens the Even browser extension on this computer
- * too, once switched on in the vault's security settings. The app's Rust side
+ * too, unless switched off in the vault's security settings. The app's Rust side
  * (src-tauri/src/vault_bridge.rs) carries the extension's questions here and the
  * answers back; it can't read them. What is answered is decided in the vault
  * itself. macOS only for now.

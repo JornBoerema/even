@@ -294,8 +294,8 @@ export async function remove(id: string) {
 
 /**
  * In the Even desktop app, an open vault can open the Even browser extension on
- * the same computer too (vault-core bridge.ts has how). Off until the person
- * switches it on, in the vault's security settings.
+ * the same computer too (vault-core bridge.ts has how). On unless the person
+ * switched it off, in the vault's security settings.
  */
 const BRIDGE_KEY = "even.vault.bridge"
 let applyBridge: ((enabled: boolean) => void) | null = null
@@ -305,16 +305,16 @@ export const bridgeAvailable = () => applyBridge !== null
 
 export function bridgeEnabled() {
   try {
-    return localStorage.getItem(BRIDGE_KEY) === "1"
+    return localStorage.getItem(BRIDGE_KEY) !== "0"
   } catch {
-    return false
+    return true
   }
 }
 
 export function setBridgeEnabled(enabled: boolean) {
   try {
-    if (enabled) localStorage.setItem(BRIDGE_KEY, "1")
-    else localStorage.removeItem(BRIDGE_KEY)
+    if (enabled) localStorage.removeItem(BRIDGE_KEY)
+    else localStorage.setItem(BRIDGE_KEY, "0")
   } catch {
     // Stays for this session only.
   }

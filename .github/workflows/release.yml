@@ -7,6 +7,7 @@
 #   plan ─┬─ Trigger.dev tasks ── API ── web apps
 #         └─ Even (desktop): release ── build ×3 ──┐
 #                              API live ───────────┴─ publish
+#                              API live ── browser extension (zip)
 #
 # A step that fails stops what comes after it. The API goes before the web
 # apps, and Even is only offered to running apps once the API it needs is
@@ -162,6 +163,38 @@ jobs:
           fi
           npx -y "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
           npx -y "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  # The Even inloggen browser extension, as a zip beside Even's installers: the
+  # download page links to it until the extension is in the Chrome Web Store.
+  # Built with the pinned key, so it gets the id the API allows. After the API,
+  # which has to know that id before the extension can sign in.
+  extension:
+    needs: [plan, trigger, api]
+    if: always() && needs.plan.result == 'success' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled' && needs.api.result != 'failure' && needs.api.result != 'cancelled'
+    runs-on: ubuntu-latest
+    name: browser extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @even/extension build
+      - name: Upload the zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir "$RUNNER_TEMP/package"
+          cp -R apps/extension/dist "$RUNNER_TEMP/package/Even inloggen"
+          (cd "$RUNNER_TEMP/package" && zip -qr ../Even-inloggen-extension.zip "Even inloggen")
+          gh release view "$UPDATES_TAG" >/dev/null 2>&1 ||
+            gh release create "$UPDATES_TAG" --target main --latest=false \
+              --title "Even: newest version" \
+              --notes "Always the newest Even installers and update manifest. Versions have their own even-v* releases."
+          gh release upload "$UPDATES_TAG" "$RUNNER_TEMP/Even-inloggen-extension.zip" --clobber
 
   # Created here, not by tauri-action, so it is never marked as latest.
   desktop-release:

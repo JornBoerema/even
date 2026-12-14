@@ -1,5 +1,6 @@
 // jornboerema.nl/download: Even, the desktop app with Evi, mail, calendar, tasks and notes,
-// and Even vastleggen, the screenshot app.
+// Even vastleggen, the screenshot app, and the Even inloggen browser extension (a zip
+// the release workflow puts beside Even's installers, until it is in the Chrome Web Store).
 import { latestReleaseUrl, releaseUrl, startDownloadPage, type DownloadTexts } from "./download"
 
 const en = {
@@ -10,6 +11,10 @@ const en = {
   switchTo: "Nederlands",
   intro: "Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app.",
   introCapture: "Screenshots in a moment: capture, draw on it, copy or save.",
+  introExtension: "The browser extension for your vault: fills your logins in, in Chrome, Edge, Brave and Arc.",
+  downloadExtension: "download the extension",
+  installExtension:
+    "Not in the Chrome Web Store yet. Unpack the zip, open chrome://extensions, switch on Developer mode, choose Load unpacked and pick the folder.",
   alsoFor: "also for",
   source: "source",
 } satisfies DownloadTexts & Record<string, unknown>
@@ -22,6 +27,10 @@ const nl: typeof en = {
   switchTo: "English",
   intro: "Evi, Even mailen, Even plannen, Even doen en Even noteren in één desktop-app.",
   introCapture: "Screenshots in een moment: vastleggen, erop tekenen, kopiëren of bewaren.",
+  introExtension: "De browserextensie bij je kluis: vult je logins in, in Chrome, Edge, Brave en Arc.",
+  downloadExtension: "download de extensie",
+  installExtension:
+    "Nog niet in de Chrome Web Store. Pak de zip uit, open chrome://extensions, zet Ontwikkelaarsmodus aan, kies Uitgepakte extensie laden en wijs de map aan.",
   alsoFor: "ook voor",
   source: "broncode",
 }

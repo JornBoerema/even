@@ -86,21 +86,6 @@ const APP_SHORTCUT_IDS = Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCU
 
 type Texts = (typeof TEXTS)["en"]
 
-/**
- * Even inloggen is being built: it shows while developing, and for whoever sets
- * `even.preview.passwords` in localStorage. Everyone else still sees it as upcoming.
- * Remove this, and its entry in UPCOMING, when it goes live.
- */
-const VAULT_PREVIEW =
-  import.meta.env.DEV ||
-  (() => {
-    try {
-      return localStorage.getItem("even.preview.passwords") === "1"
-    } catch {
-      return false
-    }
-  })()
-
 /** In the order of the sidebar's row; the number keys follow it. */
 const APP_LIST: {
   id: AppId
@@ -112,19 +97,17 @@ const APP_LIST: {
   { id: "todo", name: "Even doen", icon: CheckmarkSquare02Icon },
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
-  ...(VAULT_PREVIEW ? [{ id: "passwords" as const, name: "Even inloggen", icon: LockPasswordIcon }] : []),
+  { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
 ]
 /**
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
  */
-const ALL_UPCOMING = [
+const UPCOMING = [
   { id: "drive", name: "Even bewaren", icon: FolderCloudIcon },
-  { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
 ] as const satisfies { id: string; name: string; icon: IconSvgElement }[]
-type UpcomingId = (typeof ALL_UPCOMING)[number]["id"]
-const UPCOMING = ALL_UPCOMING.filter((app) => !(VAULT_PREVIEW && app.id === "passwords"))
+type UpcomingId = (typeof UPCOMING)[number]["id"]
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
@@ -150,10 +133,9 @@ const TEXTS = {
     more: "All apps",
     upcoming: {
       drive: { label: "Files", about: "Your files, everywhere" },
-      passwords: { label: "Passwords", about: "Your passwords, kept safe" },
       chat: { label: "Chat", about: "Talk with your team" },
     } satisfies Record<UpcomingId, { label: string; about: string }>,
-    upcomingLine: "Files, Passwords and Chat are on their way.",
+    upcomingLine: "Files and Chat are on their way.",
     about: {
       evi: "Your assistant in Even",
       mail: "All your mailboxes in one place",
@@ -179,10 +161,9 @@ const TEXTS = {
     more: "Alle apps",
     upcoming: {
       drive: { label: "Bestanden", about: "Je bestanden, overal bij de hand" },
-      passwords: { label: "Kluis", about: "Je wachtwoorden, veilig bewaard" },
       chat: { label: "Chat", about: "Praten met je team" },
     } satisfies Record<UpcomingId, { label: string; about: string }>,
-    upcomingLine: "Bestanden, Kluis en Chat komen eraan.",
+    upcomingLine: "Bestanden en Chat komen eraan.",
     about: {
       evi: "Je assistent in Even",
       mail: "Al je mailboxen op één plek",
