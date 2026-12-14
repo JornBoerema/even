@@ -28,6 +28,7 @@ const DEFINITIONS = {
   "general.app.todo": { group: "general", keys: appKeys(3) },
   "general.app.notes": { group: "general", keys: appKeys(4) },
   "general.app.plan": { group: "general", keys: appKeys(5) },
+  "general.app.passwords": { group: "general", keys: appKeys(6) },
 
   "evi.new": { group: "evi", keys: ["c"] },
 
@@ -353,6 +354,7 @@ export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
       "general.app.todo": "Go to Tasks",
       "general.app.notes": "Go to Notes",
       "general.app.plan": "Go to Calendar",
+      "general.app.passwords": "Go to Passwords",
       "evi.new": "New conversation",
       "mail.compose": "New message",
       "mail.search": "Search",
@@ -403,6 +405,7 @@ export const SHORTCUT_WORDS: Record<ShortcutLanguage, Words> = {
       "general.app.todo": "Naar Taken",
       "general.app.notes": "Naar Notities",
       "general.app.plan": "Naar Agenda",
+      "general.app.passwords": "Naar Kluis",
       "evi.new": "Nieuw gesprek",
       "mail.compose": "Nieuw bericht",
       "mail.search": "Zoeken",

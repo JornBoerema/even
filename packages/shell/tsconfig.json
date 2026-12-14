@@ -21,6 +21,7 @@
       "@even/notes-web/embed": ["./src/embeds/notes.d.ts"],
       "@even/plan-web/embed": ["./src/embeds/plan.d.ts"],
       "@even/evi-web/embed": ["./src/embeds/evi.d.ts"],
+      "@even/vault-web/embed": ["./src/embeds/vault.d.ts"],
       "@even/ui/*": ["../ui/src/*"]
     }
   },

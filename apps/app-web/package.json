@@ -20,6 +20,7 @@
     "@even/evi-web": "workspace:*",
     "@even/shell": "workspace:*",
     "@even/todo-web": "workspace:*",
+    "@even/vault-web": "workspace:*",
     "@even/ui": "workspace:*",
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",

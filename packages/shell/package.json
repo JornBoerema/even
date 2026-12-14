@@ -24,6 +24,7 @@
     "@even/notes-web": "workspace:*",
     "@even/plan-web": "workspace:*",
     "@even/todo-web": "workspace:*",
+    "@even/vault-web": "workspace:*",
     "@even/ui": "workspace:*",
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",

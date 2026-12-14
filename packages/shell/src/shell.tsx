@@ -23,6 +23,7 @@ import {
 } from "@even/todo-web/embed"
 import { NotesEmbed } from "@even/notes-web/embed"
 import { PlanEmbed } from "@even/plan-web/embed"
+import { VaultEmbed } from "@even/vault-web/embed"
 import { EviEmbed } from "@even/evi-web/embed"
 import { EVI_ICON } from "@even/ui/components/evi"
 import {
@@ -68,7 +69,7 @@ import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
 import { useUnpinnedApps } from "./pinned-apps"
 
-export type AppId = "evi" | "mail" | "todo" | "notes" | "plan"
+export type AppId = "evi" | "mail" | "todo" | "notes" | "plan" | "passwords"
 
 const isMac = navigator.userAgent.includes("Mac")
 
@@ -79,10 +80,26 @@ const APP_SHORTCUTS = {
   "general.app.todo": "todo",
   "general.app.notes": "notes",
   "general.app.plan": "plan",
+  "general.app.passwords": "passwords",
 } satisfies Partial<Record<ShortcutId, AppId>>
 const APP_SHORTCUT_IDS = Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCUTS)[]
 
 type Texts = (typeof TEXTS)["en"]
+
+/**
+ * Even inloggen is being built: it shows while developing, and for whoever sets
+ * `even.preview.passwords` in localStorage. Everyone else still sees it as upcoming.
+ * Remove this, and its entry in UPCOMING, when it goes live.
+ */
+const VAULT_PREVIEW =
+  import.meta.env.DEV ||
+  (() => {
+    try {
+      return localStorage.getItem("even.preview.passwords") === "1"
+    } catch {
+      return false
+    }
+  })()
 
 /** In the order of the sidebar's row; the number keys follow it. */
 const APP_LIST: {
@@ -95,17 +112,19 @@ const APP_LIST: {
   { id: "todo", name: "Even doen", icon: CheckmarkSquare02Icon },
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
+  ...(VAULT_PREVIEW ? [{ id: "passwords" as const, name: "Even inloggen", icon: LockPasswordIcon }] : []),
 ]
 /**
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
  */
-const UPCOMING = [
+const ALL_UPCOMING = [
   { id: "drive", name: "Even bewaren", icon: FolderCloudIcon },
   { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
 ] as const satisfies { id: string; name: string; icon: IconSvgElement }[]
-type UpcomingId = (typeof UPCOMING)[number]["id"]
+type UpcomingId = (typeof ALL_UPCOMING)[number]["id"]
+const UPCOMING = ALL_UPCOMING.filter((app) => !(VAULT_PREVIEW && app.id === "passwords"))
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
@@ -114,6 +133,7 @@ export const APP_PATHS: Record<AppId, string> = {
   todo: "/todo",
   notes: "/notes",
   plan: "/plan",
+  passwords: "/passwords",
 }
 
 const APP_KEY = "even.desktop.app"
@@ -140,13 +160,14 @@ const TEXTS = {
       todo: "Tasks and boards, for you and your team",
       notes: "Notes, on your own or together",
       plan: "All your calendars together",
+      passwords: "Your passwords, kept safe",
     } satisfies Record<AppId, string>,
     pin: "Keep in the row",
     unpin: "Take out of the row",
     rowFull: `The row holds ${MAX_PINNED} apps`,
     lastPinned: "One app stays in the row",
     download: "Even for desktop",
-    labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
+    labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar", passwords: "Passwords" },
   },
   nl: {
     title: "Instellingen",
@@ -168,13 +189,14 @@ const TEXTS = {
       todo: "Taken en borden, voor jou en je team",
       notes: "Notities, alleen of samen",
       plan: "Al je agenda's bij elkaar",
+      passwords: "Je wachtwoorden, veilig bewaard",
     } satisfies Record<AppId, string>,
     pin: "In de balk zetten",
     unpin: "Uit de balk halen",
     rowFull: `Er passen ${MAX_PINNED} apps in de balk`,
     lastPinned: "Eén app blijft in de balk",
     download: "Even voor desktop",
-    labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
+    labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda", passwords: "Kluis" },
   },
 }
 
@@ -397,6 +419,13 @@ export function EvenShell({
                       <div className="desktop-pane" hidden={active !== "plan"}>
                         <Activity mode={running("plan") ? "visible" : "hidden"}>
                           <PlanEmbed />
+                        </Activity>
+                      </div>
+                    )}
+                    {opened.includes("passwords") && (
+                      <div className="desktop-pane" hidden={active !== "passwords"}>
+                        <Activity mode={running("passwords") ? "visible" : "hidden"}>
+                          <VaultEmbed />
                         </Activity>
                       </div>
                     )}
