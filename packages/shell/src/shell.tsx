@@ -4,6 +4,8 @@ import {
   Calendar03Icon,
   CheckmarkSquare02Icon,
   ComputerIcon,
+  PinIcon,
+  PinOffIcon,
   DashboardSquare01Icon,
   FolderCloudIcon,
   LockPasswordIcon,
@@ -25,6 +27,7 @@ import { EviEmbed } from "@even/evi-web/embed"
 import { EVI_ICON } from "@even/ui/components/evi"
 import {
   AppSwitcherProvider,
+  MAX_PINNED,
   useAppSwitcher,
   type AppRequest,
   type SwitchableApp,
@@ -113,6 +116,20 @@ export const APP_PATHS: Record<AppId, string> = {
 }
 
 const APP_KEY = "even.desktop.app"
+/**
+ * The apps taken out of the sidebar's row, on this device. Kept as the ones left out,
+ * not the ones in, so an app that joins Even shows in the row from the start.
+ */
+const UNPINNED_KEY = "even.shell.unpinned"
+
+function storedUnpinned(): AppId[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(UNPINNED_KEY) ?? "[]")
+    return Array.isArray(stored) ? stored.filter(isAppId) : []
+  } catch {
+    return []
+  }
+}
 
 /** The shell's own words; the settings pages come from the apps, in their language. */
 const TEXTS = {
@@ -130,6 +147,17 @@ const TEXTS = {
       chat: { label: "Chat", about: "Talk with your team" },
     } satisfies Record<UpcomingId, { label: string; about: string }>,
     upcomingLine: "Files, Passwords and Chat are on their way.",
+    about: {
+      evi: "Your assistant in Even",
+      mail: "All your mailboxes in one place",
+      todo: "Tasks and boards, for you and your team",
+      notes: "Notes, on your own or together",
+      plan: "All your calendars together",
+    } satisfies Record<AppId, string>,
+    pin: "Keep in the row",
+    unpin: "Take out of the row",
+    rowFull: `The row holds ${MAX_PINNED} apps`,
+    lastPinned: "One app stays in the row",
     download: "Even for desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
   },
@@ -147,6 +175,17 @@ const TEXTS = {
       chat: { label: "Chat", about: "Praten met je team" },
     } satisfies Record<UpcomingId, { label: string; about: string }>,
     upcomingLine: "Bestanden, Kluis en Chat komen eraan.",
+    about: {
+      evi: "Je assistent in Even",
+      mail: "Al je mailboxen op één plek",
+      todo: "Taken en borden, voor jou en je team",
+      notes: "Notities, alleen of samen",
+      plan: "Al je agenda's bij elkaar",
+    } satisfies Record<AppId, string>,
+    pin: "In de balk zetten",
+    unpin: "Uit de balk halen",
+    rowFull: `Er passen ${MAX_PINNED} apps in de balk`,
+    lastPinned: "Eén app blijft in de balk",
     download: "Even voor desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
   },
@@ -249,6 +288,23 @@ export function EvenShell({
     }
   }
 
+  // The apps in the sidebar's row; the others open from the launcher.
+  const [unpinned, setUnpinned] = useState(storedUnpinned)
+  const pinned = APP_LIST.map((app) => app.id).filter(
+    (id) => !unpinned.includes(id)
+  )
+  const pin = (app: AppId, keep: boolean) => {
+    const next = keep
+      ? unpinned.filter((id) => id !== app)
+      : [...new Set([...unpinned, app])]
+    setUnpinned(next)
+    try {
+      localStorage.setItem(UNPINNED_KEY, JSON.stringify(next))
+    } catch {
+      // Back to every app in the row next time.
+    }
+  }
+
   // A place in another app, asked for from an app: its router goes there.
   const [request, setRequest] = useState<AppRequest | null>(null)
   const open = (app: string, to: string) => {
@@ -296,6 +352,7 @@ export function EvenShell({
           paths: web ? APP_PATHS : undefined,
           open,
           request,
+          pinned,
         }}
       >
         <DesktopSettingsProvider
@@ -310,7 +367,14 @@ export function EvenShell({
             <ShellSearch apps={apps} active={active} onSelectApp={select} onOpen={open}>
             <TooltipProvider delayDuration={300} skipDelayDuration={400}>
               <ShellSidebarProvider
-                foot={<SidebarFoot active={active} texts={texts} web={web} />}
+                foot={
+                  <SidebarFoot
+                    active={active}
+                    texts={texts}
+                    web={web}
+                    onPin={pin}
+                  />
+                }
               >
                 <div
                   className={cn(
@@ -427,16 +491,22 @@ function Rail({
 
 /**
  * Every Even app as a grid of tiles, from the button at the sidebar's foot: the
- * apps there are, and the ones still to come drawn in outline. The row of apps at
- * the head stays as it is (it is full with the open app's name); an app still to
- * come joins it once it is there. The line at the foot says what the tile under
- * the pointer is.
+ * apps there are, and the ones still to come drawn in outline. Each app's pin puts
+ * it in the sidebar's row or takes it out; the rest open from here. The line at
+ * the foot says what the tile under the pointer is.
  */
-function AppLauncher({ texts }: { texts: Texts }) {
+function AppLauncher({
+  texts,
+  onPin,
+}: {
+  texts: Texts
+  onPin: (app: AppId, keep: boolean) => void
+}) {
   const switcher = useAppSwitcher()
   const [open, setOpen] = useState(false)
   const [pointed, setPointed] = useState<string | null>(null)
   if (!switcher) return null
+  const pinned = switcher.pinned ?? switcher.apps.map((app) => app.id)
   const live = switcher.apps.find((app) => app.id === pointed)
   const upcoming = UPCOMING.find((app) => app.id === pointed)
   const point = (id: string | null) => () => setPointed(id)
@@ -477,62 +547,109 @@ function AppLauncher({ texts }: { texts: Texts }) {
       >
         <div className="shell-launcher-grid" onPointerLeave={point(null)}>
           {switcher.apps.map((app) => {
-            const selected = app.id === switcher.active
+            if (!isAppId(app.id)) return null
+            const id = app.id
+            const selected = id === switcher.active
+            const inRow = pinned.includes(id)
+            // The row keeps at least one app, and holds no more than fit.
+            const locked = inRow
+              ? pinned.length <= 1
+              : pinned.length >= MAX_PINNED
+            const pinLabel = inRow ? texts.unpin : texts.pin
             return (
+              <div
+                key={id}
+                className={cn(
+                  "shell-launcher-tile",
+                  selected && "is-selected",
+                  inRow && "is-pinned"
+                )}
+                onPointerEnter={point(id)}
+              >
+                <button
+                  type="button"
+                  className="shell-launcher-open"
+                  aria-label={app.name}
+                  aria-current={selected ? "page" : undefined}
+                  onFocus={point(id)}
+                  onClick={() => {
+                    switcher.onSelect(id)
+                    setOpen(false)
+                  }}
+                >
+                  <span className="shell-launcher-icon">
+                    <HugeiconsIcon
+                      icon={app.icon}
+                      strokeWidth={selected ? 2 : 1.75}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="shell-launcher-label">
+                    {app.label ?? app.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="shell-launcher-pin"
+                  aria-label={`${pinLabel}: ${app.name}`}
+                  aria-pressed={inRow}
+                  aria-disabled={locked || undefined}
+                  title={
+                    locked
+                      ? inRow
+                        ? texts.lastPinned
+                        : texts.rowFull
+                      : pinLabel
+                  }
+                  onFocus={point(id)}
+                  onClick={() => {
+                    if (!locked) onPin(id, !inRow)
+                  }}
+                >
+                  <HugeiconsIcon
+                    icon={inRow ? PinOffIcon : PinIcon}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            )
+          })}
+          {UPCOMING.map((app) => (
+            <div
+              key={app.id}
+              className="shell-launcher-tile is-upcoming"
+              onPointerEnter={point(app.id)}
+            >
               <button
-                key={app.id}
                 type="button"
-                className={cn("shell-launcher-tile", selected && "is-selected")}
-                aria-label={app.name}
-                aria-current={selected ? "page" : undefined}
-                onPointerEnter={point(app.id)}
+                className="shell-launcher-open"
+                aria-label={`${app.name}, ${texts.soon}`}
+                // Not `disabled`: it still takes focus, and the foot says what is coming.
+                aria-disabled
                 onFocus={point(app.id)}
-                onClick={() => {
-                  switcher.onSelect(app.id)
-                  setOpen(false)
-                }}
               >
                 <span className="shell-launcher-icon">
                   <HugeiconsIcon
                     icon={app.icon}
-                    strokeWidth={selected ? 2 : 1.75}
+                    strokeWidth={1.75}
                     aria-hidden="true"
                   />
                 </span>
                 <span className="shell-launcher-label">
-                  {app.label ?? app.name}
+                  {texts.upcoming[app.id].label}
                 </span>
               </button>
-            )
-          })}
-          {UPCOMING.map((app) => (
-            <button
-              key={app.id}
-              type="button"
-              className="shell-launcher-tile is-upcoming"
-              aria-label={`${app.name}, ${texts.soon}`}
-              // Not `disabled`: it still takes focus, and the foot says what is coming.
-              aria-disabled
-              onPointerEnter={point(app.id)}
-              onFocus={point(app.id)}
-            >
-              <span className="shell-launcher-icon">
-                <HugeiconsIcon
-                  icon={app.icon}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              </span>
-              <span className="shell-launcher-label">
-                {texts.upcoming[app.id].label}
-              </span>
-            </button>
+            </div>
           ))}
         </div>
         <div className="shell-launcher-foot" aria-live="polite">
-          {live ? (
+          {live && isAppId(live.id) ? (
             <>
-              <span className="shell-launcher-name">{live.name}</span>
+              <span className="shell-launcher-about">
+                <span className="shell-launcher-name">{live.name}</span>
+                <span>{texts.about[live.id]}</span>
+              </span>
               {live.shortcut && <kbd>{live.shortcut}</kbd>}
             </>
           ) : upcoming ? (
@@ -595,10 +712,12 @@ function SidebarFoot({
   active,
   texts,
   web,
+  onPin,
 }: {
   active: AppId
   texts: Texts
   web: boolean
+  onPin: (app: AppId, keep: boolean) => void
 }) {
   const settings = useSettings(active)
   const settingsHint = useShortcutHint("general.settings")
@@ -615,7 +734,7 @@ function SidebarFoot({
             side="top"
           />
         )}
-        <AppLauncher texts={texts} />
+        <AppLauncher texts={texts} onPin={onPin} />
         <Tooltip>
           <TooltipTrigger asChild>
             <button

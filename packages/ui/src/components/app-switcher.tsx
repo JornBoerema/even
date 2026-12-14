@@ -29,6 +29,33 @@ type AppSwitcherState = {
   open?: (app: string, to: string) => void
   /** The last place asked for with `open`; `n` counts, so asking twice for the same place still goes there. */
   request?: AppRequest | null
+  /**
+   * The apps the person keeps in the sidebar's row; the others open from the app
+   * launcher. Left out, the row has every app. The open app shows in the row either way.
+   */
+  pinned?: string[]
+}
+
+/** How many apps the sidebar's row holds: four icons and the open app with its name. */
+export const MAX_PINNED = 5
+
+/**
+ * The apps in the sidebar's row, in their own order: the pinned ones, and the open app
+ * if it is not among them, in place of the last pinned one when the row is full.
+ */
+export function appsInRow<T extends { id: string }>(
+  apps: T[],
+  pinned: string[] | undefined,
+  active: string
+): T[] {
+  if (!pinned) return apps
+  let row = apps.filter((app) => pinned.includes(app.id)).slice(0, MAX_PINNED)
+  if (!row.some((app) => app.id === active)) {
+    if (row.length >= MAX_PINNED) row = row.slice(0, MAX_PINNED - 1)
+    const ids = new Set([...row.map((app) => app.id), active])
+    row = apps.filter((app) => ids.has(app.id))
+  }
+  return row
 }
 
 export type AppRequest = { app: string; to: string; n: number }

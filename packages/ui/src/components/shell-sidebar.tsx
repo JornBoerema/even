@@ -10,7 +10,10 @@ import {
 import { createPortal } from "react-dom"
 import { PencilEdit02Icon, SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useAppSwitcher } from "@even/ui/components/app-switcher"
+import {
+  appsInRow,
+  useAppSwitcher,
+} from "@even/ui/components/app-switcher"
 import { EvenBrand } from "@even/ui/components/even-brand"
 import { useShellSearch } from "@even/ui/components/shell-search"
 import {
@@ -45,7 +48,7 @@ export function ShellSidebarHead({
         {children}
       </div>
     )
-  const apps = switcher.apps
+  const apps = appsInRow(switcher.apps, switcher.pinned, switcher.active)
   // Every app has a row of its own, and the one coming to the front only shows now. A
   // negative delay puts each row at the same point of the move, however late it appears;
   // long after a switch (a sidebar that loads in) it is simply over.
