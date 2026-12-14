@@ -1,14 +1,14 @@
 export type FillResult = { username: boolean; password: boolean } | { refused: "moved" | "frame" }
 
 /**
- * Runs inside the page, once, when you press Fill (chrome.scripting.executeScript):
- * it is sent there as text, so it may use nothing from outside itself.
+ * Runs inside the page (in the content script's own world), once, when you ask
+ * Even to fill in. Uses nothing from outside itself.
  *
  * It fills the sign-in fields that are visibly on the page, in the page's own top
  * frame, and only if the page is still the site the login was matched to: a page
  * that navigated in the meantime gets nothing.
  */
-export function fillLogin(expectedHost: string, username: string, password: string): FillResult {
+export function fillLogin(expectedHost: string, username: string, password: string, submit: boolean): FillResult {
   if (window.top !== window) return { refused: "frame" }
   if (location.hostname.toLowerCase().replace(/\.$/, "") !== expectedHost) return { refused: "moved" }
 
@@ -61,6 +61,15 @@ export function fillLogin(expectedHost: string, username: string, password: stri
   if (passwordField && password) {
     type(passwordField, password)
     filled.password = true
+  }
+  // "Sign in" from Even's bar also sends the form, the way pressing its own button would.
+  const form = passwordField?.form
+  if (submit && form && filled.password) {
+    const button = Array.from(form.querySelectorAll<HTMLElement>("button[type=submit], input[type=submit], button:not([type])")).find(
+      (candidate) => candidate.getBoundingClientRect().width > 8 && !(candidate as HTMLButtonElement).disabled
+    )
+    // A moment later, so the page has taken in what was typed.
+    setTimeout(() => (button ? button.click() : form.requestSubmit()), 120)
   }
   return filled
 }

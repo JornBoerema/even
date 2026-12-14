@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
 import {
   Add01Icon,
   ArrowLeft01Icon,
@@ -23,9 +23,8 @@ import { generatePassword } from "@even/vault-core/generator"
 import type { VaultItem } from "@even/vault-core/items"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
-import type { Message } from "@/background"
+import type { FillAnswer, Message } from "@/background"
 import { APP_URL } from "@/lib/config"
-import { fillLogin, type FillResult } from "@/lib/fill"
 import { api, clearSession, readSession, type Account } from "@/lib/session"
 import { add, lock, refresh, status, touch, unlock, WrongPasswordError, type Entry } from "@/lib/vault"
 import { useI18n } from "./i18n"
@@ -107,6 +106,7 @@ export function App() {
   return (
     <Vault
       entries={state.entries}
+      email={account?.email ?? ""}
       page={page}
       onEntries={(entries) => setState({ view: "open", entries })}
       onLock={() => void lock().then(() => setState({ view: "locked" }))}
@@ -126,9 +126,7 @@ function Centered({ children }: { children: ReactNode }) {
 function Gate({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
   return (
     <div className="ext-gate">
-      <span className="ext-mark" aria-hidden="true">
-        <HugeiconsIcon icon={SquareLock02Icon} strokeWidth={1.8} />
-      </span>
+      <img className="ext-mark" src="/icons/128.png" alt="" />
       <h1>{title}</h1>
       {body && <p>{body}</p>}
       {children}
@@ -194,7 +192,7 @@ function Locked({ email, onOpen }: { email: string; onOpen: (entries: Entry[]) =
           autoFocus
           autoComplete="off"
           aria-invalid={!!error || undefined}
-          className="h-9"
+          className="h-10 text-center"
           onChange={(event) => setPassword(event.target.value)}
         />
         {error && <p className="ext-error" role="alert">{error}</p>}
@@ -221,14 +219,19 @@ const searchable = (item: VaultItem) =>
     .join("\n")
     .toLowerCase()
 
+/** A colour of its own per item, always the same one. */
+const hueOf = (text: string) => Array.from(text).reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) % 360, 7)
+
 function Vault({
   entries,
+  email,
   page,
   onEntries,
   onLock,
   onSignOut,
 }: {
   entries: Entry[]
+  email: string
   page: Page
   onEntries: (entries: Entry[]) => void
   onLock: () => void
@@ -265,24 +268,15 @@ function Vault({
     if (!page || entry.item?.type !== "login") return
     if (!fitOf(entry)) return setNotice(t.item.otherSite)
     if (!safeToFill(page.url)) return setNotice(t.item.notSecure)
-    let result: FillResult | undefined
-    try {
-      const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: page.tabId },
-        func: fillLogin,
-        args: [page.host, entry.item.username, entry.item.password],
-      })
-      result = frame?.result as FillResult | undefined
-    } catch {
-      return setNotice(t.item.cantReach)
-    }
-    if (!result) return setNotice(t.item.cantReach)
+    // The background decides once more, on what the browser says the page is.
+    const answer = (await send({ type: "fill", itemId: entry.id, tabId: page.tabId, submit: false }).catch(() => undefined)) as FillAnswer | undefined
+    if (!answer) return setNotice(t.item.cantReach)
+    if (!answer.ok)
+      return setNotice(answer.reason === "other-site" ? t.item.moved : answer.reason === "not-secure" ? t.item.notSecure : t.item.cantReach)
+    const result = answer.result
     if ("refused" in result) return setNotice(result.refused === "moved" ? t.item.moved : t.item.cantReach)
     if (!result.username && !result.password) return setNotice(t.item.noFields)
-    // The code for the next step is ready to paste.
-    const totp = parseTotp(entry.item.totp)
-    if (totp) {
-      await copy(totpCode(totp).code)
+    if (answer.codeCopied) {
       setNotice(t.item.codeCopied)
       return void setTimeout(() => window.close(), 1400)
     }
@@ -325,7 +319,7 @@ function Vault({
         </span>
       </button>
       {fitOf(entry) && (
-        <Button size="sm" className="ext-row-fill" onClick={() => void fill(entry)}>
+        <Button size="sm" className="ext-row-fill ext-fill" onClick={() => void fill(entry)}>
           {t.item.fill}
         </Button>
       )}
@@ -348,20 +342,21 @@ function Vault({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <IconButton label={t.list.openEven} icon={LinkSquare02Icon} onClick={() => openTab(`${APP_URL}/passwords`)} />
-        <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
-        <IconButton label={t.list.signOut} icon={Logout03Icon} onClick={onSignOut} />
       </header>
       {notice && <p className="ext-notice" role="status">{notice}</p>}
       <div className="ext-scroll">
         {page && !words.length && (
           <section>
-            <h2>{t.list.thisSite(page.host)}</h2>
-            {here.length ? <ul>{here.map(row)}</ul> : <p className="ext-empty">{t.list.noneForSite}</p>}
-            <button type="button" className="ext-add" onClick={() => setAdding(true)}>
-              <HugeiconsIcon icon={Add01Icon} strokeWidth={2} aria-hidden="true" />
-              {t.list.add}
-            </button>
+            <h2>{t.list.thisSite(page.host.replace(/^www\./, ""))}</h2>
+            <div className="ext-site">
+              {here.length > 0 && <ul>{here.map(row)}</ul>}
+              <button type="button" className="ext-add" onClick={() => setAdding(true)}>
+                <span aria-hidden="true">
+                  <HugeiconsIcon icon={Add01Icon} strokeWidth={2} />
+                </span>
+                {here.length ? t.list.add : t.list.addFirst}
+              </button>
+            </div>
           </section>
         )}
         {words.length > 0 && found.length === 0 && <p className="ext-empty is-center">{t.list.noResults}</p>}
@@ -373,13 +368,21 @@ function Vault({
         )}
         {entries.length === 0 && !page && <p className="ext-empty is-center">{t.list.empty}</p>}
       </div>
+      <footer className="ext-foot">
+        <span className="ext-foot-who" title={email}>
+          {email}
+        </span>
+        <IconButton label={t.list.openEven} icon={LinkSquare02Icon} onClick={() => openTab(`${APP_URL}/passwords`)} />
+        <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
+        <IconButton label={t.list.signOut} icon={Logout03Icon} onClick={onSignOut} />
+      </footer>
     </div>
   )
 }
 
 function Avatar({ item }: { item: VaultItem | null }) {
   return (
-    <span className="ext-avatar" aria-hidden="true">
+    <span className="ext-avatar" aria-hidden="true" style={{ "--hue": hueOf(item?.title ?? "") } as CSSProperties}>
       {item?.type === "login" && item.title ? item.title.trim().charAt(0).toUpperCase() : <HugeiconsIcon icon={TYPE_ICONS[item?.type ?? "note"]} strokeWidth={2} />}
     </span>
   )
@@ -473,7 +476,7 @@ function Detail({
         <Avatar item={item} />
         <span className="ext-detail-title">{item ? item.title || t.list.untitled : t.list.unreadable}</span>
         {item?.type === "login" && canFill && (
-          <Button size="sm" onClick={onFill}>
+          <Button size="sm" className="ext-fill" onClick={onFill}>
             {t.item.fill}
           </Button>
         )}
@@ -557,7 +560,7 @@ function AddLogin({ page, onCancel, onSaved }: { page: NonNullable<Page>; onCanc
       <header className="ext-bar">
         <IconButton label={t.add.cancel} icon={ArrowLeft01Icon} onClick={onCancel} />
         <span className="ext-detail-title">{t.add.title}</span>
-        <Button type="submit" size="sm" disabled={busy || !title.trim()}>
+        <Button type="submit" size="sm" className="ext-fill" disabled={busy || !title.trim()}>
           {busy && <Spinner />}
           {t.add.save}
         </Button>

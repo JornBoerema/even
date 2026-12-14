@@ -2,10 +2,15 @@
 @import "@even/ui/globals.css";
 @source "../";
 
+/* In the dark the app's sidebars use this brighter orange; the popup is that small a surface. */
+.dark {
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+}
+
 html,
 body {
-  width: 380px;
-  min-height: 220px;
+  width: 372px;
   background: var(--background);
   color: var(--foreground);
   font-size: 14px;
@@ -13,7 +18,7 @@ body {
 #root {
   display: flex;
   flex-direction: column;
-  max-height: 560px;
+  max-height: 580px;
 }
 .ext-center {
   display: flex;
@@ -21,38 +26,36 @@ body {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 220px;
+  min-height: 200px;
   padding: 24px;
   color: var(--muted-foreground);
   font-size: 13.5px;
   text-align: center;
 }
+
+/* Signing in, no vault yet, locked. */
 .ext-gate {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px 22px 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 34px 28px 28px;
+  text-align: center;
 }
 .ext-mark {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 8px;
-  border-radius: 10px;
-  background: color-mix(in oklch, var(--primary) 12%, transparent);
-  color: var(--primary);
-}
-.ext-mark > svg {
-  width: 19px;
-  height: 19px;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px -6px color-mix(in oklch, var(--primary) 55%, transparent);
 }
 .ext-gate > h1 {
   font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 .ext-gate > p {
+  max-width: 290px;
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.5;
@@ -61,19 +64,34 @@ body {
 }
 .ext-gate > button,
 .ext-gate > .ext-form {
-  margin-top: 10px;
+  width: 100%;
+  margin-top: 16px;
+}
+.ext-gate button {
+  height: 40px;
+  border-radius: 11px;
+  font-weight: 600;
 }
 .ext-form {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.ext-form input {
+  border-radius: 11px;
+}
 .ext-form > label {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12.5px;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
   font-weight: 500;
+  text-align: left;
+}
+.ext-form > label input {
+  height: 38px;
+  color: var(--foreground);
 }
 .ext-password {
   display: flex;
@@ -86,37 +104,38 @@ body {
   line-height: 1.45;
 }
 
+/* The open vault. */
 .ext-vault {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: 560px;
+  max-height: 580px;
 }
 .ext-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 10px 10px 8px;
-  border-bottom: 1px solid var(--border);
+  gap: 6px;
+  padding: 12px 12px 6px;
 }
 .ext-search {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 30px;
-  margin-right: 4px;
-  padding: 0 10px;
-  border-radius: 8px;
+  gap: 9px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
   background: color-mix(in oklch, var(--foreground) 6%, transparent);
   color: var(--muted-foreground);
+  transition: background 120ms, box-shadow 120ms;
 }
 .ext-search:focus-within {
-  outline: 2px solid color-mix(in oklch, var(--ring) 50%, transparent);
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--primary) 70%, transparent);
 }
 .ext-search > svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 .ext-search > input {
@@ -125,7 +144,10 @@ body {
   background: none;
   outline: none;
   color: var(--foreground);
-  font-size: 13.5px;
+  font-size: 14px;
+}
+.ext-search > input::placeholder {
+  color: var(--muted-foreground);
 }
 .ext-search > input::-webkit-search-cancel-button {
   appearance: none;
@@ -134,17 +156,25 @@ body {
   flex: 1;
   min-width: 0;
   margin-left: 4px;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ext-fill {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
 .ext-notice {
-  margin: 8px 10px 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  margin: 6px 12px 0;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
   font-size: 12.5px;
   line-height: 1.45;
   text-wrap: pretty;
@@ -154,73 +184,98 @@ body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 8px 10px;
+  padding: 0 12px 12px;
 }
 .ext-scroll.ext-form {
-  padding: 12px 14px 16px;
+  padding: 8px 14px 18px;
+  gap: 12px;
 }
 .ext-scroll h2 {
-  padding: 8px 8px 4px;
+  padding: 12px 4px 7px;
   color: var(--muted-foreground);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
+}
+/* The site in front: set apart as one block. */
+.ext-site {
+  padding: 4px;
+  border-radius: 15px;
+  background: color-mix(in oklch, var(--foreground) 4.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 5%, transparent);
 }
 .ext-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 6px;
-  border-radius: 8px;
+  padding-right: 8px;
+  border-radius: 11px;
+  transition: background 100ms;
 }
 .ext-row:hover,
 .ext-row:focus-within {
-  background: var(--muted);
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+section > ul > .ext-row {
+  margin: 0 -4px;
 }
 .ext-row-open {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: 11px;
   text-align: left;
   outline: none;
 }
 .ext-row-open:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ring);
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent);
 }
 .ext-avatar {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: oklch(0.94 0.045 var(--hue, 60));
+  color: oklch(0.42 0.11 var(--hue, 60));
+  font-size: 14px;
+  font-weight: 650;
+}
+.dark .ext-avatar {
+  background: oklch(0.34 0.055 var(--hue, 60));
+  color: oklch(0.9 0.07 var(--hue, 60));
+}
+.ext-bar > .ext-avatar {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  background: color-mix(in oklch, var(--foreground) 8%, transparent);
-  color: var(--muted-foreground);
-  font-size: 12.5px;
-  font-weight: 600;
+  margin-left: 2px;
+  border-radius: 8px;
+  font-size: 12px;
 }
 .ext-avatar > svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .ext-row-text {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 .ext-row-title {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 550;
+  letter-spacing: -0.005em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ext-row-sub {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -231,45 +286,77 @@ body {
   font-size: 12.5px;
 }
 .ext-empty.is-center {
-  padding: 28px 8px;
+  padding: 32px 8px;
   text-align: center;
 }
 .ext-add {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   width: 100%;
-  margin-top: 2px;
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: 11px;
   color: var(--muted-foreground);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
+  transition: background 100ms, color 100ms;
 }
 .ext-add:hover {
-  background: var(--muted);
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
   color: var(--foreground);
 }
 .ext-add:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent);
 }
-.ext-add > svg {
-  width: 14px;
-  height: 14px;
-  margin: 0 7px;
+.ext-add > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in oklch, var(--foreground) 22%, transparent);
 }
+.ext-add svg {
+  width: 15px;
+  height: 15px;
+}
+.ext-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 8px 7px 16px;
+  border-top: 1px solid var(--border);
+}
+.ext-foot-who {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-foot button {
+  color: var(--muted-foreground);
+}
+.ext-foot button:hover {
+  color: var(--foreground);
+}
+
+/* One item. */
 .ext-hint {
-  margin: 4px 6px 8px;
+  margin: 6px 4px 10px;
   color: var(--muted-foreground);
   font-size: 12.5px;
   line-height: 1.45;
   text-wrap: pretty;
 }
 .ext-lines {
-  margin: 4px 2px;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px var(--border);
+  margin-top: 6px;
+  border-radius: 13px;
+  background: color-mix(in oklch, var(--foreground) 4.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 5%, transparent);
 }
 .ext-lines:empty {
   display: none;
@@ -278,17 +365,17 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 42px;
-  padding: 5px 6px 5px 12px;
+  min-height: 44px;
+  padding: 5px 6px 5px 13px;
 }
 .ext-line + .ext-line {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in oklch, var(--foreground) 7%, transparent);
 }
 .ext-line-label {
   flex-shrink: 0;
-  width: 104px;
+  width: 108px;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .ext-line-value {
   flex: 1;
@@ -309,10 +396,7 @@ body {
   color: var(--destructive);
 }
 .ext-notes {
-  padding: 8px 8px 0;
-}
-.ext-notes > h2 {
-  padding: 0 0 4px;
+  padding: 4px 4px 0;
 }
 .ext-notes > p {
   font-size: 13px;

@@ -2,11 +2,17 @@
  * The extension's manifest, written into the build by vite.config.ts.
  *
  * What it may do is kept as small as the job allows:
- * - no content script and no access to "all sites": a page is only touched when
- *   you press Fill, through activeTab, and only the tab in front;
- * - the only host it may call is the Even API;
+ * - one small content script (src/content.ts) that looks for sign-in fields and
+ *   shows Even's bar above the page. It never holds anything from the vault
+ *   until you press the button, and then only the one login for that very site;
+ * - the bar itself is a page of the extension in a frame (pill.html): the site
+ *   around it can neither read it nor press its button;
+ * - the only host the extension may call is the Even API;
  * - its own pages may load nothing from anywhere else (content_security_policy).
  */
+
+/** Where the bar may show: secure sites, and this computer itself. */
+const SITES = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
 
 /** Pins the id of a build loaded from disk (packages/auth/src/extension.ts). A public key; the store gives its own. */
 const DEV_KEY =
@@ -30,8 +36,11 @@ export function manifest({ version, apiUrl, store }: { version: string; apiUrl: 
         description: "Open Even",
       },
     },
-    permissions: ["storage", "activeTab", "scripting", "identity", "alarms", "offscreen", "clipboardWrite"],
+    // tabs: to know which site a tab shows, so a login is only ever offered on its own site.
+    permissions: ["storage", "tabs", "activeTab", "scripting", "identity", "alarms", "offscreen", "clipboardWrite"],
     host_permissions: [`${api}/*`],
+    content_scripts: [{ matches: SITES, js: ["content.js"], run_at: "document_idle" }],
+    web_accessible_resources: [{ resources: ["pill.html", "assets/*", "icons/*"], matches: SITES }],
     content_security_policy: {
       extension_pages: [
         "default-src 'self'",
@@ -42,7 +51,8 @@ export function manifest({ version, apiUrl, store }: { version: string; apiUrl: 
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        "frame-ancestors 'none'",
+        // Only pill.html can be reached from a site at all (web_accessible_resources).
+        "frame-ancestors https: http://localhost:* http://127.0.0.1:*",
       ].join("; "),
     },
   }

@@ -82,6 +82,9 @@ function openAll(open: Open): Entry[] {
   return entries.filter((entry) => entry.deletedAt === null)
 }
 
+/** The items of an open vault straight from memory; null when it is locked. */
+export const openEntries = () => current().then((open) => (open ? openAll(open) : null))
+
 export type VaultStatus = { status: "none" } | { status: "locked" } | { status: "open"; entries: Entry[] }
 
 /** What the popup shows first: straight from memory when the vault is open. */

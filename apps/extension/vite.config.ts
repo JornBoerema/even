@@ -46,10 +46,13 @@ export default defineConfig(({ mode }) => {
         input: {
           popup: resolve(import.meta.dirname, "popup.html"),
           offscreen: resolve(import.meta.dirname, "offscreen.html"),
+          pill: resolve(import.meta.dirname, "pill.html"),
+          // Runs in web pages as a plain script: it must stay one file, importing only fill.ts.
+          content: resolve(import.meta.dirname, "src/content.ts"),
           background: resolve(import.meta.dirname, "src/background.ts"),
         },
         output: {
-          entryFileNames: (chunk) => (chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js"),
+          entryFileNames: (chunk) => (chunk.name === "background" || chunk.name === "content" ? `${chunk.name}.js` : "assets/[name]-[hash].js"),
         },
       },
     },
