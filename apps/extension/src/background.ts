@@ -3,7 +3,7 @@ import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { API_URL, APP_URL, CLIENT, CLIPBOARD_SECONDS } from "./lib/config"
 import type { FillResult } from "./lib/fill"
 import { writeSession, type Account } from "./lib/session"
-import { add, change, lockIfIdle, openEntries, refresh, touch } from "./lib/vault"
+import { add, change, lockedVault, lockIfIdle, openEntries, refresh, touch } from "./lib/vault"
 
 /**
  * The extension's background. It signs in, locks an unused vault, clears the
@@ -37,6 +37,8 @@ export type Message =
   /** Fill a login in; `tabId` from the popup, the bar's own tab otherwise. */
   | { type: "fill"; itemId: string; tabId?: number; submit: boolean }
   | { type: "pill-items" }
+  /** The bar of a locked vault asks for the popup, where the master password is typed. */
+  | { type: "open-popup" }
   | { type: "offer-save" }
   | { type: "offer-dismiss" }
   | { type: "pill-resize"; height: number }
@@ -247,6 +249,23 @@ async function saveOffer(tabId: number) {
 
 chrome.tabs.onRemoved.addListener((tabId) => void dropOffer(tabId))
 
+/** The popup, as if its button in the toolbar was pressed; in a window of its own where the browser won't. */
+async function openPopup(windowId: number | undefined) {
+  try {
+    await chrome.action.openPopup(windowId === undefined ? undefined : { windowId })
+  } catch {
+    await chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: 380, height: 600 }).catch(() => {})
+  }
+}
+
+// The vault opened or locked: pages that are open look again at which bar they show.
+chrome.storage.session.onChanged.addListener((changes) => {
+  if (!("keys" in changes)) return
+  void chrome.tabs.query({ active: true }).then((tabs) => {
+    for (const tab of tabs) if (tab.id !== undefined) void chrome.tabs.sendMessage(tab.id, { type: "even-recheck" }, { frameId: 0 }).catch(() => {})
+  })
+})
+
 const OWN = chrome.runtime.getURL("")
 const toPage = (tabId: number, message: unknown) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {})
 
@@ -267,7 +286,10 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
       return answer(
         offerFor(tabId).then(async (offer) => {
           if (offer) return { show: "offer" }
-          return { show: fields && (await loginsFor(url)).length > 0 ? "logins" : null }
+          if (!fields || !safeToFill(url)) return { show: null }
+          if ((await loginsFor(url)).length > 0) return { show: "logins" }
+          // A locked vault can't tell whether it has a login for this site: it offers to be opened.
+          return { show: (await lockedVault()) ? "locked" : null }
         })
       )
     }
@@ -293,11 +315,13 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   if (tabId === undefined) return
   if (message.type === "pill-items")
     return answer(
-      Promise.all([offerFor(tabId), loginsFor(sender.tab?.url)]).then(([offer, logins]) => ({
+      Promise.all([offerFor(tabId), loginsFor(sender.tab?.url)]).then(async ([offer, logins]) => ({
+        locked: !offer && !logins.length && (await lockedVault()),
         offer: offer ? ({ kind: offer.kind, host: offer.host, username: offer.username } satisfies PillOffer) : null,
         items: logins.map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
       }))
     )
+  if (message.type === "open-popup") return void openPopup(sender.tab?.windowId)
   if (message.type === "offer-save") return answer(saveOffer(tabId).catch(() => ({ ok: false })))
   if (message.type === "offer-dismiss") return void dropOffer(tabId)
   if (message.type === "pill-resize") return void toPage(tabId, { type: "even-pill-size", height: Math.min(Math.max(Number(message.height) || 0, 0), 420) })

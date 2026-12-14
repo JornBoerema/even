@@ -72,6 +72,8 @@ const parts = [
   ...(trigger ? ["Trigger.dev tasks"] : []),
   ...web,
   ...(desktop ? [`Even ${desktop}`] : []),
+  // Its zip is built by every release; counted here so a change to it alone can go out.
+  ...(affected.includes("@even/extension") ? ["the browser extension"] : []),
 ]
 if (!parts.length) fail(`Nothing changed since ${base}. Nothing to put live.`)
 

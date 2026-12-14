@@ -16,7 +16,7 @@ export async function readSession(): Promise<{ token: string; account: Account }
 export const writeSession = (token: string, account: Account) => chrome.storage.local.set({ token, account })
 
 export async function clearSession() {
-  await chrome.storage.local.remove(["token", "account"])
+  await chrome.storage.local.remove(["token", "account", "hasVault"])
   await chrome.storage.session.clear()
 }
 

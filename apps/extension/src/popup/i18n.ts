@@ -33,6 +33,9 @@ const en = {
     lock: "Lock vault",
     menu: "More",
     openEven: "Open Even",
+    standard: "Default password manager",
+    standardBody: "Chrome stops offering to save passwords itself",
+    standardFixed: "Set by your organisation or another extension",
     signOut: "Sign out",
   },
   item: {
@@ -107,6 +110,9 @@ const nl: typeof en = {
     lock: "Kluis vergrendelen",
     menu: "Meer",
     openEven: "Even openen",
+    standard: "Standaard wachtwoordmanager",
+    standardBody: "Chrome biedt zelf niet meer aan wachtwoorden te bewaren",
+    standardFixed: "Vastgezet door je organisatie of een andere extensie",
     signOut: "Uitloggen",
   },
   item: {

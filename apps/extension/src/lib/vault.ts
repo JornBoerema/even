@@ -104,6 +104,7 @@ async function unlockViaDesktop(force: boolean): Promise<Open | null> {
     // You may have pressed lock while this was under way.
     if (((await chrome.storage.session.get("stayLocked")) as { stayLocked?: boolean }).stayLocked) return null
     const open: Open = { userId: payload.userId, vaultKeys: payload.vaultKeys, viaDesktop: true, lastUse: Date.now(), sealed: items }
+    await chrome.storage.local.set({ hasVault: true })
     await chrome.storage.session.set({
       keys: { userId: open.userId, vaultKeys: open.vaultKeys, viaDesktop: true },
       sealed: items,
@@ -171,7 +172,18 @@ export async function status(): Promise<VaultStatus> {
   const open = await currentOrDesktop(true)
   if (open) return { status: "open", entries: openAll(open) }
   const account = await api<AccountState>("/api/vault/account")
+  await chrome.storage.local.set({ hasVault: account.exists })
   return { status: account.exists ? "locked" : "none" }
+}
+
+/**
+ * Whether there is a vault here to unlock: signed in, with a vault, locked now.
+ * Known without asking the API: kept from the last time the popup looked or the
+ * vault was opened. That there is a vault is no secret; it goes when you sign out.
+ */
+export async function lockedVault() {
+  if (!(await readSession()) || (await currentOrDesktop(false))) return false
+  return ((await chrome.storage.local.get("hasVault")) as { hasVault?: boolean }).hasVault === true
 }
 
 /** Reads the items again from the API; answers null when the vault locked meanwhile. */
@@ -213,6 +225,7 @@ export async function unlock(password: string) {
     const { items } = await api<{ items: SealedItem[] }>("/api/vault/items")
     const open = { userId, vaultKeys, lastUse: Date.now(), sealed: items }
     await chrome.storage.session.remove("stayLocked")
+    await chrome.storage.local.set({ hasVault: true })
     await chrome.storage.session.set({ keys: { userId, vaultKeys }, sealed: items, lastUse: open.lastUse })
     return openAll(open)
   } catch (error) {

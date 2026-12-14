@@ -5,7 +5,8 @@ import type { FillAnswer, Message, PillItem, PillOffer } from "@/background"
  * Even's bar above a sign-in page. A page of the extension, shown in a frame by
  * content.ts: the site around it can't read it or press its button. It shows which
  * login fits (never the password) and asks the background to fill it in. After
- * signing in with a login the vault doesn't have, it offers to save that one.
+ * signing in with a login the vault doesn't have, it offers to save that one. For
+ * a locked vault it only offers to unlock.
  */
 
 const nl = navigator.language.toLowerCase().startsWith("nl")
@@ -24,6 +25,9 @@ const t = nl
       update: "Bijwerken",
       saved: "Bewaard in je kluis",
       saveFailed: "Bewaren is niet gelukt",
+      lockedTitle: "Kluis op slot",
+      lockedBody: "Open om in te loggen",
+      unlock: "Ontgrendelen",
     }
   : {
       signIn: "Sign in",
@@ -39,6 +43,9 @@ const t = nl
       update: "Update",
       saved: "Saved in your vault",
       saveFailed: "Couldn't save",
+      lockedTitle: "Vault is locked",
+      lockedBody: "Open it to sign in",
+      unlock: "Unlock",
     }
 
 const send = <T>(message: Message) => chrome.runtime.sendMessage(message) as Promise<T | undefined>
@@ -73,6 +80,7 @@ function avatar(item: PillItem) {
 }
 
 let offer: PillOffer | null = null
+let locked = false
 let items: PillItem[] = []
 let chosen = 0
 let listOpen = false
@@ -162,10 +170,28 @@ function renderOffer(offer: PillOffer) {
   root.append(bar)
 }
 
+/** The vault is locked: it may have a login for this site. Its button brings the popup, for the master password. */
+function renderLocked() {
+  const bar = el("div", "bar")
+  const who = el("div", "who")
+  const mark = el("img", "avatar is-even")
+  mark.src = "/icons/128.png"
+  mark.alt = ""
+  const text = el("span", "text")
+  text.append(el("span", "title", t.lockedTitle), el("span", "sub", t.lockedBody))
+  who.append(mark, text)
+  const go = el("button", "go", t.unlock)
+  go.type = "button"
+  go.addEventListener("click", () => void send({ type: "open-popup" }))
+  bar.append(who, go, closeButton(() => close(true)))
+  root.append(bar)
+}
+
 function render() {
   const item = items[chosen]
   root.replaceChildren()
   if (offer) return renderOffer(offer)
+  if (locked) return renderLocked()
   if (!item) return
   const several = items.length > 1
 
@@ -224,8 +250,9 @@ function render() {
 new ResizeObserver(() => void send({ type: "pill-resize", height: Math.ceil(root.getBoundingClientRect().height) })).observe(root)
 document.addEventListener("keydown", (event) => event.key === "Escape" && close(true))
 
-const answer = await send<{ items: PillItem[]; offer: PillOffer | null }>({ type: "pill-items" }).catch(() => undefined)
+const answer = await send<{ items: PillItem[]; offer: PillOffer | null; locked: boolean }>({ type: "pill-items" }).catch(() => undefined)
 items = answer?.items ?? []
 offer = answer?.offer ?? null
-if (offer || items.length) render()
+locked = answer?.locked === true
+if (offer || items.length || locked) render()
 else close(false)

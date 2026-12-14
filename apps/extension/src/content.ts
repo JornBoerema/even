@@ -3,7 +3,8 @@ import { fillLogin } from "./lib/fill"
 
 /**
  * The one script Even runs inside web pages. It looks for sign-in fields; when the
- * vault holds a login for the site, it puts Even's bar above the page.
+ * vault holds a login for the site, or is locked and may hold one, it puts Even's
+ * bar above the page.
  *
  * It knows nothing from the vault. The bar is a page of the extension in a frame
  * (pill.html), which the site can neither read nor press. Only when its button is
@@ -21,7 +22,7 @@ import { fillLogin } from "./lib/fill"
 
   let host: HTMLElement | null = null
   let frame: HTMLIFrameElement | null = null
-  /** Which bar is up: the site's logins, or an offer to save one. */
+  /** Which bar is up: the site's logins, an offer to save one, or a locked vault's offer to open. */
   let mode: string | null = null
   /** The bar you closed on this page; the other kind may still come. */
   let dismissed: string | null = null
@@ -84,6 +85,7 @@ import { fillLogin } from "./lib/fill"
 
   chrome.runtime.onMessage.addListener((message: { type?: string; height?: number; dismiss?: boolean }, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return
+    if (message.type === "even-recheck") void check(true)
     if (message.type === "even-pill-size" && frame) frame.style.height = `${Number(message.height) || 0}px`
     if (message.type === "even-pill-close") {
       if (message.dismiss === true) dismissed = mode

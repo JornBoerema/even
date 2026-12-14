@@ -18,6 +18,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { Input } from "@even/ui/components/input"
 import { Spinner } from "@even/ui/components/spinner"
+import { Switch } from "@even/ui/components/switch"
 import { cn } from "@even/ui/lib/utils"
 import { generatePassword } from "@even/vault-core/generator"
 import type { VaultItem } from "@even/vault-core/items"
@@ -368,6 +369,7 @@ function Vault({
         )}
         {entries.length === 0 && !page && <p className="ext-empty is-center">{t.list.empty}</p>}
       </div>
+      <Standard />
       <footer className="ext-foot">
         <span className="ext-foot-who" title={email}>
           {email}
@@ -376,6 +378,43 @@ function Vault({
         <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
         <IconButton label={t.list.signOut} icon={Logout03Icon} onClick={onSignOut} />
       </footer>
+    </div>
+  )
+}
+
+/**
+ * Even as the browser's password manager: the browser's own stops offering to save
+ * passwords, so only Even asks. Switching it off gives the browser's setting back.
+ */
+function Standard() {
+  const { t } = useI18n()
+  const id = useId()
+  const setting = chrome.privacy.services.passwordSavingEnabled
+  const [state, setState] = useState<{ on: boolean; fixed: boolean } | null>(null)
+  const read = useCallback(
+    () =>
+      setting.get({}).then(({ value, levelOfControl }) =>
+        setState({
+          on: levelOfControl === "controlled_by_this_extension" && value === false,
+          fixed: levelOfControl === "not_controllable" || levelOfControl === "controlled_by_other_extensions",
+        })
+      ),
+    [setting]
+  )
+  useEffect(() => void read().catch(() => {}), [read])
+  if (!state) return null
+  return (
+    <div className="ext-standard">
+      <div>
+        <span id={id}>{t.list.standard}</span>
+        <small>{state.fixed ? t.list.standardFixed : t.list.standardBody}</small>
+      </div>
+      <Switch
+        aria-labelledby={id}
+        checked={state.on}
+        disabled={state.fixed}
+        onCheckedChange={(next) => void (next ? setting.set({ value: false }) : setting.clear({})).then(read, read)}
+      />
     </div>
   )
 }
