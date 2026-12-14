@@ -280,6 +280,10 @@ a.todo-mail:focus-visible {
 .task-menu {
   opacity: 0;
 }
+/* The date button sits right against the menu, as one pair. */
+.task-plan {
+  margin-right: -12px;
+}
 .todo-row:hover .task-menu,
 .todo-row:focus-within .task-menu,
 .task-menu[data-state="open"] {

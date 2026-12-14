@@ -740,9 +740,9 @@ function TodoRow({
           </div>
         )}
       </div>
-      {!todo.dueOn && !disabled && (
+      {!todo.dueOn && !todo.completed && !disabled && (
         <SchedulePopover todo={todo} run={run} canRemind={canRemind} align="end">
-          <Button variant="ghost" size="icon" className="task-menu" aria-label={st.planFor(todo.title)} title={st.plan}>
+          <Button variant="ghost" size="icon" className="task-menu task-plan" aria-label={st.planFor(todo.title)} title={st.plan}>
             <CalendarIcon />
           </Button>
         </SchedulePopover>
