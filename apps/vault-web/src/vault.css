@@ -217,6 +217,9 @@
   align-self: flex-start;
   margin-top: -4px;
 }
+.vault-link.is-generate {
+  margin: -2px 0 2px -6px;
+}
 .vault-link > svg {
   width: 14px;
   height: 14px;
@@ -235,6 +238,25 @@
   letter-spacing: 0.06em;
   text-align: center;
   user-select: all;
+}
+.vault-passphrase {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed color-mix(in oklch, var(--foreground) 22%, transparent);
+  background: color-mix(in oklch, var(--foreground) 3%, transparent);
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+  font-size: 14px;
+  font-weight: 500;
+  user-select: all;
+}
+/* The hyphen stays with the word before it when the line breaks. */
+.vault-passphrase > span:not(:last-child)::after {
+  content: "-";
+  padding: 0 1px;
+  color: var(--muted-foreground);
 }
 .vault-recovery-actions {
   display: grid;

@@ -18,6 +18,8 @@ import {
 import { formatRecoveryKey, newRecoverySecret, parseRecoveryKey } from "../src/recovery"
 import { open, seal, SealError } from "../src/seal"
 import { parseTotp, totpCode } from "../src/totp"
+import { generatePassphrase, passphraseBits } from "../src/passphrase"
+import { WORDS } from "../src/wordlist"
 
 const key = (fill: number) => new Uint8Array(32).fill(fill)
 const latin1 = (bytes: Uint8Array) => String.fromCharCode(...bytes)
@@ -207,6 +209,20 @@ describe("generator", () => {
     for (let i = 0; i < 70000; i++) counts[randomBelow(7)]++
     for (const count of counts) expect(Math.abs(count - 10000)).toBeLessThan(600)
     expect(generatorBits(GENERATOR_DEFAULTS)).toBeGreaterThan(128)
+  })
+})
+
+describe("passphrase", () => {
+  it("draws words from the list", () => {
+    expect(new Set(WORDS).size).toBe(7772)
+    const phrase = generatePassphrase()
+    const words = phrase.split("-")
+    expect(words).toHaveLength(5)
+    for (const word of words) expect(WORDS).toContain(word)
+    expect(generatePassphrase()).not.toBe(phrase)
+    expect(generatePassphrase(6).split("-")).toHaveLength(6)
+    expect(passphraseBits(5)).toBe(64)
+    expect(() => generatePassphrase(2)).toThrow()
   })
 })
 

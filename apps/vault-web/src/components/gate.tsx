@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react"
-import { Copy01Icon, Download04Icon, PrinterIcon, SquareLock02Icon, ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons"
+import { Copy01Icon, Download04Icon, MagicWand01Icon, PrinterIcon, SquareLock02Icon, ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 import { Button } from "@even/ui/components/button"
@@ -39,6 +39,8 @@ export function SecretInput({
   autoComplete = "off",
   invalid,
   mono,
+  shown: shownProp,
+  onShownChange,
 }: {
   value: string
   onChange: (value: string) => void
@@ -47,9 +49,14 @@ export function SecretInput({
   autoComplete?: string
   invalid?: boolean
   mono?: boolean
+  /** Whether the value is readable; kept here unless the parent takes it over. */
+  shown?: boolean
+  onShownChange?: (shown: boolean) => void
 }) {
   const { t } = useI18n()
-  const [shown, setShown] = useState(false)
+  const [own, setOwn] = useState(false)
+  const shown = shownProp ?? own
+  const setShown = onShownChange ?? setOwn
   const id = useId()
   return (
     <div className="vault-field">
@@ -111,10 +118,38 @@ export function NewPasswordFields({
 }) {
   const { t } = useI18n()
   const mismatch = repeat.length > 0 && repeat !== password
+  const [shown, setShown] = useState(false)
+  // The passphrase that was made here, while it is still the one in the field.
+  const [made, setMade] = useState("")
+  const generated = made !== "" && made === password
+  const generate = async () => {
+    // The wordlist only loads for whoever asks for a passphrase.
+    const { generatePassphrase } = await import("@even/vault-core/passphrase")
+    const phrase = generatePassphrase()
+    setMade(phrase)
+    onPassword(phrase)
+    // It is typed again below, never copied there: typing it is the first step to knowing it.
+    onRepeat("")
+  }
   return (
     <>
-      <SecretInput label={labels.password} value={password} onChange={onPassword} autoFocus={autoFocus} autoComplete="new-password" />
+      <SecretInput label={labels.password} value={password} onChange={onPassword} autoFocus={autoFocus} autoComplete="new-password" shown={shown} onShownChange={setShown} mono />
       <Strength password={password} />
+      {generated && (
+        <>
+          {/* Shown whole and readable, whatever the field above does: it has to be read to be remembered. */}
+          <div className="vault-passphrase" translate="no">
+            {made.split("-").map((word, index) => (
+              <span key={index}>{word}</span>
+            ))}
+          </div>
+          <p className="vault-hint">{t.setup.generated}</p>
+        </>
+      )}
+      <button type="button" className="vault-link is-start is-generate" onClick={generate}>
+        <HugeiconsIcon icon={MagicWand01Icon} strokeWidth={2} aria-hidden="true" />
+        {generated ? t.setup.again : t.setup.generate}
+      </button>
       <SecretInput label={labels.repeat} value={repeat} onChange={onRepeat} autoComplete="new-password" invalid={mismatch} />
       {mismatch && <p className="vault-error">{t.setup.mismatch}</p>}
     </>
