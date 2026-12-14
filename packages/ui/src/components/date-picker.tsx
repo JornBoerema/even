@@ -69,9 +69,12 @@ function DatePicker({
   )
 }
 
-/** A month to pick a day from, Monday first; arrow keys move the day, Enter picks it. */
+/** A month to pick a day from, Monday first; arrow keys move the day, Enter picks it. An empty value starts at today. */
 function MonthGrid({ value, locale, onPick }: { value: string; locale?: string; onPick: (day: string) => void }) {
-  const [focus, setFocus] = React.useState(value)
+  const [focus, setFocus] = React.useState(value || keyOf(new Date()))
+  React.useEffect(() => {
+    if (value) setFocus(value)
+  }, [value])
   const focused = fromKey(focus)
   const first = new Date(focused.getFullYear(), focused.getMonth(), 1)
   const start = new Date(first)
@@ -326,4 +329,4 @@ function TimePicker({
   )
 }
 
-export { DatePicker, TimePicker, parseTime }
+export { DatePicker, MonthGrid, TimePicker, parseTime }

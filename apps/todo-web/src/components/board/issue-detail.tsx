@@ -22,7 +22,8 @@ import {
   AlertDialogTitle,
 } from "@even/ui/components/alert-dialog";
 import { cn } from "@even/ui/lib/utils";
-import { Download, ImageIcon, Kanban, MoreHorizontal, Paperclip, Plus, Share, Trash2, X } from "@/components/icons";
+import { CalendarIcon, Download, ImageIcon, Kanban, MoreHorizontal, Paperclip, Plus, Share, Trash2, X } from "@/components/icons";
+import { DueChip, SchedulePopover } from "@/components/schedule";
 import { useI18n } from "@/i18n";
 import { AttachmentTooLarge, downloadAttachment, formatBytes, isImage, uploadAttachment, useAttachmentUrl } from "@/lib/attachments";
 import { ImageViewer } from "./image-viewer";
@@ -124,7 +125,7 @@ export function IssueDetail({ issue, list, data, run, readOnly, shareToken, canU
   onOpen: (id: string) => void;
   onClose: () => void;
 }) {
-  const { t: { board: t }, locale } = useI18n();
+  const { t: { board: t, schedule: st }, locale } = useI18n();
   const client = useQueryClient();
   const statuses = data.statuses ?? [];
   const projects = data.projects ?? [];
@@ -349,6 +350,13 @@ export function IssueDetail({ issue, list, data, run, readOnly, shareToken, canU
                 <ProjectMenu projects={projects} value={issue.projectId} disabled={readOnly} onChange={(projectId) => update({ projectId })}>
                   <button className="issue-prop-value"><ProjectDot project={project} /><span className={cn("truncate", !project && "text-muted-foreground")}>{project?.name ?? t.properties.noProject}</span></button>
                 </ProjectMenu>
+              </PropertyRow>
+              <PropertyRow label={st.plan}>
+                <SchedulePopover todo={issue} run={run} disabled={readOnly} canRemind={!shareToken}>
+                  <button className="issue-prop-value">
+                    {issue.dueOn ? <DueChip todo={issue} /> : <><CalendarIcon className="size-3.5 text-muted-foreground" aria-hidden="true" /><span className="text-muted-foreground">{st.noDate}</span></>}
+                  </button>
+                </SchedulePopover>
               </PropertyRow>
               <PropertyRow label={t.properties.created}>
                 <span className="issue-prop-static">{new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(issue.createdAt))}</span>

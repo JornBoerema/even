@@ -287,6 +287,20 @@ model Todo {
   createdAt  DateTime  @default(now()) @map("created_at")
   mail       TodoMail?
 
+  // ── When it is due, how it repeats, and a reminder (simple lists and boards). ──
+  /// The day it is due, without a time.
+  dueOn        DateTime? @map("due_on") @db.Date
+  /// daily, weekdays, weekly, monthly or yearly; done, it makes the next one (needs dueOn).
+  repeat       String?
+  /// The moment to ring: dueOn at the chosen time, in timeZone.
+  remindAt     DateTime? @map("remind_at")
+  /// Who set the reminder, and so who is rung.
+  remindUserId String?   @map("remind_user_id")
+  /// Rung; cleared when the reminder changes.
+  remindedAt   DateTime? @map("reminded_at")
+  /// IANA zone of whoever planned it, for "today" and the reminder's time on the next one.
+  timeZone     String?   @map("time_zone")
+
   // ── Board issues only (lists of kind "board"); null/empty on simple lists. ──
   /// Per-list sequence shown as #12.
   number      Int?
@@ -305,6 +319,7 @@ model Todo {
 
   @@index([listId], map: "todos_list_idx")
   @@index([parentId], map: "todos_parent_idx")
+  @@index([remindUserId, remindAt], map: "todos_reminder_idx")
   @@map("todos")
 }
 

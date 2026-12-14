@@ -13,6 +13,7 @@ import { InvitationPage } from "./pages/invitation"
 import { SharedListPage } from "./pages/shared-list"
 import { Providers } from "./providers"
 import { DesktopSettingsNav } from "./components/settings/workspace-settings"
+import { ReminderWatch } from "./components/reminder-watch"
 import "./app.css"
 
 export { authClient } from "./lib/auth-client"
@@ -55,7 +56,7 @@ export function TodoEmbed() {
 
 /**
  * The organizations for the whole shell: around every app, so each shows the active
- * one. The rail's OrganizationPicker must sit inside it.
+ * one. The rail's OrganizationPicker must sit inside it. The reminders ring from here too.
  */
 export function TodoOrganizations({ children }: { children: ReactNode }) {
   const client = useQueryClient()
@@ -63,6 +64,8 @@ export function TodoOrganizations({ children }: { children: ReactNode }) {
     <I18nProvider>
       <QueryClientProvider client={client}>
         <ShellOrganizations>{children}</ShellOrganizations>
+        {/* Reminders ring from whichever app is in front. */}
+        <ReminderWatch />
       </QueryClientProvider>
     </I18nProvider>
   )

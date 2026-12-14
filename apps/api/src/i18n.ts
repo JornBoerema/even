@@ -58,6 +58,8 @@ const en = {
   attachmentIncomplete: "The file didn't upload completely. Please try again.",
   note_too_long: "A note can contain at most 100,000 characters.",
   content_notes_only: "Content is only available for notes.",
+  due_day_required: "Pick a day first: repeating and reminders go from there.",
+  remindersMembersOnly: "Only members of the organization can set a reminder.",
   workspace_name_required: "Give your organization a name.",
   invalid_email: "Enter a valid email address.",
   // Mail
@@ -158,6 +160,8 @@ const nl: Record<MessageKey, string> = {
   attachmentIncomplete: "Het bestand is niet helemaal geüpload. Probeer het opnieuw.",
   note_too_long: "Een notitie mag maximaal 100.000 tekens bevatten.",
   content_notes_only: "Inhoud is alleen beschikbaar voor notities.",
+  due_day_required: "Kies eerst een dag: herhalen en herinneren gaan daarvanuit.",
+  remindersMembersOnly: "Alleen leden van de organisatie kunnen een herinnering zetten.",
   workspace_name_required: "Geef je organisatie een naam.",
   invalid_email: "Vul een geldig e-mailadres in.",
   mailNotConfigured: "Deze mailprovider is nog niet beschikbaar.",

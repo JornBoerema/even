@@ -20,6 +20,8 @@ import {
   readWorkspace,
 } from "./workspace-server"
 import { changeSharing, readSharing } from "./sharing-server"
+import { listReminders, runReminder } from "./reminders-server"
+import { secretsMatch } from "@even/mail-core/secrets"
 import { z } from "zod"
 import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENT_BYTES } from "@even/todo-core/board"
 import {
@@ -169,6 +171,23 @@ todoRoutes.get("/shared/:token/attachments/:id", async (c) => {
 todoRoutes.get("/realtime", requireSession, async (c) => {
   if (!realtimeEnabled()) return c.json({ error: msg(c, "realtimeUnavailable") }, 503)
   return c.json(await sealChannel(userChannel(c.get("session").user.id)), 200, noStore)
+})
+
+// ─── Reminders ──────────────────────────────────────────────────────────────
+
+/** The user's reminders coming up, for the web and desktop apps' own timers. */
+todoRoutes.get("/todo/reminders", requireSession, async (c) =>
+  c.json({ reminders: await listReminders(c.get("session").user.id) }, 200, noStore)
+)
+
+/** Knocked on by the Trigger.dev run at a reminder's moment (trigger/todo-jobs.ts). */
+todoRoutes.post("/todo/jobs/reminder", async (c) => {
+  const secret = process.env.MAIL_JOBS_SECRET
+  const header = c.req.header("authorization")
+  if (!secret || !header || !secretsMatch(header, `Bearer ${secret}`)) return c.body(null, 401)
+  const body = z.object({ id: z.string().uuid() }).safeParse(await jsonBody(c))
+  if (!body.success) return c.json({ error: "invalid job" }, 400)
+  return c.json({ done: await runReminder(body.data.id) }, 200, noStore)
 })
 
 // ─── Workspaces ─────────────────────────────────────────────────────────────

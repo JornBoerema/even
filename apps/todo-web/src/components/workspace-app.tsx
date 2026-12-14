@@ -17,6 +17,7 @@ import {
   Share,
   Trash2,
   Kanban,
+  CalendarIcon,
 } from "@/components/icons";
 import { BoardView } from "@/components/board/board-view";
 import { useSearchCommands } from "@even/ui/components/shell-search";
@@ -32,6 +33,7 @@ import {
   listColors,
 } from "@even/todo-core/workspace";
 import { InlineName } from "@/components/inline-name";
+import { DueChip, SchedulePopover } from "@/components/schedule";
 import { Sortable } from "@/components/sortable";
 import { ShareListDialog } from "@/components/share-list-dialog";
 import type { TodoList, TodoMail } from "@even/todo-core/workspace";
@@ -506,7 +508,7 @@ export function WorkspaceApp({
                       )}
                       <Sortable items={items.filter((t) => taskStatus(t) === status)} label={(todo) => todo.title} disabled={disabled || !canEditTasks} onMove={(move) => run({ type: "move-todo", ...move })}>
                         {(todo) => (
-                          <TodoRow todo={todo} disabled={disabled || !canEditTasks}
+                          <TodoRow todo={todo} disabled={disabled || !canEditTasks} run={run} canRemind={!shareToken}
                             onRename={(title) => run({ type: "update-todo", id: todo.id, title })}
                             onToggle={() => void run({ type: "update-todo", id: todo.id, completed: !todo.completed && !!todo.inProgress, inProgress: !todo.completed && !todo.inProgress })}
                             onEdit={() => setEditor({ type: "update-todo", id: todo.id, value: todo.title })}
@@ -699,6 +701,8 @@ function TodoRow({
   todo,
   onRename,
   disabled,
+  run,
+  canRemind,
   onToggle,
   onEdit,
   onDelete,
@@ -706,11 +710,13 @@ function TodoRow({
   todo: Todo;
   onRename: (title: string) => Promise<boolean>;
   disabled: boolean;
+  run: (command: Command) => Promise<boolean>;
+  canRemind: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { t: { workspace: t } } = useI18n();
+  const { t: { workspace: t, schedule: st } } = useI18n();
   return (
     <div className={cn("todo-row", todo.completed && "is-complete")}>
       <Checkbox
@@ -723,8 +729,24 @@ function TodoRow({
       <div className="todo-body">
         <InlineName value={todo.title} label={t.task.renameLabel} maxLength={500} disabled={disabled}
           className="todo-title" onSave={onRename} />
-        {todo.mail && <MailSource mail={todo.mail} />}
+        {(todo.dueOn || todo.mail) && (
+          <div className="todo-meta">
+            {todo.dueOn && (
+              <SchedulePopover todo={todo} run={run} disabled={disabled} canRemind={canRemind}>
+                <button type="button" className="todo-when" aria-label={st.planFor(todo.title)}><DueChip todo={todo} /></button>
+              </SchedulePopover>
+            )}
+            {todo.mail && <MailSource mail={todo.mail} />}
+          </div>
+        )}
       </div>
+      {!todo.dueOn && !disabled && (
+        <SchedulePopover todo={todo} run={run} canRemind={canRemind} align="end">
+          <Button variant="ghost" size="icon" className="task-menu" aria-label={st.planFor(todo.title)} title={st.plan}>
+            <CalendarIcon />
+          </Button>
+        </SchedulePopover>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

@@ -147,6 +147,103 @@ a.todo-mail:focus-visible {
   min-width: 0;
   max-width: 40%;
 }
+/* Under the title: when it is due, and the mail it came from. */
+.todo-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.todo-meta > .todo-mail { min-width: 0; }
+.todo-when {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.todo-when:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.due-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.due-chip svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.due-chip-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 3px;
+}
+.due-chip.is-today { color: var(--primary); }
+.due-chip.is-overdue { color: var(--destructive); }
+.todo-when:hover .due-chip:not(.is-overdue):not(.is-today) { color: var(--foreground); }
+.is-complete .due-chip { color: var(--muted-foreground); }
+.issue-chip .due-chip { font-size: inherit; }
+.issue-chip .due-chip svg { width: 12px; height: 12px; }
+
+/* The date panel: quick days, a month, then repeat and reminder. */
+.schedule-panel {
+  width: 272px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.schedule-quick {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+.schedule-quick-option {
+  flex: 1;
+  height: 28px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  transition: background-color 0.1s, color 0.1s;
+}
+.schedule-quick-option:hover { background: var(--muted); color: var(--foreground); }
+.schedule-quick-option.is-selected { background: color-mix(in oklab, var(--primary) 12%, transparent); color: var(--primary); }
+.schedule-quick-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.schedule-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 4px;
+}
+.schedule-field.is-first { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; }
+.schedule-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.schedule-field-label svg { width: 15px; height: 15px; color: var(--muted-foreground); }
+.schedule-field-label.is-sub { padding-left: 23px; color: var(--muted-foreground); }
+.schedule-help {
+  padding: 0 4px 0 27px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.schedule-clear { align-self: flex-start; color: var(--muted-foreground); }
+
 .todo-title {
   flex: 1;
   min-width: 0;

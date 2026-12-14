@@ -23,6 +23,7 @@ import { Switch } from "@even/ui/components/switch";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { AttachmentTooLarge, uploadAttachment } from "@/lib/attachments";
+import { DueChip } from "@/components/schedule";
 import { useI18n } from "@/i18n";
 import {
   AssigneeMenu,
@@ -265,6 +266,7 @@ function IssueChips({ issue, data, compact }: { issue: Todo; data: WorkspaceData
   const done = children.filter((child) => child.completed).length;
   return (
     <>
+      {issue.dueOn && <span className="issue-chip"><DueChip todo={issue} /></span>}
       {!!issue.priority && !compact && <span className="issue-chip" title={t.priority.name(issue.priority)}><PriorityIcon priority={issue.priority} /><span className="sr-only">{t.priority.name(issue.priority)}</span></span>}
       {project && <span className="issue-chip"><ProjectDot project={project} /><span className="truncate">{project.name}</span></span>}
       {children.length > 0 && <span className="issue-chip" title={t.card.subIssuesLabel(done, children.length)}><Layers className="size-3.5" aria-hidden="true" />{t.card.subIssues(done, children.length)}<span className="sr-only">{t.card.subIssuesLabel(done, children.length)}</span></span>}

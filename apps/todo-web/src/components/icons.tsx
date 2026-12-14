@@ -47,6 +47,9 @@ import {
   ArrowShrinkIcon,
   FilterIcon,
   FoldVerticalIcon,
+  Calendar03Icon,
+  RepeatIcon,
+  Notification01Icon,
 } from "@hugeicons/core-free-icons";
 import type { ComponentProps } from "react";
 
@@ -110,3 +113,6 @@ export const Minimize = appIcon(ArrowShrinkIcon);
 export const Filter = appIcon(FilterIcon);
 export const CreditCard = appIcon(CreditCardIcon);
 export const Building = appIcon(Building03Icon);
+export const CalendarIcon = appIcon(Calendar03Icon);
+export const Repeat = appIcon(RepeatIcon);
+export const Bell = appIcon(Notification01Icon);

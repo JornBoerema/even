@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useNavigate } from "react-router";
 import { useI18n, type TodoMessages } from "@/i18n";
+import { REMINDERS_CHANGED } from "@/components/reminder-watch";
 class SessionExpired extends Error {}
 class LinkUnavailable extends Error {}
 class NoAccess extends Error {}
@@ -135,6 +136,8 @@ export function useWorkspace(
       // it leaves the queue, so it never flickers back while the refetch runs.
       // Applying a command twice for a moment is harmless (they are idempotent).
       client.setQueryData<WorkspaceData>(key, (current) => current && optimisticUpdate(current, command));
+      if (command.type === "schedule-todo" || command.type === "update-todo" || command.type === "delete-todo")
+        window.dispatchEvent(new Event(REMINDERS_CHANGED));
       setTimeout(unqueue, 0);
       return true;
     } catch {

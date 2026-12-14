@@ -11,6 +11,7 @@ import {
   type BoardStatus,
   type TodoAttachment,
 } from "./board";
+import { DAY, repeats, TIME, validZone, zonedMoment, type Repeat } from "./schedule";
 export type ListKind = "todo" | "note" | "board";
 export type TodoList = {
   id: string;
@@ -32,6 +33,14 @@ export type Todo = {
   createdAt: string;
   /** The mail it was made from. `url` opens it, for whoever's mailbox it is in. */
   mail?: TodoMail;
+  /** The day it is due ("YYYY-MM-DD"). */
+  dueOn?: string;
+  /** Done, it makes the next one; only with `dueOn`. */
+  repeat?: Repeat;
+  /** When it rings (ISO), on `dueOn` at a time of day. */
+  remindAt?: string;
+  /** Who it rings; absent on link-shared lists. */
+  remindUserId?: string;
   // Board issues only (lists of kind "board").
   number?: number;
   description?: string;
@@ -81,6 +90,19 @@ export const commandSchema = z.discriminatedUnion("type", [
     })
     .refine((v) => v.title !== undefined || v.completed !== undefined || v.inProgress !== undefined)
     .refine((v) => !(v.completed && v.inProgress)),
+  /** Due day, repeat and reminder together; null clears one. Tasks and issues alike. */
+  z
+    .object({
+      type: z.literal("schedule-todo"),
+      id,
+      dueOn: z.string().regex(DAY).nullable(),
+      repeat: z.enum(repeats).nullable(),
+      /** The reminder's time on the due day ("HH:MM"). */
+      remindTime: z.string().regex(TIME).nullable(),
+      /** The planner's zone: what "today" is, and when the time is. */
+      timeZone: z.string().min(1).max(64).refine(validZone),
+    })
+    .refine((v) => v.dueOn !== null || (v.repeat === null && v.remindTime === null), "due_day_required"),
   z.object({ type: z.literal("delete-todo"), id }),
   z.object({ type: z.literal("clear-done"), listId: id }),
   z.object({ type: z.literal("move-todo"), id, targetId: id, placement: z.enum(["before", "after"]) }),
@@ -228,6 +250,16 @@ export function moveIssue(todos: Todo[], command: Extract<Command, { type: "move
 }
 function statusById(data: WorkspaceData, id: string | undefined) {
   return (data.statuses ?? []).find((s) => s.id === id);
+}
+
+/** What a schedule-todo makes of a task's fields. */
+export function schedulePatch(command: Extract<Command, { type: "schedule-todo" }>): Pick<Todo, "dueOn" | "repeat" | "remindAt"> {
+  const { dueOn, repeat, remindTime, timeZone } = command;
+  return {
+    dueOn: dueOn ?? undefined,
+    repeat: repeat ?? undefined,
+    remindAt: dueOn && remindTime ? zonedMoment(dueOn, remindTime, timeZone).toISOString() : undefined,
+  };
 }
 
 export function optimisticUpdate(data: WorkspaceData, command: Command): WorkspaceData {
@@ -431,6 +463,8 @@ export function optimisticUpdate(data: WorkspaceData, command: Command): Workspa
             : t,
         ),
       };
+    case "schedule-todo":
+      return { ...data, todos: data.todos.map((t) => (t.id === command.id ? { ...t, ...schedulePatch(command) } : t)) };
     case "move-todo":
       return { ...data, todos: moveTodo(data.todos, command) };
     case "move-list":

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { getDb, Prisma, type Tx } from "@even/db"
 import { env } from "../env"
 import { KeyedError } from "../i18n"
@@ -13,6 +14,8 @@ import {
   type WorkspaceData,
 } from "@even/todo-core/workspace"
 import { statusForFlags } from "@even/todo-core/board"
+import { nextDue, repeats, todayIn, wallClock, zonedMoment, type Repeat } from "@even/todo-core/schedule"
+import { scheduleReminder } from "./reminders-server"
 import {
   ensureStatuses,
   executeBoardSettings,
@@ -46,7 +49,20 @@ type TodoRow = {
   parentId?: string | null
   assignees?: { userId: string }[]
   attachments?: { id: string; name: string; contentType: string; size: number; createdAt: Date }[]
+  dueOn?: Date | null
+  repeat?: string | null
+  remindAt?: Date | null
+  remindUserId?: string | null
+  remindedAt?: Date | null
+  timeZone?: string | null
 }
+
+/** A DATE column comes as midnight UTC; the day is its first ten characters. */
+const dayOf = (date: Date) => date.toISOString().slice(0, 10)
+const dateOf = (day: string) => new Date(`${day}T00:00:00.000Z`)
+/** Where nobody said which zone, Even's own. */
+const DEFAULT_ZONE = "Europe/Amsterdam"
+const isRepeat = (value: string | null | undefined): value is Repeat => repeats.includes(value as Repeat)
 
 /** What readers include for each todo: its mail, and on boards its people and files. */
 const todoInclude = {
@@ -82,6 +98,12 @@ function toTodo(
     parentId,
     assignees,
     attachments,
+    dueOn,
+    repeat,
+    remindAt,
+    remindUserId,
+    remindedAt: _remindedAt,
+    timeZone: _timeZone,
     ...todo
   }: TodoRow & { mail?: MailRow | null },
   viewer?: string
@@ -91,6 +113,11 @@ function toTodo(
   return {
     ...todo,
     createdAt: todo.createdAt.toISOString(),
+    ...(dueOn && { dueOn: dayOf(dueOn) }),
+    ...(isRepeat(repeat) && { repeat }),
+    ...(remindAt && { remindAt: remindAt.toISOString() }),
+    // Whose reminder it is stays among the members.
+    ...(remindUserId && viewer && { remindUserId }),
     ...(board && {
       number: number ?? undefined,
       description: description ?? "",
@@ -263,7 +290,9 @@ export async function executeCommand(
       return recipients
     })
   }
-  return getDb().$transaction(async (tx) => {
+  /** Reminders set or moved, planned once the change is saved. */
+  const reminders: { id: string; at: Date }[] = []
+  const recipients = await getDb().$transaction(async (tx) => {
     let listId: string
     if (command.type === "create-todo" || command.type === "clear-done" || command.type === "create-issue")
       listId = command.listId
@@ -494,6 +523,30 @@ export async function executeCommand(
       case "delete-attachment":
         changed = (await tx.todoAttachment.deleteMany({ where: { id: command.id } })).count
         break
+      case "schedule-todo": {
+        const current = await tx.todo.findFirst({ where: { id: command.id, listId }, select: { remindUserId: true } })
+        if (!current) throw new NotFoundError()
+        const remindAt =
+          command.dueOn && command.remindTime ? zonedMoment(command.dueOn, command.remindTime, command.timeZone) : null
+        // A reminder rings whoever set it; someone else moving the day keeps it theirs.
+        const remindUserId = remindAt ? (current.remindUserId ?? userId) : null
+        if (remindAt && !remindUserId) throw new InvalidCommandError("remindersMembersOnly")
+        changed = (
+          await tx.todo.updateMany({
+            where: { id: command.id, listId },
+            data: {
+              dueOn: command.dueOn ? dateOf(command.dueOn) : null,
+              repeat: command.repeat,
+              remindAt,
+              remindUserId,
+              remindedAt: null,
+              timeZone: command.timeZone,
+            },
+          })
+        ).count
+        if (remindAt) reminders.push({ id: command.id, at: remindAt })
+        break
+      }
       case "delete-todo":
         changed = (await tx.todo.deleteMany({ where: { id: command.id, listId } })).count
         break
@@ -504,6 +557,65 @@ export async function executeCommand(
         break
     }
     if (!changed) throw new NotFoundError()
+    // Done, a repeating task makes its next one.
+    if (command.type === "update-todo" || command.type === "update-issue" || command.type === "move-issue") {
+      const next = await repeatDone(tx, command.id, list)
+      if (next) reminders.push(next)
+    }
     return recipients
   })
+  for (const reminder of reminders) await scheduleReminder(reminder.id, reminder.at)
+  return recipients
+}
+
+/**
+ * When a repeating task has just been done: the next one, due on the next day
+ * it repeats on, with its reminder at the same time of day. The done one stops
+ * repeating, so undoing and redoing it doesn't make another. Returns the new
+ * reminder, if any, to plan.
+ */
+async function repeatDone(tx: Tx, id: string, list: LockedList) {
+  const done = await tx.todo.findFirst({
+    where: { id, completed: true, repeat: { not: null }, dueOn: { not: null } },
+    include: { assignees: { select: { userId: true } } },
+  })
+  if (!done?.dueOn || !isRepeat(done.repeat)) return null
+  const zone = done.timeZone ?? DEFAULT_ZONE
+  const dueOn = nextDue(dayOf(done.dueOn), done.repeat, todayIn(zone))
+  const remindAt = done.remindAt ? zonedMoment(dueOn, wallClock(done.remindAt, zone).time, zone) : null
+  const board = list.kind === "board"
+  const status = board ? await startStatus(tx, list.workspaceId) : undefined
+  // On top of the open ones, as a new task is.
+  const minimum = await tx.todo.aggregate({
+    where: { listId: done.listId, ...(board ? { statusId: status?.id ?? null } : {}) },
+    _min: { position: true },
+  })
+  const nextId = randomUUID()
+  await tx.todo.create({
+    data: {
+      id: nextId,
+      listId: done.listId,
+      title: done.title,
+      position: Math.min(0, minimum._min.position ?? 0) - 1,
+      dueOn: dateOf(dueOn),
+      repeat: done.repeat,
+      remindAt,
+      remindUserId: remindAt ? done.remindUserId : null,
+      timeZone: done.timeZone,
+      ...(board
+        ? {
+            number: ((await tx.todo.aggregate({ where: { listId: done.listId }, _max: { number: true } }))._max.number ?? 0) + 1,
+            statusId: status?.id,
+            ...flagsFor(status),
+            description: done.description,
+            priority: done.priority,
+            projectId: done.projectId,
+            parentId: done.parentId,
+            assignees: { create: done.assignees.map(({ userId }) => ({ userId })) },
+          }
+        : {}),
+    },
+  })
+  await tx.todo.update({ where: { id }, data: { repeat: null, remindAt: null, remindUserId: null } })
+  return remindAt && done.remindUserId ? { id: nextId, at: remindAt } : null
 }

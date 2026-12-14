@@ -4,6 +4,7 @@ import type { Language } from "@even/i18n"
 import { defer } from "../lib/defer"
 import { notifyWorkspaceUsers } from "../lib/realtime"
 import { executeCommand, NoteConflictError, NotFoundError } from "../todo/workspace-server"
+import { DAY, repeats, TIME, validZone, wallClock, type Repeat } from "@even/todo-core/schedule"
 import type { EviNoteWidget, EviTaskItem, EviTasksWidget, EviWidget } from "./widgets"
 
 /**
@@ -12,7 +13,7 @@ import type { EviNoteWidget, EviTaskItem, EviTasksWidget, EviWidget } from "./wi
  * note happens at once, as it would by hand, and shows as a card with a way
  * back; nothing is deleted by Evi.
  */
-export type WorkspaceToolContext = { userId: string; workspaceId: string; language: Language }
+export type WorkspaceToolContext = { userId: string; workspaceId: string; language: Language; timeZone: string }
 export type ToolResult = { output: string; widget?: EviWidget }
 
 const MAX_TASKS_LISTED = 60
@@ -52,6 +53,9 @@ export const TASK_TOOLS = [
         properties: {
           titles: { type: "array", items: { type: "string" }, description: "One short task each, starting with a verb where it reads well." },
           list: { type: "string", description: "The list's name. A list that doesn't exist yet is made. Leave out for their first list." },
+          due: { type: "string", description: "For all of them: the day they are due, YYYY-MM-DD. Only when the user names a day (today, Friday, the 3rd)." },
+          repeat: { type: "string", enum: ["daily", "weekdays", "weekly", "monthly", "yearly"], description: "Only when it should come back; needs due. Done, the next one appears on its own." },
+          remind_at: { type: "string", description: "A time of day, HH:MM (24 hours), to be reminded on the due day; needs due. Only when the user asks to be reminded." },
         },
         required: ["titles"],
       },
@@ -61,13 +65,17 @@ export const TASK_TOOLS = [
     type: "function",
     function: {
       name: "update_task",
-      description: "Mark a task as done or not done, or rename it. Find its id with find_tasks first.",
+      description:
+        "Mark a task as done or not done, rename it, or set when it is due, how it repeats and a reminder. Find its id with find_tasks first. Giving due, repeat or remind_at replaces all three: pass the ones it should keep, and due: \"none\" clears them.",
       parameters: {
         type: "object",
         properties: {
           id: { type: "string" },
           completed: { type: "boolean" },
           title: { type: "string" },
+          due: { type: "string", description: "The day it is due, YYYY-MM-DD. Or none to clear the day, repeat and reminder." },
+          repeat: { type: "string", enum: ["daily", "weekdays", "weekly", "monthly", "yearly"], description: "Only when it should come back; needs due. Done, the next one appears on its own." },
+          remind_at: { type: "string", description: "A time of day, HH:MM (24 hours), to be reminded on the due day; needs due. Only when the user asks to be reminded." },
         },
         required: ["id"],
       },
@@ -127,6 +135,35 @@ const parse = (raw: string): Record<string, unknown> => {
 }
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "")
 
+/** Day, repeat and reminder from a tool's arguments; undefined when none were given, a string when they don't fit. */
+function scheduleOf(args: Record<string, unknown>, context: WorkspaceToolContext) {
+  if (args.due === undefined && args.repeat === undefined && args.remind_at === undefined) return undefined
+  const due = text(args.due, 20)
+  if (due === "none") return { dueOn: null, repeat: null, remindTime: null, timeZone: zoneOf(context) }
+  if (!DAY.test(due)) return "A repeat or reminder needs a due day (YYYY-MM-DD)."
+  const repeat = text(args.repeat, 20)
+  if (repeat && !repeats.includes(repeat as Repeat)) return `Repeat is one of: ${repeats.join(", ")}.`
+  const remind = text(args.remind_at, 10).padStart(5, "0")
+  if (args.remind_at !== undefined && !TIME.test(remind)) return "remind_at is a time of day, HH:MM."
+  return {
+    dueOn: due,
+    repeat: (repeat || null) as Repeat | null,
+    remindTime: args.remind_at !== undefined ? remind : null,
+    timeZone: zoneOf(context),
+  }
+}
+const zoneOf = (context: WorkspaceToolContext) => (validZone(context.timeZone) ? context.timeZone : "Europe/Amsterdam")
+
+/** How a task's day, repeat and reminder read for Evi. */
+function whenText(task: { dueOn: Date | null; repeat: string | null; remindAt: Date | null }, timeZone: string) {
+  const parts = [
+    task.dueOn && `due ${task.dueOn.toISOString().slice(0, 10)}`,
+    task.repeat && `repeats ${task.repeat}`,
+    task.remindAt && `reminder ${wallClock(task.remindAt, timeZone).time}`,
+  ].filter(Boolean)
+  return parts.length ? ` {${parts.join(", ")}}` : ""
+}
+
 /** Tells the workspace's open apps after the write, without the answer waiting on it. */
 const notify = (recipients: string[]) => defer(() => notifyWorkspaceUsers(recipients).catch(() => undefined))
 
@@ -160,7 +197,17 @@ async function findTasks(context: WorkspaceToolContext, args: Record<string, unk
     },
     orderBy: [{ completed: "asc" }, { position: "asc" }, { createdAt: "asc" }],
     take: MAX_TASKS_LISTED + 1,
-    select: { id: true, title: true, completed: true, inProgress: true, listId: true, status: { select: { name: true } } },
+    select: {
+      id: true,
+      title: true,
+      completed: true,
+      inProgress: true,
+      listId: true,
+      dueOn: true,
+      repeat: true,
+      remindAt: true,
+      status: { select: { name: true } },
+    },
   })
   if (tasks.length === 0)
     return { output: `No ${args.include_done === true ? "" : "open "}tasks found${query ? ` for "${query}"` : ""}. Their lists: ${lists.map((list) => list.name).join(", ")}.` }
@@ -176,7 +223,7 @@ async function findTasks(context: WorkspaceToolContext, args: Record<string, unk
     }
     const state = task.completed ? "x" : " "
     const extra = task.status ? ` [${task.status.name}]` : task.inProgress ? " [in progress]" : ""
-    lines.push(`- [${state}] ${task.title}${extra} (id: ${task.id})`)
+    lines.push(`- [${state}] ${task.title}${extra}${whenText(task, zoneOf(context))} (id: ${task.id})`)
   }
   if (tasks.length > MAX_TASKS_LISTED) lines.push(`…and more; search with words to narrow it down.`)
   const items: EviTaskItem[] = shown.slice(0, MAX_TASKS_SHOWN).map((task) => ({
@@ -199,6 +246,8 @@ async function addTasks(context: WorkspaceToolContext, args: Record<string, unkn
     .filter(Boolean)
     .slice(0, 30)
   if (titles.length === 0) return { output: "No tasks were given." }
+  const schedule = scheduleOf(args, context)
+  if (typeof schedule === "string") return { output: schedule }
   const lists = await taskLists(context.workspaceId)
   const wanted = text(args.list, 80)
   let list = wanted ? matchList(lists, wanted) : (lists.find((candidate) => candidate.kind === "todo") ?? lists[0])
@@ -218,11 +267,15 @@ async function addTasks(context: WorkspaceToolContext, args: Record<string, unkn
       list.kind === "board" ? { type: "create-issue", id, listId: list.id, title } : { type: "create-todo", id, listId: list.id, title },
       context.language
     )
+    if (schedule) recipients = await executeCommand(context.userId, { type: "schedule-todo", id, ...schedule }, context.language)
     items.push({ id, title, completed: false, listId: list.id, listName: list.name })
   }
   notify(recipients)
+  const when = schedule?.dueOn
+    ? ` Due ${schedule.dueOn}${schedule.repeat ? `, repeating ${schedule.repeat}` : ""}${schedule.remindTime ? `, reminder at ${schedule.remindTime}` : ""}.`
+    : ""
   return {
-    output: `Added to "${list.name}": ${titles.join("; ")}. Shown as a card; don't list them again.`,
+    output: `Added to "${list.name}": ${titles.join("; ")}.${when} Shown as a card; don't list them again.`,
     widget: { kind: "tasks", id: randomUUID(), mode: "added", items },
   }
 }
@@ -236,14 +289,19 @@ async function updateTask(context: WorkspaceToolContext, args: Record<string, un
   if (!task) return { output: "No task with that id; look it up with find_tasks." }
   const title = text(args.title, 500)
   const completed = typeof args.completed === "boolean" ? args.completed : undefined
-  if (!title && completed === undefined) return { output: "Nothing to change." }
-  notify(
-    await executeCommand(
-      context.userId,
-      { type: "update-todo", id, ...(title ? { title } : {}), ...(completed !== undefined ? { completed } : {}) },
-      context.language
+  const schedule = scheduleOf(args, context)
+  if (typeof schedule === "string") return { output: schedule }
+  if (!title && completed === undefined && !schedule) return { output: "Nothing to change." }
+  // The day first, so a repeating task done in the same go makes its next one.
+  if (schedule) notify(await executeCommand(context.userId, { type: "schedule-todo", id, ...schedule }, context.language))
+  if (title || completed !== undefined)
+    notify(
+      await executeCommand(
+        context.userId,
+        { type: "update-todo", id, ...(title ? { title } : {}), ...(completed !== undefined ? { completed } : {}) },
+        context.language
+      )
     )
-  )
   const item: EviTaskItem = {
     id,
     title: title || task.title,
@@ -252,7 +310,9 @@ async function updateTask(context: WorkspaceToolContext, args: Record<string, un
     listName: task.list.name,
   }
   return {
-    output: `Done: "${item.title}" is now ${item.completed ? "done" : "open"}.`,
+    output: `Done: "${item.title}" is now ${item.completed ? "done" : "open"}${
+      schedule ? (schedule.dueOn ? `, due ${schedule.dueOn}${schedule.repeat ? ` repeating ${schedule.repeat}` : ""}${schedule.remindTime ? ` with a reminder at ${schedule.remindTime}` : ""}` : ", without a day" ) : ""
+    }.`,
     widget: { kind: "tasks", id: randomUUID(), mode: "found", items: [item] },
   }
 }

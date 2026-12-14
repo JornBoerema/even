@@ -56,6 +56,8 @@ export type PushMessage = {
   body: string
   /** The conversation to open when tapped; absent for a summary. */
   thread?: string
+  /** The lock screen's stack it joins; all new mail is one ("mail"). */
+  stack?: string
 }
 
 type Sent = { token: string; status: number; reason?: string }
@@ -119,7 +121,7 @@ async function sendAll(environment: PushEnvironment, tokens: string[], messages:
                 alert: { title: message.title, ...(message.subtitle && { subtitle: message.subtitle }), body: message.body },
                 sound: "default",
                 // One stack on the lock screen for all new mail, whichever mailbox it came to.
-                "thread-id": MAIL_STACK,
+                "thread-id": message.stack ?? MAIL_STACK,
               },
               ...(message.thread && { thread: message.thread }),
             })

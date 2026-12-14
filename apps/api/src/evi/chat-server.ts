@@ -495,6 +495,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
                       userId: input.userId,
                       workspaceId: viewer.organizationId,
                       language: input.language,
+                      timeZone: input.timeZone,
                     })
               ).catch((error: unknown) => {
                 report(`Evi ${name} failed`, error)

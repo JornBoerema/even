@@ -3,5 +3,6 @@ import { common } from "./common"
 import { settings } from "./settings"
 import { workspace } from "./workspace"
 import { board } from "./board"
+import { schedule } from "./schedule"
 
-export const en = { common, auth, workspace, settings, board }
+export const en = { common, auth, workspace, settings, board, schedule }
