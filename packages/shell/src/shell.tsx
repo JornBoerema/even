@@ -25,6 +25,7 @@ import { EviEmbed } from "@even/evi-web/embed"
 import { EVI_ICON } from "@even/ui/components/evi"
 import {
   AppSwitcherProvider,
+  useAppSwitcher,
   type AppRequest,
   type SwitchableApp,
 } from "@even/ui/components/app-switcher"
@@ -40,11 +41,10 @@ import {
 } from "@even/ui/components/desktop-app"
 import { DESKTOP_DOWNLOAD_URL } from "@even/ui/components/desktop-download"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@even/ui/components/dropdown-menu"
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@even/ui/components/popover"
 import { ShellSidebarProvider } from "@even/ui/components/shell-sidebar"
 import {
   Tooltip,
@@ -96,11 +96,12 @@ const APP_LIST: {
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
  */
-const UPCOMING: { id: string; name: string; icon: IconSvgElement }[] = [
+const UPCOMING = [
   { id: "drive", name: "Even bewaren", icon: FolderCloudIcon },
   { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
   { id: "chat", name: "Even chatten", icon: BubbleChatIcon },
-]
+] as const satisfies { id: string; name: string; icon: IconSvgElement }[]
+type UpcomingId = (typeof UPCOMING)[number]["id"]
 
 /** On the web each app lives under its own path, which the browser's address shows. */
 export const APP_PATHS: Record<AppId, string> = {
@@ -122,7 +123,13 @@ const TEXTS = {
     noResults: "No settings found.",
     close: "Close",
     soon: "Coming soon",
-    more: "More apps",
+    more: "All apps",
+    upcoming: {
+      drive: { label: "Files", about: "Your files, everywhere" },
+      passwords: { label: "Passwords", about: "Your passwords, kept safe" },
+      chat: { label: "Chat", about: "Talk with your team" },
+    } satisfies Record<UpcomingId, { label: string; about: string }>,
+    upcomingLine: "Files, Passwords and Chat are on their way.",
     download: "Even for desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Tasks", notes: "Notes", plan: "Calendar" },
   },
@@ -133,7 +140,13 @@ const TEXTS = {
     noResults: "Geen instellingen gevonden.",
     close: "Sluiten",
     soon: "Binnenkort",
-    more: "Meer apps",
+    more: "Alle apps",
+    upcoming: {
+      drive: { label: "Bestanden", about: "Je bestanden, overal bij de hand" },
+      passwords: { label: "Kluis", about: "Je wachtwoorden, veilig bewaard" },
+      chat: { label: "Chat", about: "Praten met je team" },
+    } satisfies Record<UpcomingId, { label: string; about: string }>,
+    upcomingLine: "Bestanden, Kluis en Chat komen eraan.",
     download: "Even voor desktop",
     labels: { evi: "Evi", mail: "Mail", todo: "Taken", notes: "Notities", plan: "Agenda" },
   },
@@ -393,7 +406,7 @@ function Rail({
     <AppRail
       organization={<OrganizationPicker />}
       apps={apps}
-      upcoming={UPCOMING}
+      upcoming={[...UPCOMING]}
       active={active}
       onSelect={onSelect}
       settingsLabel={texts.title}
@@ -413,16 +426,31 @@ function Rail({
 }
 
 /**
- * The apps still to come, in a menu from the sidebar's foot: the row of apps at the
- * head stays as it is (it is full with the open app's name), and each app joins it
- * once it is there.
+ * Every Even app as a grid of tiles, from the button at the sidebar's foot: the
+ * apps there are, and the ones still to come drawn in outline. The row of apps at
+ * the head stays as it is (it is full with the open app's name); an app still to
+ * come joins it once it is there. The line at the foot says what the tile under
+ * the pointer is.
  */
-function UpcomingApps({ texts }: { texts: Texts }) {
+function AppLauncher({ texts }: { texts: Texts }) {
+  const switcher = useAppSwitcher()
+  const [open, setOpen] = useState(false)
+  const [pointed, setPointed] = useState<string | null>(null)
+  if (!switcher) return null
+  const live = switcher.apps.find((app) => app.id === pointed)
+  const upcoming = UPCOMING.find((app) => app.id === pointed)
+  const point = (id: string | null) => () => setPointed(id)
   return (
-    <DropdownMenu>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setPointed(null)
+      }}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
+          <PopoverTrigger asChild>
             <button
               type="button"
               className="shell-foot-button"
@@ -434,32 +462,93 @@ function UpcomingApps({ texts }: { texts: Texts }) {
                 aria-hidden="true"
               />
             </button>
-          </DropdownMenuTrigger>
+          </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
           <span>{texts.more}</span>
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent
+      <PopoverContent
         side="top"
         align="end"
         sideOffset={8}
-        className="shell-upcoming"
+        className="shell-launcher"
+        aria-label={texts.more}
       >
-        {UPCOMING.map((app) => (
-          // Nothing to open yet: choosing one keeps the menu open.
-          <DropdownMenuItem
-            key={app.id}
-            aria-disabled
-            onSelect={(event) => event.preventDefault()}
-          >
-            <HugeiconsIcon icon={app.icon} strokeWidth={1.75} aria-hidden="true" />
-            <span className="flex-1">{app.name}</span>
-            <span className="shell-upcoming-soon">{texts.soon}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <div className="shell-launcher-grid" onPointerLeave={point(null)}>
+          {switcher.apps.map((app) => {
+            const selected = app.id === switcher.active
+            return (
+              <button
+                key={app.id}
+                type="button"
+                className={cn("shell-launcher-tile", selected && "is-selected")}
+                aria-label={app.name}
+                aria-current={selected ? "page" : undefined}
+                onPointerEnter={point(app.id)}
+                onFocus={point(app.id)}
+                onClick={() => {
+                  switcher.onSelect(app.id)
+                  setOpen(false)
+                }}
+              >
+                <span className="shell-launcher-icon">
+                  <HugeiconsIcon
+                    icon={app.icon}
+                    strokeWidth={selected ? 2 : 1.75}
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="shell-launcher-label">
+                  {app.label ?? app.name}
+                </span>
+              </button>
+            )
+          })}
+          {UPCOMING.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              className="shell-launcher-tile is-upcoming"
+              aria-label={`${app.name}, ${texts.soon}`}
+              // Not `disabled`: it still takes focus, and the foot says what is coming.
+              aria-disabled
+              onPointerEnter={point(app.id)}
+              onFocus={point(app.id)}
+            >
+              <span className="shell-launcher-icon">
+                <HugeiconsIcon
+                  icon={app.icon}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="shell-launcher-label">
+                {texts.upcoming[app.id].label}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="shell-launcher-foot" aria-live="polite">
+          {live ? (
+            <>
+              <span className="shell-launcher-name">{live.name}</span>
+              {live.shortcut && <kbd>{live.shortcut}</kbd>}
+            </>
+          ) : upcoming ? (
+            <>
+              <span className="shell-launcher-about">
+                <span className="shell-launcher-name">{upcoming.name}</span>
+                <span>{texts.upcoming[upcoming.id].about}</span>
+              </span>
+              <span className="shell-launcher-soon">{texts.soon}</span>
+            </>
+          ) : (
+            <span>{texts.upcomingLine}</span>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -526,7 +615,7 @@ function SidebarFoot({
             side="top"
           />
         )}
-        <UpcomingApps texts={texts} />
+        <AppLauncher texts={texts} />
         <Tooltip>
           <TooltipTrigger asChild>
             <button

@@ -646,15 +646,119 @@ body {
   }
 }
 
-/* The apps still to come, in a menu from the sidebar's foot (see UpcomingApps). */
-.shell-upcoming {
-  width: 216px;
+/* Every app as a grid of tiles, from the sidebar's foot (see AppLauncher): the apps
+   there are in grey, the open one in the accent as in the row at the head, the apps
+   still to come in outline. */
+.shell-launcher.shell-launcher {
+  width: 300px;
+  padding: 8px;
+  border-radius: 14px;
 }
-.shell-upcoming [role="menuitem"] {
-  gap: 10px;
+.shell-launcher-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+.shell-launcher-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 2px 9px;
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+.shell-launcher-tile:hover,
+.shell-launcher-tile:focus-visible {
+  background: var(--muted);
+  outline: none;
+}
+.shell-launcher-tile:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+.shell-launcher-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+  transition: transform 160ms ease;
+}
+.shell-launcher-icon > svg {
+  width: 18px;
+  height: 18px;
+}
+.shell-launcher-tile:not(.is-upcoming):hover .shell-launcher-icon {
+  transform: translateY(-1px);
+}
+.shell-launcher-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted-foreground);
 }
-.shell-upcoming-soon {
+.shell-launcher-tile.is-selected .shell-launcher-icon {
+  background: color-mix(in oklch, var(--primary) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 25%, transparent);
+  color: var(--primary);
+}
+.shell-launcher-tile.is-selected .shell-launcher-label {
+  color: var(--foreground);
+}
+.shell-launcher-tile.is-upcoming {
+  cursor: default;
+}
+.shell-launcher-tile.is-upcoming .shell-launcher-icon {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed color-mix(in oklch, var(--foreground) 18%, transparent);
+  outline-offset: -1px;
+  color: var(--muted-foreground);
+}
+.shell-launcher-tile.is-upcoming .shell-launcher-label {
+  opacity: 0.7;
+}
+.shell-launcher-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  margin: 6px 2px 0;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+}
+.shell-launcher-about {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.shell-launcher-name {
+  color: var(--foreground);
+  font-weight: 550;
+}
+.shell-launcher-foot kbd {
+  margin-left: auto;
+  font: inherit;
   font-size: 11px;
-  opacity: 0.75;
+  opacity: 0.7;
+}
+.shell-launcher-soon {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--primary) 15%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 550;
 }
