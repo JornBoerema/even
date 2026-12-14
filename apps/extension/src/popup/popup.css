@@ -1,0 +1,323 @@
+/* The Even extension's popup. Tokens and components come from @even/ui. */
+@import "@even/ui/globals.css";
+@source "../";
+
+html,
+body {
+  width: 380px;
+  min-height: 220px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+  max-height: 560px;
+}
+.ext-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  padding: 24px;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  text-align: center;
+}
+.ext-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 22px 22px;
+}
+.ext-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+.ext-mark > svg {
+  width: 19px;
+  height: 19px;
+}
+.ext-gate > h1 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ext-gate > p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.ext-gate > button,
+.ext-gate > .ext-form {
+  margin-top: 10px;
+}
+.ext-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ext-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ext-password {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ext-error {
+  color: var(--destructive);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ext-vault {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 560px;
+}
+.ext-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.ext-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  color: var(--muted-foreground);
+}
+.ext-search:focus-within {
+  outline: 2px solid color-mix(in oklch, var(--ring) 50%, transparent);
+}
+.ext-search > svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.ext-search > input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: none;
+  color: var(--foreground);
+  font-size: 13.5px;
+}
+.ext-search > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.ext-detail-title {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-notice {
+  margin: 8px 10px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ext-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 8px 10px;
+}
+.ext-scroll.ext-form {
+  padding: 12px 14px 16px;
+}
+.ext-scroll h2 {
+  padding: 8px 8px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ext-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  border-radius: 8px;
+}
+.ext-row:hover,
+.ext-row:focus-within {
+  background: var(--muted);
+}
+.ext-row-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  outline: none;
+}
+.ext-row-open:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.ext-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ext-avatar > svg {
+  width: 14px;
+  height: 14px;
+}
+.ext-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ext-row-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-row-sub {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-empty {
+  padding: 4px 8px 6px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+.ext-empty.is-center {
+  padding: 28px 8px;
+  text-align: center;
+}
+.ext-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  text-align: left;
+}
+.ext-add:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.ext-add:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.ext-add > svg {
+  width: 14px;
+  height: 14px;
+  margin: 0 7px;
+}
+.ext-hint {
+  margin: 4px 6px 8px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ext-lines {
+  margin: 4px 2px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.ext-lines:empty {
+  display: none;
+}
+.ext-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 42px;
+  padding: 5px 6px 5px 12px;
+}
+.ext-line + .ext-line {
+  border-top: 1px solid var(--border);
+}
+.ext-line-label {
+  flex-shrink: 0;
+  width: 104px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.ext-line-value {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ext-totp-left {
+  min-width: 20px;
+  margin-right: 2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ext-totp-left.is-ending {
+  color: var(--destructive);
+}
+.ext-notes {
+  padding: 8px 8px 0;
+}
+.ext-notes > h2 {
+  padding: 0 0 4px;
+}
+.ext-notes > p {
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

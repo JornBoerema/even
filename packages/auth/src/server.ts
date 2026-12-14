@@ -6,6 +6,7 @@ import { passkey } from "@better-auth/passkey"
 import { prismaAdapter } from "@better-auth/prisma-adapter"
 import { billingConfigured, billingPlugin, endSubscriptions, syncSeats } from "./billing"
 import { desktopSignIn } from "./desktop-sign-in"
+import { extensionOrigins } from "./extension"
 import type { SocialProvider } from "./client"
 import { getDb } from "@even/db"
 import { authEmails, queueEmail } from "@even/email"
@@ -101,12 +102,13 @@ function originOf(address: string) {
 /**
  * Web origins that may call the API with credentials: the Even web app (which
  * holds the admin too), the website (it asks whether you are signed in, to show
- * "Naar de app"), the desktop app, and whatever TRUSTED_ORIGINS adds.
+ * "Naar de app"), the desktop app, the browser extension, and whatever TRUSTED_ORIGINS adds.
  */
 export function trustedOrigins() {
   const origins = [
     ...(process.env.TRUSTED_ORIGINS ?? "").split(","),
     ...DESKTOP_ORIGINS,
+    ...extensionOrigins(),
     process.env.APP_WEB_URL ?? "",
     // The website answers on www (jornboerema.nl redirects there); trust both.
     ...(process.env.SITE_URL ?? "https://jornboerema.nl,https://www.jornboerema.nl").split(","),

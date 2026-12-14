@@ -20,6 +20,7 @@ import { open, seal, SealError } from "../src/seal"
 import { parseTotp, totpCode } from "../src/totp"
 import { generatePassphrase, passphraseBits } from "../src/passphrase"
 import { WORDS } from "../src/wordlist"
+import { hostOf, matchHost, matchLogin, safeToFill } from "../src/match"
 
 const key = (fill: number) => new Uint8Array(32).fill(fill)
 const latin1 = (bytes: Uint8Array) => String.fromCharCode(...bytes)
@@ -209,6 +210,38 @@ describe("generator", () => {
     for (let i = 0; i < 70000; i++) counts[randomBelow(7)]++
     for (const count of counts) expect(Math.abs(count - 10000)).toBeLessThan(600)
     expect(generatorBits(GENERATOR_DEFAULTS)).toBeGreaterThan(128)
+  })
+})
+
+describe("matching a login to a page", () => {
+  it("fits the same site", () => {
+    expect(matchHost("github.com", "https://github.com/login")).toBe("exact")
+    expect(matchHost("https://www.github.com/session", "https://github.com")).toBe("exact")
+    expect(matchHost("GitHub.com", "https://www.github.com")).toBe("exact")
+    expect(matchHost("example.com", "https://login.example.com")).toBe("parent")
+    expect(matchLogin(["other.org", "example.com", "login.example.com"], "https://login.example.com/x")).toBe("exact")
+  })
+
+  it("refuses look-alikes and other sites", () => {
+    expect(matchHost("github.com", "https://github.com.evil.example")).toBeNull()
+    expect(matchHost("github.com", "https://notgithub.com")).toBeNull()
+    expect(matchHost("github.com", "https://evilgithub.com")).toBeNull()
+    expect(matchHost("login.example.com", "https://example.com")).toBeNull()
+    expect(matchHost("login.example.com", "https://other.example.com")).toBeNull()
+    expect(matchHost("localhost", "https://evil.localhost")).toBeNull()
+    expect(matchHost("10.0.0.1", "https://1.10.0.0.1")).toBeNull()
+    expect(matchHost("", "https://example.com")).toBeNull()
+    expect(matchHost("example.com", "chrome://settings")).toBeNull()
+    expect(matchLogin([], "https://example.com")).toBeNull()
+  })
+
+  it("reads hosts, and only fills over https", () => {
+    expect(hostOf("https://Example.com:8443/path")).toBe("example.com")
+    expect(hostOf("javascript:alert(1)")).toBeNull()
+    expect(safeToFill("https://example.com")).toBe(true)
+    expect(safeToFill("http://example.com")).toBe(false)
+    expect(safeToFill("http://localhost:3000")).toBe(true)
+    expect(safeToFill("about:blank")).toBe(false)
   })
 })
 
