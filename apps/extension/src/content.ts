@@ -9,6 +9,10 @@ import { fillLogin } from "./lib/fill"
  * (pill.html), which the site can neither read nor press. Only when its button is
  * pressed does the background hand this script the one login for this very site,
  * to type into the fields.
+ *
+ * It also tells the background what you signed in with here, so Even can offer to
+ * save a login it doesn't have yet. That is what you typed into this page; nothing
+ * comes back but whether there is an offer to show.
  */
 ;(() => {
   const scope = globalThis as { evenContent?: boolean }
@@ -17,7 +21,10 @@ import { fillLogin } from "./lib/fill"
 
   let host: HTMLElement | null = null
   let frame: HTMLIFrameElement | null = null
-  let dismissed = false
+  /** Which bar is up: the site's logins, or an offer to save one. */
+  let mode: string | null = null
+  /** The bar you closed on this page; the other kind may still come. */
+  let dismissed: string | null = null
   let asking = false
   /** What the page looked like when the background was last asked. */
   let asked = ""
@@ -32,6 +39,7 @@ import { fillLogin } from "./lib/fill"
   function unmount() {
     host?.remove()
     host = frame = null
+    mode = null
   }
 
   function mount() {
@@ -51,17 +59,21 @@ import { fillLogin } from "./lib/fill"
 
   /** Shows or takes away the bar, by asking the background whether this site has a login. */
   async function check(always: boolean) {
-    if (dismissed || asking) return
+    if (asking) return
     const fields = hasFields()
     const now = `${location.href} ${fields}`
     if (!always && now === asked) return
     asked = now
-    if (!fields) return unmount()
     asking = true
     try {
-      const answer = (await chrome.runtime.sendMessage({ type: "page-check" })) as { show?: boolean } | undefined
-      if (!answer?.show) unmount()
-      else if (!host && !dismissed) mount()
+      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields })) as { show?: string | null } | undefined
+      const show = answer?.show ?? null
+      if (show === mode) return
+      unmount()
+      if (show && show !== dismissed) {
+        mount()
+        mode = show
+      }
     } catch {
       // The extension was updated or removed while this page stayed open.
       unmount()
@@ -74,7 +86,7 @@ import { fillLogin } from "./lib/fill"
     if (sender.id !== chrome.runtime.id) return
     if (message.type === "even-pill-size" && frame) frame.style.height = `${Number(message.height) || 0}px`
     if (message.type === "even-pill-close") {
-      dismissed = message.dismiss === true
+      if (message.dismiss === true) dismissed = mode
       unmount()
     }
     if (message.type === "even-fill") {
@@ -86,6 +98,46 @@ import { fillLogin } from "./lib/fill"
       return true
     }
   })
+
+  /** What was last reported, so one sign-in is reported once. */
+  let reported = ""
+
+  /** You are signing in: tell the background what with, in case the vault doesn't have it. */
+  function capture() {
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input")).filter(visible)
+    const passwords = inputs.filter((input) => input.type === "password" && input.value)
+    // One password: signing in. Twice the same: choosing one. Three: old, new, new again. Anything else is unclear.
+    let field = passwords[0]
+    if (passwords.length === 2 && passwords[0]!.value !== passwords[1]!.value) return
+    if (passwords.length >= 3) field = passwords[1]
+    if (!field) return
+    const before = inputs.filter(
+      (input) =>
+        ["text", "email", "tel"].includes(input.type) &&
+        input.form === field.form &&
+        Boolean(input.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING)
+    )
+    const username = before[before.length - 1]?.value.trim() ?? ""
+    const now = `${username}\n${field.value}`
+    if (now === reported) return
+    reported = now
+    chrome.runtime.sendMessage({ type: "page-submitted", username, password: field.value }).then(
+      // Most sites move on to another page, where the offer shows. One that stays put gets it here.
+      (answer: { offer?: boolean } | undefined) => answer?.offer && window.setTimeout(() => void check(true), 1500),
+      () => {}
+    )
+  }
+  document.addEventListener("submit", capture, true)
+  document.addEventListener("keydown", (event) => event.key === "Enter" && event.target instanceof HTMLInputElement && capture(), true)
+  document.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input[type="submit"], [role="button"]') : null
+      // Not the eye that shows a password, or other helpers inside a form.
+      if (button && button.getAttribute("type") !== "button") capture()
+    },
+    true
+  )
 
   let timer = 0
   const soon = () => {

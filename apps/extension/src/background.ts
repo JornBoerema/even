@@ -3,7 +3,7 @@ import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { API_URL, APP_URL, CLIENT, CLIPBOARD_SECONDS } from "./lib/config"
 import type { FillResult } from "./lib/fill"
 import { writeSession, type Account } from "./lib/session"
-import { lockIfIdle, openEntries, touch } from "./lib/vault"
+import { add, change, lockIfIdle, openEntries, refresh, touch } from "./lib/vault"
 
 /**
  * The extension's background. It signs in, locks an unused vault, clears the
@@ -16,11 +16,15 @@ import { lockIfIdle, openEntries, touch } from "./lib/vault"
  * - the content script in a web page is not trusted with anything: it may ask
  *   whether there is something to show (yes or no), and it is handed one login
  *   only after a button in an extension page was pressed, and only if the browser
- *   itself says the page asking is on that login's site.
+ *   itself says the page asking is on that login's site. It may also report what
+ *   you signed in with on its own page, so Even can offer to save it; that goes
+ *   in, never out.
  */
 
 /** What Even's bar shows of a login: never its password. */
 export type PillItem = { id: string; title: string; username: string }
+/** What the bar shows of a login it offers to save: never its password. */
+export type PillOffer = { kind: "new" | "update"; host: string; username: string }
 
 export type FillAnswer =
   | { ok: true; result: FillResult; codeCopied: boolean }
@@ -33,11 +37,17 @@ export type Message =
   /** Fill a login in; `tabId` from the popup, the bar's own tab otherwise. */
   | { type: "fill"; itemId: string; tabId?: number; submit: boolean }
   | { type: "pill-items" }
+  | { type: "offer-save" }
+  | { type: "offer-dismiss" }
   | { type: "pill-resize"; height: number }
   | { type: "pill-close"; dismiss: boolean }
 
 /** From the content script in a page. */
-type PageMessage = { type: "page-check" } | { type: "fill-request" }
+type PageMessage =
+  | { type: "page-check"; fields: boolean }
+  | { type: "fill-request" }
+  /** What was typed into a sign-in form on the page, as it was sent. */
+  | { type: "page-submitted"; username: string; password: string }
 
 /** What the content script gets back when it asks for the login it was told to expect. */
 export type FillRequestAnswer =
@@ -162,6 +172,81 @@ async function handOver(tabId: number, url: string): Promise<FillRequestAnswer> 
   return { host, username: item.username, password: item.password, submit: waiting.submit }
 }
 
+/**
+ * A login you just signed in with that the vault doesn't have, waiting for your
+ * yes. Per tab, because signing in usually moves on to another page. Kept where
+ * the vault's keys are (memory only), for five minutes at most, and gone when the
+ * vault locks.
+ */
+type Offer = PillOffer & { itemId?: string; password: string; until: number }
+const OFFER_MINUTES = 5
+
+const readOffers = async () => (((await chrome.storage.session.get("offers")) as { offers?: Record<string, Offer> }).offers ?? {})
+
+async function dropOffer(tabId: number) {
+  const offers = await readOffers()
+  if (!offers[tabId]) return
+  delete offers[tabId]
+  await chrome.storage.session.set({ offers })
+}
+
+async function offerFor(tabId: number) {
+  const offer = (await readOffers())[tabId]
+  if (!offer) return null
+  if (offer.until > Date.now() && (await openEntries())) return offer
+  await dropOffer(tabId)
+  return null
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** A page reports what was signed in with. Decides whether that is worth offering to save. */
+async function noteSubmitted(tabId: number, url: string, username: string, password: string) {
+  const host = hostOf(url)
+  if (!host || !safeToFill(url) || !password || password.length > 10000 || username.length > 1000) return { offer: false }
+  const logins = await loginsFor(url)
+  // A locked vault can't tell what it has, nor save: nothing is kept.
+  if (!(await openEntries())) return { offer: false }
+  const known = username ? logins.filter(({ item }) => sameName(item.username, username)) : logins
+  if (known.some(({ item }) => item.password === password)) {
+    await dropOffer(tabId)
+    return { offer: false }
+  }
+  // The same name with another password, or the site's only login and no name seen: a changed password.
+  const existing = username ? known[0] : logins.length === 1 ? logins[0] : undefined
+  const offer: Offer = {
+    kind: existing ? "update" : "new",
+    itemId: existing?.id,
+    host: host.replace(/^www\./, ""),
+    username: existing ? existing.item.username : username,
+    password,
+    until: Date.now() + OFFER_MINUTES * 60_000,
+  }
+  await chrome.storage.session.set({ offers: { ...(await readOffers()), [tabId]: offer } })
+  return { offer: true }
+}
+
+async function saveOffer(tabId: number) {
+  const offer = await offerFor(tabId)
+  if (!offer) return { ok: false }
+  if (offer.kind === "update" && offer.itemId) {
+    // On top of the newest version, so a change made elsewhere isn't lost.
+    const item = (await refresh())?.find((entry) => entry.id === offer.itemId)?.item
+    if (item?.type !== "login") return { ok: false }
+    await change(offer.itemId, {
+      ...item,
+      password: offer.password,
+      history: [{ password: item.password, until: new Date().toISOString() }, ...item.history].slice(0, 20),
+    })
+  } else {
+    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", notes: "", fields: [], favorite: false, history: [] })
+  }
+  await dropOffer(tabId)
+  return { ok: true }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => void dropOffer(tabId))
+
 const OWN = chrome.runtime.getURL("")
 const toPage = (tabId: number, message: unknown) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {})
 
@@ -177,7 +262,16 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   if (!sender.url?.startsWith(OWN)) {
     if (tabId === undefined || sender.frameId !== 0 || !sender.url) return
     const url = sender.url
-    if (message.type === "page-check") return answer(loginsFor(url).then((logins) => ({ show: logins.length > 0 })))
+    if (message.type === "page-check") {
+      const fields = message.fields === true
+      return answer(
+        offerFor(tabId).then(async (offer) => {
+          if (offer) return { show: "offer" }
+          return { show: fields && (await loginsFor(url)).length > 0 ? "logins" : null }
+        })
+      )
+    }
+    if (message.type === "page-submitted") return answer(noteSubmitted(tabId, url, String(message.username ?? ""), String(message.password ?? "")))
     if (message.type === "fill-request") return answer(handOver(tabId, url))
     return
   }
@@ -199,10 +293,13 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   if (tabId === undefined) return
   if (message.type === "pill-items")
     return answer(
-      loginsFor(sender.tab?.url).then((logins) => ({
+      Promise.all([offerFor(tabId), loginsFor(sender.tab?.url)]).then(([offer, logins]) => ({
+        offer: offer ? ({ kind: offer.kind, host: offer.host, username: offer.username } satisfies PillOffer) : null,
         items: logins.map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
       }))
     )
+  if (message.type === "offer-save") return answer(saveOffer(tabId).catch(() => ({ ok: false })))
+  if (message.type === "offer-dismiss") return void dropOffer(tabId)
   if (message.type === "pill-resize") return void toPage(tabId, { type: "even-pill-size", height: Math.min(Math.max(Number(message.height) || 0, 0), 420) })
   if (message.type === "pill-close") return void toPage(tabId, { type: "even-pill-close", dismiss: message.dismiss === true })
 })

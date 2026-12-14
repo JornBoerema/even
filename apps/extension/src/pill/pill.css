@@ -26,7 +26,7 @@
     --danger: oklch(0.75 0.17 22);
     --shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 12px 32px -6px oklch(0 0 0 / 0.6);
   }
-  .avatar {
+  .avatar:not(.is-even) {
     background: oklch(0.36 0.06 var(--hue)) !important;
     color: oklch(0.9 0.07 var(--hue)) !important;
   }
@@ -136,6 +136,10 @@ button.who:hover {
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.01em;
+}
+img.avatar.is-even {
+  border-radius: 10px;
+  background: none;
 }
 .text {
   flex: 1;

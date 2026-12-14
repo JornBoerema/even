@@ -48,7 +48,8 @@ async function writeSealed(sealed: SealedItem[]) {
 }
 
 export async function lock() {
-  await chrome.storage.session.remove([...STORED])
+  // With the keys goes a login that was waiting to be saved (background.ts).
+  await chrome.storage.session.remove([...STORED, "offers"])
   await api("/api/vault/lock", { method: "POST" }).catch(() => {})
 }
 
@@ -145,6 +146,20 @@ export async function unlock(password: string) {
 
 /** The vault was used: its time until locking starts again. */
 export const touch = () => chrome.storage.session.set({ lastUse: Date.now() })
+
+/** Saves a change to an item, on top of the version last read. */
+export async function change(id: string, item: VaultItem) {
+  const open = await current()
+  const old = open?.sealed.find((sealed) => sealed.id === id)
+  const keyText = old && open?.vaultKeys[old.vaultId]
+  if (!open || !old || !keyText) throw new Error("Locked")
+  const revision = old.revision + 1
+  const key = fromBase64(keyText)
+  const data = sealItem(key, old.vaultId, id, revision, item)
+  wipe(key)
+  const saved = await api<{ item: SealedItem }>(`/api/vault/items/${id}`, { method: "PUT", body: { vaultId: old.vaultId, revision, data } })
+  await writeSealed(open.sealed.map((sealed) => (sealed.id === id ? saved.item : sealed)))
+}
 
 /** Saves a new item in the person's first vault. */
 export async function add(item: VaultItem) {

@@ -1,10 +1,11 @@
 import "./pill.css"
-import type { FillAnswer, Message, PillItem } from "@/background"
+import type { FillAnswer, Message, PillItem, PillOffer } from "@/background"
 
 /**
  * Even's bar above a sign-in page. A page of the extension, shown in a frame by
  * content.ts: the site around it can't read it or press its button. It shows which
- * login fits (never the password) and asks the background to fill it in.
+ * login fits (never the password) and asks the background to fill it in. After
+ * signing in with a login the vault doesn't have, it offers to save that one.
  */
 
 const nl = navigator.language.toLowerCase().startsWith("nl")
@@ -17,6 +18,12 @@ const t = nl
       noFields: "Geen inlogvelden gevonden",
       failed: "Invullen is niet gelukt",
       codeCopied: "Tweestapscode gekopieerd",
+      saveTitle: "Login bewaren?",
+      updateTitle: "Wachtwoord bijwerken?",
+      save: "Bewaren",
+      update: "Bijwerken",
+      saved: "Bewaard in je kluis",
+      saveFailed: "Bewaren is niet gelukt",
     }
   : {
       signIn: "Sign in",
@@ -26,6 +33,12 @@ const t = nl
       noFields: "No sign-in fields found",
       failed: "Couldn't fill in",
       codeCopied: "Two-factor code copied",
+      saveTitle: "Save this login?",
+      updateTitle: "Update the password?",
+      save: "Save",
+      update: "Update",
+      saved: "Saved in your vault",
+      saveFailed: "Couldn't save",
     }
 
 const send = <T>(message: Message) => chrome.runtime.sendMessage(message) as Promise<T | undefined>
@@ -59,6 +72,7 @@ function avatar(item: PillItem) {
   return node
 }
 
+let offer: PillOffer | null = null
 let items: PillItem[] = []
 let chosen = 0
 let listOpen = false
@@ -94,9 +108,64 @@ async function signIn() {
   }, 2600)
 }
 
+async function saveOffer() {
+  if (busy) return
+  busy = true
+  render()
+  const answer = await send<{ ok: boolean }>({ type: "offer-save" }).catch(() => undefined)
+  busy = false
+  if (answer?.ok) {
+    done = true
+    note = t.saved
+    render()
+    return void setTimeout(() => close(false), 1400)
+  }
+  note = t.saveFailed
+  render()
+}
+
+function closeButton(onClose: () => void) {
+  const x = el("button", "close")
+  x.type = "button"
+  x.setAttribute("aria-label", t.close)
+  x.title = t.close
+  x.innerHTML = ICONS.close
+  x.addEventListener("click", onClose)
+  return x
+}
+
+function renderOffer(offer: PillOffer) {
+  const bar = el("div", "bar")
+  const who = el("div", "who")
+  const mark = el("img", "avatar is-even")
+  mark.src = "/icons/128.png"
+  mark.alt = ""
+  const text = el("span", "text")
+  const about = [offer.username, offer.host].filter(Boolean).join(" · ")
+  text.append(el("span", "title", offer.kind === "update" ? t.updateTitle : t.saveTitle), el("span", note ? "sub is-note" : "sub", note || about))
+  who.append(mark, text)
+  const go = el("button", done ? "go is-done" : "go")
+  go.type = "button"
+  go.disabled = busy || done
+  if (done) go.innerHTML = ICONS.check
+  else go.textContent = offer.kind === "update" ? t.update : t.save
+  go.addEventListener("click", () => void saveOffer())
+  bar.append(
+    who,
+    go,
+    closeButton(() => {
+      // No: forget what was typed.
+      void send({ type: "offer-dismiss" })
+      close(true)
+    })
+  )
+  root.append(bar)
+}
+
 function render() {
   const item = items[chosen]
   root.replaceChildren()
+  if (offer) return renderOffer(offer)
   if (!item) return
   const several = items.length > 1
 
@@ -127,14 +196,7 @@ function render() {
   else go.textContent = t.signIn
   go.addEventListener("click", () => void signIn())
 
-  const x = el("button", "close")
-  x.type = "button"
-  x.setAttribute("aria-label", t.close)
-  x.title = t.close
-  x.innerHTML = ICONS.close
-  x.addEventListener("click", () => close(true))
-
-  bar.append(who, go, x)
+  bar.append(who, go, closeButton(() => close(true)))
   root.append(bar)
 
   if (several && listOpen) {
@@ -162,7 +224,8 @@ function render() {
 new ResizeObserver(() => void send({ type: "pill-resize", height: Math.ceil(root.getBoundingClientRect().height) })).observe(root)
 document.addEventListener("keydown", (event) => event.key === "Escape" && close(true))
 
-const answer = await send<{ items: PillItem[] }>({ type: "pill-items" }).catch(() => undefined)
+const answer = await send<{ items: PillItem[]; offer: PillOffer | null }>({ type: "pill-items" }).catch(() => undefined)
 items = answer?.items ?? []
-if (items.length) render()
+offer = answer?.offer ?? null
+if (offer || items.length) render()
 else close(false)
