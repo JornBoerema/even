@@ -43,6 +43,11 @@ let userId: string | null = null
 let kdf: keys.KdfParams | null = null
 let accountKey: Uint8Array | null = null
 let wrappedRecoveryKey: string | null = null
+/**
+ * What proves the master password to the API. Kept, in memory like the keys, only
+ * while the vault is set never to lock by itself: see `reopen`.
+ */
+let passwordProof: string | null = null
 const vaultKeys = new Map<string, Uint8Array>()
 
 const listeners = new Set<() => void>()
@@ -65,7 +70,44 @@ function forget() {
   wipe(accountKey, ...vaultKeys.values())
   accountKey = null
   wrappedRecoveryKey = null
+  passwordProof = null
   vaultKeys.clear()
+}
+
+/**
+ * The API lets a session read the vault for half a day after the master password
+ * was proven, then asks again. A vault set never to lock by itself proves it again
+ * with what it kept; any other locks. A master password changed elsewhere in the
+ * meantime is refused, and locks here too.
+ */
+let reopening: Promise<boolean> | null = null
+function reopen() {
+  const proof = passwordProof
+  if (!proof || !accountKey || autoLockMinutes() !== NEVER) return Promise.resolve(false)
+  reopening ??= api("/unlock", { method: "POST", body: { authKey: proof } })
+    .then(
+      () => accountKey !== null,
+      () => false
+    )
+    .finally(() => {
+      reopening = null
+    })
+  return reopening
+}
+
+/** A request of the open vault, asked once more when the API wanted the master password proven again. */
+async function ask<T>(...request: Parameters<typeof api>): Promise<T> {
+  try {
+    return await api<T>(...request)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 423 && (await reopen())) return api<T>(...request)
+    throw error
+  }
+}
+
+/** Remembers the proof of a master password just typed, when this vault never locks by itself. */
+function keepProof(authKey: string) {
+  passwordProof = autoLockMinutes() === NEVER ? authKey : null
 }
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -112,7 +154,7 @@ async function enter(user: string, key: Uint8Array, unlocked: Unlocked) {
 export async function refresh() {
   if (!accountKey) return
   try {
-    const { items } = await api<{ items: SealedItem[] }>("/items")
+    const { items } = await ask<{ items: SealedItem[] }>("/items")
     if (accountKey) set({ status: "open", entries: items.map(open) })
   } catch (error) {
     if (error instanceof ApiError && error.status === 423) return lock()
@@ -137,6 +179,7 @@ export async function setup(password: string) {
   const unlocked = await api<Unlocked>("/account", { method: "POST", body })
   kdf = account.password.kdf
   await enter(userId, account.accountKey, unlocked)
+  keepProof(account.password.authKey)
   return account.recoveryKey
 }
 
@@ -146,6 +189,7 @@ export async function unlock(password: string) {
   try {
     const unlocked = await api<Unlocked>("/unlock", { method: "POST", body: { authKey: toBase64(derived.authKey) } })
     await enter(userId, keys.openAccountKey(userId, derived.wrapKey, unlocked.wrappedAccountKey), unlocked)
+    keepProof(toBase64(derived.authKey))
   } catch (error) {
     if (error instanceof SealError || (error instanceof ApiError && error.status === 403))
       throw new WrongKeyError(failure(error))
@@ -174,6 +218,7 @@ export async function recover(recoveryKey: string, newPassword: string) {
     const renewed = keys.renewRecoveryKey(userId, key)
     await api("/recovery", { method: "PUT", body: { proof, recovery: renewed.lock } })
     await enter(userId, key, { ...unlocked, wrappedRecoveryKey: renewed.lock.wrappedRecoveryKey })
+    keepProof(password.authKey)
     return renewed.recoveryKey
   } catch (error) {
     if (error instanceof SealError || (error instanceof ApiError && error.status === 403))
@@ -213,6 +258,7 @@ export async function changePassword(current: string, next: string) {
     throw wrongAs(error)
   }
   kdf = password.kdf
+  keepProof(password.authKey)
 }
 
 /** The recovery key of the open vault, to show again. */
@@ -257,7 +303,7 @@ export async function save(entry: Entry | null, item: VaultItem) {
   const id = entry?.id ?? crypto.randomUUID()
   const revision = (entry?.revision ?? 0) + 1
   try {
-    const saved = await api<{ item: SealedItem }>(`/items/${id}`, {
+    const saved = await ask<{ item: SealedItem }>(`/items/${id}`, {
       method: "PUT",
       body: { vaultId, revision, data: sealItem(key, vaultId, id, revision, item) },
     })
@@ -275,18 +321,18 @@ export async function save(entry: Entry | null, item: VaultItem) {
 }
 
 export async function trash(id: string) {
-  await api(`/items/${id}/trash`, { method: "POST" })
+  await ask(`/items/${id}/trash`, { method: "POST" })
   patch(id, { deletedAt: new Date().toISOString() })
 }
 
 export async function restore(id: string) {
-  await api(`/items/${id}/restore`, { method: "POST" })
+  await ask(`/items/${id}/restore`, { method: "POST" })
   patch(id, { deletedAt: null })
 }
 
 /** For good; only from the bin. */
 export async function remove(id: string) {
-  await api(`/items/${id}`, { method: "DELETE" })
+  await ask(`/items/${id}`, { method: "DELETE" })
   patch(id, null)
 }
 
@@ -336,7 +382,7 @@ export async function answerBridge(input: unknown): Promise<BridgeAnswer> {
   if (request.data.type === "status") return { open: true }
   try {
     // This session proved the master password; it vouches for the extension's, once.
-    await api("/unlock/share", { method: "POST", body: { grant: request.data.grant } })
+    await ask("/unlock/share", { method: "POST", body: { grant: request.data.grant } })
   } catch (error) {
     if (error instanceof ApiError && error.status === 423) lock()
     return { open: false, reason: "locked" }
@@ -351,12 +397,15 @@ export async function answerBridge(input: unknown): Promise<BridgeAnswer> {
 // ─── Locking by itself ──────────────────────────────────────────────────────
 
 const AUTO_LOCK_KEY = "even.vault.autolock"
-export const AUTO_LOCK_CHOICES = [5, 15, 60, 240] as const
+/** Never by itself: the vault stays open until it is locked by hand or this app closes. */
+export const NEVER = 0
+export const AUTO_LOCK_CHOICES = [5, 15, 60, 240, NEVER] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_CHOICES)[number]
 
 export function autoLockMinutes(): AutoLockMinutes {
   try {
-    const stored = Number(localStorage.getItem(AUTO_LOCK_KEY))
+    const raw = localStorage.getItem(AUTO_LOCK_KEY)
+    const stored = raw === null ? NaN : Number(raw)
     if ((AUTO_LOCK_CHOICES as readonly number[]).includes(stored)) return stored as AutoLockMinutes
   } catch {
     // The default.
@@ -370,6 +419,9 @@ export function setAutoLockMinutes(minutes: AutoLockMinutes) {
   } catch {
     // Stays for this session only.
   }
+  // Chosen with the vault open: the proof isn't at hand, so the API's half day still
+  // locks it once. Chosen away: nothing is kept any longer.
+  if (minutes !== NEVER) passwordProof = null
   touch()
 }
 
@@ -383,7 +435,8 @@ if (typeof window !== "undefined") {
   // Checked against the clock, not counted with a timer: a laptop that slept
   // through the time limit locks the moment it wakes.
   const check = () => {
-    if (accountKey && Date.now() - lastUse > autoLockMinutes() * 60_000) lock()
+    const minutes = autoLockMinutes()
+    if (accountKey && minutes !== NEVER && Date.now() - lastUse > minutes * 60_000) lock()
   }
   setInterval(check, 10_000)
   document.addEventListener("visibilitychange", check)
