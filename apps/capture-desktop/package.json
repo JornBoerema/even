@@ -11,6 +11,7 @@
     "app": "tauri dev",
     "app:build": "tauri build",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "lint": "tsc --noEmit -p tsconfig.app.json"
   },
   "dependencies": {

@@ -38,6 +38,22 @@ impl Default for Shortcuts {
 }
 
 impl Shortcuts {
+    /// Validate the changed binding regardless of registration order. A new
+    /// fullscreen shortcut must not silently take over the area shortcut.
+    pub fn validate_changes(&self, previous: &Self) -> Result<(), String> {
+        use tauri_plugin_global_shortcut::Shortcut;
+        for (index, (new, old)) in self.all().into_iter().zip(previous.all()).enumerate() {
+            if new == old {
+                continue;
+            }
+            let parsed = new.parse::<Shortcut>().map_err(|_| format!("invalid:{new}"))?;
+            if self.all().iter().enumerate().any(|(i, other)| i != index && other.parse().ok() == Some(parsed)) {
+                return Err(format!("duplicate:{new}"));
+            }
+        }
+        Ok(())
+    }
+
     pub fn all(&self) -> [&str; 3] {
         [&self.fullscreen, &self.area, &self.window]
     }
@@ -111,7 +127,8 @@ pub fn store(app: &AppHandle, settings: &Settings) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    std::fs::write(path, text).map_err(|e| e.to_string())
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, text).and_then(|_| std::fs::rename(temp, path)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -124,6 +141,19 @@ mod tests {
         assert_eq!(settings.after_capture, AfterCapture::Copy);
         assert_eq!(settings.shortcuts, Shortcuts::default());
         assert!(settings.ask_where_to_save);
+    }
+
+    #[test]
+    fn duplicate_shortcuts_rejected_in_either_order() {
+        let old = Shortcuts::default();
+        for changed in [
+            Shortcuts { fullscreen: old.area.clone(), ..old.clone() },
+            Shortcuts { window: old.fullscreen.clone(), ..old.clone() },
+        ] {
+            assert!(changed.validate_changes(&old).unwrap_err().starts_with("duplicate:"));
+        }
+        let swapped = Shortcuts { area: old.fullscreen.clone(), fullscreen: old.area.clone(), ..old.clone() };
+        assert!(swapped.validate_changes(&old).is_ok());
     }
 
     #[test]

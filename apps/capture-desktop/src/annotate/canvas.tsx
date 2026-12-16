@@ -19,6 +19,7 @@ type Props = {
   onSelect: (id: string | null) => void
 }
 
+type TextShape = Extract<Shape, { kind: "text" }>
 type Draft = Shape & { originX?: number; originY?: number }
 
 const MIN_DRAG = 3
@@ -36,7 +37,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
   const transformer = useRef<Konva.Transformer>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
+  const [editing, setEditing] = useState<TextShape | null>(null)
 
   const iw = image.naturalWidth
   const ih = image.naturalHeight
@@ -68,16 +69,21 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
 
   useImperativeHandle(ref, () => ({
     exportPng: async () => {
-      transformer.current?.nodes([])
-      const blob = (await stage.current!.toBlob({
-        x: ox,
-        y: oy,
-        width: iw * scale,
-        height: ih * scale,
-        pixelRatio: 1 / scale,
-        mimeType: "image/png",
-      })) as Blob
-      return new Uint8Array(await blob.arrayBuffer())
+      const handles = transformer.current
+      handles?.hide()
+      try {
+        const blob = await stage.current!.toBlob({
+          x: ox,
+          y: oy,
+          width: iw * scale,
+          height: ih * scale,
+          pixelRatio: 1 / scale,
+          mimeType: "image/png",
+        })
+        return new Uint8Array(await blob.arrayBuffer())
+      } finally {
+        handles?.show()
+      }
     },
   }))
 
@@ -85,12 +91,13 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
   const replace = (next: Shape) => onCommit(shapes.map((s) => (s.id === next.id ? next : s)))
 
   function onPointerDown(event: Konva.KonvaEventObject<PointerEvent>) {
-    if (editing) return
+    if (editing || event.evt.button !== 0) return
     const { x, y } = pointer()
     if (tool === "select") {
       if (event.target === event.target.getStage() || event.target.name() === "screenshot") onSelect(null)
       return
     }
+    if (x < 0 || y < 0 || x >= iw || y >= ih) return
     const base = { id: newId(), color, size }
     switch (tool) {
       case "arrow":
@@ -107,9 +114,7 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
       case "text": {
         // Keep the browser from moving focus to the page, which would close the text field.
         event.evt.preventDefault()
-        const shape: Shape = { ...base, kind: "text", x, y, text: "" }
-        onCommit([...shapes, shape])
-        setEditing({ id: shape.id, text: "" })
+        setEditing({ ...base, kind: "text", x, y, text: "" })
         break
       }
       case "step": {
@@ -120,21 +125,25 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
     }
   }
 
-  function onPointerMove() {
-    if (!draft) return
+  function extend(shape: Draft): Draft {
     const { x, y } = pointer()
-    if (draft.kind === "pen" || draft.kind === "highlight") setDraft({ ...draft, points: [...draft.points, x, y] })
-    else if (draft.kind === "arrow" || draft.kind === "line") setDraft({ ...draft, points: [draft.points[0], draft.points[1], x, y] })
-    else if (draft.kind === "rect" || draft.kind === "ellipse" || draft.kind === "blur") {
-      const x0 = draft.originX!
-      const y0 = draft.originY!
-      setDraft({ ...draft, x: Math.min(x0, x), y: Math.min(y0, y), w: Math.abs(x - x0), h: Math.abs(y - y0) })
+    if (shape.kind === "pen" || shape.kind === "highlight") {
+      const points = shape.points
+      if (points.at(-2) === x && points.at(-1) === y) return shape
+      return { ...shape, points: [...points, x, y] }
     }
+    if (shape.kind === "arrow" || shape.kind === "line") return { ...shape, points: [shape.points[0], shape.points[1], x, y] }
+    if ("w" in shape) {
+      const x0 = shape.originX!
+      const y0 = shape.originY!
+      return { ...shape, x: Math.min(x0, x), y: Math.min(y0, y), w: Math.abs(x - x0), h: Math.abs(y - y0) }
+    }
+    return shape
   }
 
   function onPointerUp() {
     if (!draft) return
-    const { originX: _x, originY: _y, ...shape } = draft
+    const { originX: _x, originY: _y, ...shape } = extend(draft)
     setDraft(null)
     const big =
       "points" in shape
@@ -168,11 +177,15 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
   function finishText() {
     if (!editing) return
     const text = editing.text.trim()
-    const shape = shapes.find((s) => s.id === editing.id)
+    const original = shapes.find((s) => s.id === editing.id)
     setEditing(null)
-    if (!shape || shape.kind !== "text") return
-    // Empty text removes the placeholder without leaving an undo step behind.
-    onCommit(text ? shapes.map((s) => (s.id === shape.id ? { ...shape, text } : s)) : shapes.filter((s) => s.id !== shape.id))
+    // Keep an unfinished label out of undo history entirely.
+    if (!original) {
+      if (text) onCommit([...shapes, { ...editing, text }])
+    } else if (original.kind === "text" && text !== original.text) {
+      if (text) replace({ ...original, text })
+      else onCommit(shapes.filter((s) => s.id !== original.id))
+    }
   }
 
   const selectable = tool === "select"
@@ -183,10 +196,9 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
     onDragStart: () => onSelect(shape.id),
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onDragEnd(shape, e.target),
     onTransformEnd: (e: Konva.KonvaEventObject<Event>) => onTransformEnd(shape, e.target),
-    onDblClick: () => shape.kind === "text" && setEditing({ id: shape.id, text: shape.text }),
+    onDblClick: () => selectable && shape.kind === "text" && setEditing(shape),
   })
 
-  const editingShape = editing ? shapes.find((s) => s.id === editing.id) : undefined
   const fontSize = (s: StrokeSize) => stroke(s) * 7
 
   return (
@@ -197,8 +209,9 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           width={box.width}
           height={box.height}
           onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
+          onPointerMove={() => draft && setDraft(extend(draft))}
           onPointerUp={onPointerUp}
+          onPointerCancel={() => setDraft(null)}
         >
           <Layer ref={layer} x={ox} y={oy} scaleX={scale} scaleY={scale}>
             <KonvaImage image={image} name="screenshot" width={iw} height={ih} />
@@ -257,13 +270,13 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
                 }
               }
             })}
-            <Transformer ref={transformer} rotateEnabled={false} keepRatio={false} ignoreStroke
+            <Transformer ref={transformer} rotateEnabled={false} flipEnabled={false} keepRatio={false} ignoreStroke
               anchorSize={8} anchorCornerRadius={4} borderStroke="#f07a2b" anchorStroke="#f07a2b" />
           </Layer>
         </Stage>
       )}
 
-      {editing && editingShape?.kind === "text" && (
+      {editing && (
         <textarea
           ref={(element) => {
             if (element && document.activeElement !== element) requestAnimationFrame(() => element.focus())
@@ -273,7 +286,11 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           onBlur={finishText}
           onKeyDown={(e) => {
             e.stopPropagation()
-            if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === "Escape") {
+              e.preventDefault()
+              setEditing(null)
+            } else if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault()
               finishText()
             }
@@ -281,13 +298,13 @@ export const AnnotationCanvas = forwardRef<CanvasHandle, Props>(function Annotat
           rows={Math.max(1, editing.text.split("\n").length)}
           className="absolute resize-none border-0 bg-transparent p-0 font-bold outline-none"
           style={{
-            left: ox + editingShape.x * scale,
-            top: oy + editingShape.y * scale,
-            fontSize: fontSize(editingShape.size) * scale,
+            left: ox + editing.x * scale,
+            top: oy + editing.y * scale,
+            fontSize: fontSize(editing.size) * scale,
             lineHeight: 1,
             fontFamily: FONT,
-            color: editingShape.color,
-            caretColor: editingShape.color,
+            color: editing.color,
+            caretColor: editing.color,
             minWidth: 40,
             width: `${Math.max(4, ...editing.text.split("\n").map((l) => l.length + 1))}ch`,
           }}

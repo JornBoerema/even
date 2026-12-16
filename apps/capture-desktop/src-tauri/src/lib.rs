@@ -1,25 +1,38 @@
 mod capture;
+mod flow;
 mod history;
+mod save;
 mod settings;
 mod updates;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use capture::Capture;
+use flow::Flow;
 use serde::Serialize;
 use settings::{AfterCapture, Settings, SettingsState};
 use tauri::http::{header, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// Captures waiting in an editor window, by id. Removed when that window closes.
+/// Share the immutable pixels with history and workers after their window closes.
 #[derive(Default)]
-struct Captures(Mutex<HashMap<String, Capture>>);
+struct Captures(Mutex<HashMap<String, Arc<Capture>>>);
+
+impl Captures {
+    fn get(&self, id: &str) -> Result<Arc<Capture>, String> {
+        self.0.lock().unwrap().get(id).cloned().ok_or_else(|| "Capture not found".into())
+    }
+}
 
 /// A pickable window, relative to one overlay, in its CSS pixels.
 #[derive(Clone, Serialize)]
@@ -54,9 +67,13 @@ fn current_settings(app: &AppHandle) -> Settings {
 #[derive(Default)]
 struct ShortcutErrors(Mutex<BTreeMap<&'static str, String>>);
 
+#[derive(Default)]
+struct ShortcutsPaused(AtomicBool);
+
 /// Registers the three capture shortcuts, replacing whatever was registered.
 /// Each is tried on its own, so one taken by another app does not stop the others.
 fn register_shortcuts(app: &AppHandle, shortcuts: &settings::Shortcuts) -> BTreeMap<&'static str, String> {
+    app.state::<ShortcutsPaused>().0.store(false, Ordering::Relaxed);
     let manager = app.global_shortcut();
     let _ = manager.unregister_all();
     let mut registered: Vec<Shortcut> = Vec::new();
@@ -97,9 +114,10 @@ fn ensure_permission(app: &AppHandle) -> bool {
         return true;
     }
     // First time: the system prompt. Afterwards: our explanation window.
-    if !capture::permission::request() {
-        show_permission_window(app);
+    if capture::permission::request() {
+        return true;
     }
+    show_permission_window(app);
     false
 }
 
@@ -159,29 +177,83 @@ fn monitor_under_cursor(app: &AppHandle) -> Option<tauri::Monitor> {
         .or_else(|| app.primary_monitor().ok().flatten())
 }
 
-fn capture_fullscreen(app: &AppHandle) {
-    if !ensure_permission(app) {
-        return;
+/// In a menu bar app with no visible windows, deliver directly to AppKit's
+/// main queue, independently of when Tao next drains its user-event queue.
+fn present(app: &AppHandle, show: impl FnOnce(AppHandle) + Send + 'static) {
+    let handle = app.clone();
+    #[cfg(target_os = "macos")]
+    dispatch2::DispatchQueue::main().exec_async(move || show(handle));
+    #[cfg(not(target_os = "macos"))]
+    if let Err(error) = app.run_on_main_thread(move || show(handle)) {
+        eprintln!("Could not schedule window: {error}");
     }
-    let cursor = cursor_point(app).unwrap_or((0.0, 0.0));
+}
+
+fn report_failure(app: &AppHandle, error: impl std::fmt::Display) {
+    eprintln!("Capture failed: {error}");
+    let message = match current_settings(app).language() {
+        "nl" => "De screenshot kon niet worden gemaakt of geopend. Probeer het opnieuw.",
+        _ => "Could not capture or open the screenshot. Please try again.",
+    };
+    app.dialog().message(message).title("Even vastleggen").kind(MessageDialogKind::Error).show(|_| {});
+}
+
+fn begin_capture(app: &AppHandle) -> Option<String> {
+    if !ensure_permission(app) {
+        return None;
+    }
+    let id = app.state::<Mutex<Flow>>().lock().unwrap().begin()?;
+    // Hide before capturing. Destroying a webview alone is asynchronous.
+    dismiss_windows(app, OVERLAY_PREFIX);
+    dismiss_windows(app, PREVIEW_PREFIX);
+    Some(id)
+}
+
+/// Keep capture, PNG encoding, saving and clipboard work off the UI thread.
+/// Ignore a late result if a retry has already taken over.
+fn run_capture<T: Send + 'static>(
+    app: &AppHandle,
+    id: String,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    done: impl FnOnce(&AppHandle, String, T) + Send + 'static,
+) {
+    // If a platform API hangs or a webview never loads, allow another
+    // attempt. The ticket also invalidates any late worker or page callback.
+    let watchdog = app.clone();
+    let pending = id.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(12)).await;
+        present(&watchdog, move |app| {
+            if app.state::<Mutex<Flow>>().lock().unwrap().expire(&pending) {
+                dismiss_windows(&app, OVERLAY_PREFIX);
+                report_failure(&app, "Timed out waiting for capture");
+            }
+        });
+    });
+
     let app = app.clone();
-    // Capturing and PNG encoding take a moment; keep the shortcut handler free.
-    std::thread::spawn(move || match capture::fullscreen(cursor) {
-        Ok(capture) => deliver(&app, capture),
-        Err(error) => eprintln!("Capture failed: {error}"),
+    tauri::async_runtime::spawn(async move {
+        let handle = app.clone();
+        let ticket = id.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            let value = work()?;
+            if handle.state::<Mutex<Flow>>().lock().unwrap().working(&ticket) {
+                done(&handle, ticket, value);
+            }
+            Ok::<_, String>(())
+        }).await;
+        if let Err(error) = result.map_err(|e| e.to_string()).and_then(|r| r) {
+            if app.state::<Mutex<Flow>>().lock().unwrap().finish(&id) {
+                report_failure(&app, error);
+            }
+        }
     });
 }
 
-/// "Screenshot 2026-10-30 19.45.12.png" in `folder`, numbered if it already exists.
-fn new_file_path(folder: &std::path::Path) -> std::path::PathBuf {
-    let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
-    let mut path = folder.join(format!("Screenshot {stamp}.png"));
-    let mut n = 2;
-    while path.exists() {
-        path = folder.join(format!("Screenshot {stamp} ({n}).png"));
-        n += 1;
-    }
-    path
+fn capture_fullscreen(app: &AppHandle) {
+    let Some(id) = begin_capture(app) else { return };
+    let cursor = cursor_point(app).unwrap_or((0.0, 0.0));
+    run_capture(app, id, move || capture::fullscreen(cursor), deliver);
 }
 
 fn write_clipboard(app: &AppHandle, image: &xcap::image::RgbaImage) -> Result<(), String> {
@@ -192,30 +264,28 @@ fn write_clipboard(app: &AppHandle, image: &xcap::image::RgbaImage) -> Result<()
 /// Handles a fresh screenshot as the settings say: open the editor, or copy or
 /// save it and confirm with a small preview. If copying or saving fails, the
 /// editor opens so nothing is lost.
-fn deliver(app: &AppHandle, capture: Capture) {
+fn deliver(app: &AppHandle, id: String, capture: Capture) {
+    let capture = Arc::new(capture);
     let settings = current_settings(app);
     let history_id = settings.keep_history.then(|| {
         let id = history::new_id();
-        history::add(app, &id, &capture);
+        history::add(app, &id, capture.clone());
         id
     });
     let result = match settings.after_capture {
-        AfterCapture::Editor => return open_editor(app, capture, history_id),
+        AfterCapture::Editor => return open_editor(app, Some(id), capture, history_id),
         AfterCapture::Copy => write_clipboard(app, &capture.image).map(|_| None),
         AfterCapture::Save => {
-            let folder = settings.save_folder(app);
-            let path = new_file_path(&folder);
-            std::fs::create_dir_all(&folder)
-                .and_then(|_| std::fs::write(&path, &capture.png))
-                .map(|_| Some(path))
-                .map_err(|e| e.to_string())
+            let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
+            let path = settings.save_folder(app).join(format!("Screenshot {stamp}.png"));
+            capture.png().and_then(|png| save::write(path, png, true)).map(Some)
         }
     };
     match result {
-        Ok(saved) => show_preview(app, capture, saved, history_id),
+        Ok(saved) => show_preview(app, id, capture, saved, history_id),
         Err(error) => {
             eprintln!("After-capture action failed: {error}");
-            open_editor(app, capture, history_id);
+            open_editor(app, Some(id), capture, history_id);
         }
     }
 }
@@ -225,15 +295,12 @@ const PREVIEW_PREFIX: &str = "preview-";
 /// A small thumbnail in the bottom-right corner of the screen under the mouse,
 /// confirming a copy or save. It never takes focus (you may be about to paste),
 /// closes by itself, and opens the editor when clicked.
-fn show_preview(app: &AppHandle, capture: Capture, saved: Option<std::path::PathBuf>, history_id: Option<String>) {
+fn show_preview(app: &AppHandle, id: String, capture: Arc<Capture>, saved: Option<std::path::PathBuf>, history_id: Option<String>) {
     const WIDTH: f64 = 240.0;
     const FOOTER: f64 = 40.0;
     const MARGIN: f64 = 16.0;
     let ratio = capture.image.height() as f64 / capture.image.width().max(1) as f64;
     let height = (WIDTH * ratio).clamp(72.0, 200.0) + FOOTER;
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    app.state::<Captures>().0.lock().unwrap().insert(id.clone(), capture);
-
     let mut url = format!("index.html?preview={id}");
     if let Some(history_id) = &history_id {
         url.push_str(&format!("&history={history_id}"));
@@ -241,14 +308,11 @@ fn show_preview(app: &AppHandle, capture: Capture, saved: Option<std::path::Path
     if let Some(path) = &saved {
         url.push_str(&format!("&path={}", urlencoding::encode(&path.to_string_lossy())));
     }
-    let app = app.clone();
-    let _ = app.clone().run_on_main_thread(move || {
-        // One preview at a time: a new capture replaces the previous one.
-        for (label, window) in app.webview_windows() {
-            if label.starts_with(PREVIEW_PREFIX) {
-                let _ = window.close();
-            }
+    present(app, move |app| {
+        if !app.state::<Mutex<Flow>>().lock().unwrap().working(&id) {
+            return;
         }
+        app.state::<Captures>().0.lock().unwrap().insert(id.clone(), capture);
         let monitor = monitor_under_cursor(&app);
         let (x, y) = match monitor {
             Some(monitor) => {
@@ -275,24 +339,20 @@ fn show_preview(app: &AppHandle, capture: Capture, saved: Option<std::path::Path
             // Shown by the page once the thumbnail has loaded.
             .visible(false)
             .build();
-        match built {
-            Ok(window) => {
-                let app = app.clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::Destroyed = event {
-                        app.state::<Captures>().0.lock().unwrap().remove(&id);
-                    }
-                });
-            }
-            Err(error) => eprintln!("Preview failed: {error}"),
+        app.state::<Mutex<Flow>>().lock().unwrap().finish(&id);
+        if let Err(error) = built {
+            forget_capture(&app, &id);
+            eprintln!("Preview failed: {error}");
         }
     });
 }
 
 /// Opens a capture in a new editor window. `history_id` links it to its history
 /// entry, which then gets the annotated version when you copy or save.
-fn open_editor(app: &AppHandle, capture: Capture, history_id: Option<String>) {
-    let id = uuid::Uuid::new_v4().simple().to_string();
+fn open_editor(app: &AppHandle, ticket: Option<String>, capture: Arc<Capture>, history_id: Option<String>) {
+    // Reopening an older capture must never cancel or release an active shortcut.
+    let fresh = ticket.is_some();
+    let id = ticket.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
     let mut url = format!("index.html?capture={id}");
     if let Some(history_id) = history_id {
         url.push_str(&format!("&history={history_id}"));
@@ -304,30 +364,58 @@ fn open_editor(app: &AppHandle, capture: Capture, history_id: Option<String>) {
     const MIN_WIDTH: f64 = 760.0;
     let scale = capture.scale_factor.max(1.0) as f64;
     let (width, height) = (capture.image.width() as f64 / scale, capture.image.height() as f64 / scale);
-    let fit = (1100.0 / width).min(760.0 / height).min(1.0);
-    app.state::<Captures>().0.lock().unwrap().insert(id.clone(), capture);
-
-    let label = format!("editor-{id}");
-    let app_for_window = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let built = WebviewWindowBuilder::new(&app_for_window, &label, WebviewUrl::App(url.into()))
+    present(app, move |app| {
+        if fresh && !app.state::<Mutex<Flow>>().lock().unwrap().working(&id) {
+            return;
+        }
+        let monitor = monitor_under_cursor(&app);
+        let (max_w, max_h) = monitor.as_ref().map(|m| {
+            let area = m.work_area();
+            let scale = m.scale_factor();
+            ((area.size.width as f64 / scale - 32.).clamp(MIN_WIDTH, 1100.),
+             (area.size.height as f64 / scale - TOOLBAR - 64.).clamp(80., 760.))
+        }).unwrap_or((1100., 760.));
+        let fit = (max_w / width).min(max_h / height).min(1.0);
+        let w = (width * fit).max(MIN_WIDTH);
+        let h = (height * fit).max(80.0) + TOOLBAR;
+        app.state::<Captures>().0.lock().unwrap().insert(id.clone(), capture);
+        let builder = WebviewWindowBuilder::new(&app, format!("editor-{id}"), WebviewUrl::App(url.into()))
             .title("Even vastleggen")
-            .inner_size((width * fit).max(MIN_WIDTH), height * fit + TOOLBAR)
+            .inner_size(w, h)
             .min_inner_size(MIN_WIDTH, TOOLBAR + 80.0)
-            .center()
-            .focused(true)
-            .title_bar_style_overlay()
-            .build();
-        if let Ok(window) = built {
-            bring_to_front(&window);
-            let app = app_for_window.clone();
-            window.on_window_event(move |event| {
-                if let tauri::WindowEvent::Destroyed = event {
-                    app.state::<Captures>().0.lock().unwrap().remove(&id);
+            .visible(false)
+            .focused(false)
+            .title_bar_style_overlay();
+        let builder = if let Some(m) = monitor {
+            let (area, scale) = (m.work_area(), m.scale_factor());
+            builder.position(
+                (area.position.x as f64 + area.size.width as f64 / 2.) / scale - w / 2.,
+                (area.position.y as f64 + area.size.height as f64 / 2.) / scale - h / 2.,
+            )
+        } else {
+            builder.center()
+        };
+        match builder.build() {
+            Ok(window) => {
+                // Configure its Space before the first ordering, then activate it.
+                prepare_capture_window(&window, false);
+                if !bring_to_front(&window) {
+                    let _ = window.destroy();
+                    forget_capture(&app, &id);
+                    report_failure(&app, "Could not show editor");
                 }
-            });
+            }
+            Err(error) => {
+                forget_capture(&app, &id);
+                report_failure(&app, error);
+            }
         }
     });
+}
+
+#[tauri::command]
+fn editor_ready(id: String, flow: State<Mutex<Flow>>) {
+    flow.lock().unwrap().finish(&id);
 }
 
 const OVERLAY_PREFIX: &str = "overlay-";
@@ -336,38 +424,49 @@ const OVERLAY_PREFIX: &str = "overlay-";
 /// before our overlays cover them), then show one borderless window per monitor
 /// with that frozen image, so nothing moves while selecting.
 fn start_overlay(app: &AppHandle, mode: OverlayMode) {
-    if !ensure_permission(app) {
-        return;
-    }
-    // A new selection replaces any overlay that is still around.
-    close_overlay_windows(app);
+    let Some(ticket) = begin_capture(app) else { return };
     let monitors = app.available_monitors().unwrap_or_default();
     let cursor = cursor_point(app);
-    let app = app.clone();
-    std::thread::spawn(move || {
+    run_capture(app, ticket, move || {
         let windows = if mode == OverlayMode::Window { capture::list_windows() } else { Vec::new() };
         let mut frozen = Vec::new();
         for monitor in monitors {
-            let (pos, size, scale) = (monitor.position(), monitor.size(), monitor.scale_factor());
             let rect = monitor_rect(&monitor);
             let under_cursor = cursor.is_some_and(|c| rect_contains(rect, c));
             match capture::monitor_containing(rect.0 + rect.2 / 2.0, rect.1 + rect.3 / 2.0) {
-                Ok(capture) => frozen.push((capture, *pos, *size, scale, under_cursor)),
+                Ok(capture) => frozen.push((capture, monitor, under_cursor)),
                 Err(error) => eprintln!("Capture failed: {error}"),
             }
         }
-        let app_for_windows = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            for (capture, pos, size, scale, under_cursor) in frozen {
-                let id = uuid::Uuid::new_v4().simple().to_string();
-                app_for_windows.state::<Captures>().0.lock().unwrap().insert(id.clone(), capture);
+        if frozen.is_empty() {
+            return Err("No screen could be captured".into());
+        }
+        // The first overlay receives keyboard focus after all images load.
+        frozen.sort_by_key(|(_, _, under_cursor)| !under_cursor);
+        Ok((windows, frozen))
+    }, move |app, ticket, (windows, frozen)| {
+        present(app, move |app| {
+            let flow = app.state::<Mutex<Flow>>();
+            // Register the whole group first. WebView2 can process messages
+            // from the first webview while the second one is being built.
+            let ids: Vec<_> = frozen.iter().map(|_| uuid::Uuid::new_v4().simple().to_string()).collect();
+            if !flow.lock().unwrap().select(&ticket, ids.clone()) {
+                return;
+            }
+            for (id, (capture, monitor, _)) in ids.into_iter().zip(frozen) {
+                if !flow.lock().unwrap().contains(&id) {
+                    return;
+                }
+                let (pos, size, scale) = (*monitor.position(), *monitor.size(), monitor.scale_factor());
+                app.state::<Captures>().0.lock().unwrap().insert(id.clone(), Arc::new(capture));
                 if mode == OverlayMode::Window {
                     let targets = window_targets(&windows, pos, size, scale);
-                    app_for_windows.state::<OverlayTargets>().0.lock().unwrap().insert(id.clone(), targets);
+                    app.state::<OverlayTargets>().0.lock().unwrap().insert(id.clone(), targets);
                 }
                 let mode_param = if mode == OverlayMode::Window { "&mode=window" } else { "" };
                 let label = format!("{OVERLAY_PREFIX}{id}");
-                let built = WebviewWindowBuilder::new(&app_for_windows, &label, WebviewUrl::App(format!("index.html?overlay={id}{mode_param}").into()))
+                let url = format!("index.html?overlay={id}{mode_param}");
+                let built = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
                     .title("Even vastleggen")
                     .position(pos.x as f64 / scale, pos.y as f64 / scale)
                     .inner_size(size.width as f64 / scale, size.height as f64 / scale)
@@ -377,22 +476,23 @@ fn start_overlay(app: &AppHandle, mode: OverlayMode) {
                     .always_on_top(true)
                     .skip_taskbar(true)
                     .visible_on_all_workspaces(true)
-                    // Shown by the page once the frozen image has loaded (no flash).
+                    .accept_first_mouse(true)
                     .visible(false)
-                    .focused(under_cursor)
+                    .focused(false)
                     .build();
                 match built {
+                    Ok(window) if flow.lock().unwrap().contains(&id) => prepare_capture_window(&window, true),
                     Ok(window) => {
-                        raise_above_menu_bar(&window);
-                        let app = app_for_windows.clone();
-                        window.on_window_event(move |event| {
-                            if let tauri::WindowEvent::Destroyed = event {
-                                app.state::<Captures>().0.lock().unwrap().remove(&id);
-                                app.state::<OverlayTargets>().0.lock().unwrap().remove(&id);
-                            }
-                        });
+                        let _ = window.destroy();
+                        return;
                     }
-                    Err(error) => eprintln!("Overlay failed: {error}"),
+                    Err(error) => {
+                        forget_capture(&app, &id);
+                        if cancel_selection(&app, &id) {
+                            report_failure(&app, error);
+                        }
+                        return;
+                    }
                 }
             }
         });
@@ -424,36 +524,87 @@ fn window_targets(
 /// Shows a window in front of other apps. A menu bar app (no Dock icon) is not
 /// activated by macOS on its own, so a new window would open behind the app you
 /// were using; activate ours first.
-fn bring_to_front(window: &tauri::WebviewWindow) {
+fn bring_to_front(window: &tauri::WebviewWindow) -> bool {
     #[cfg(target_os = "macos")]
     unsafe {
         use objc2::{class, msg_send, runtime::AnyObject};
         let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let hidden: bool = msg_send![app, isHidden];
+        if hidden {
+            let _: () = msg_send![app, unhideWithoutActivation];
+        }
         let _: () = msg_send![app, activateIgnoringOtherApps: true];
     }
-    let _ = window.show();
-    let _ = window.set_focus();
+    if let Err(error) = window.show() {
+        eprintln!("Could not show window: {error}");
+        return false;
+    }
+    if let Err(error) = window.set_focus() {
+        eprintln!("Could not focus window: {error}");
+    }
+    true
 }
 
-/// Overlays must cover the menu bar and the Dock on macOS.
+/// A menu bar app can be invoked from another Space, including a full-screen
+/// application. Set collection behaviour while the window is still hidden.
 #[cfg(target_os = "macos")]
-fn raise_above_menu_bar(window: &tauri::WebviewWindow) {
+fn prepare_capture_window(window: &tauri::WebviewWindow, overlay: bool) {
     use objc2::{msg_send, runtime::AnyObject};
+    const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+    const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
     const SCREEN_SAVER_LEVEL: isize = 1000;
     if let Ok(ns_window) = window.ns_window() {
         let ns_window = ns_window as *mut AnyObject;
+        // SAFETY: present() runs on the main queue and the Tauri window is live.
         unsafe {
-            let _: () = msg_send![ns_window, setLevel: SCREEN_SAVER_LEVEL];
+            let behavior: usize = msg_send![ns_window, collectionBehavior];
+            let spaces = if overlay { behavior } else { MOVE_TO_ACTIVE_SPACE };
+            let _: () = msg_send![ns_window, setCollectionBehavior: spaces | FULL_SCREEN_AUXILIARY];
+            if overlay {
+                let _: () = msg_send![ns_window, setLevel: SCREEN_SAVER_LEVEL];
+            }
         }
     }
 }
 #[cfg(not(target_os = "macos"))]
-fn raise_above_menu_bar(_window: &tauri::WebviewWindow) {}
+fn prepare_capture_window(_window: &tauri::WebviewWindow, _overlay: bool) {}
 
-fn close_overlay_windows(app: &AppHandle) {
+fn dismiss_windows(app: &AppHandle, prefix: &str) {
     for (label, window) in app.webview_windows() {
-        if label.starts_with(OVERLAY_PREFIX) {
-            let _ = window.close();
+        if label.starts_with(prefix) {
+            let _ = window.hide();
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn forget_capture(app: &AppHandle, id: &str) {
+    app.state::<Captures>().0.lock().unwrap().remove(id);
+    app.state::<OverlayTargets>().0.lock().unwrap().remove(id);
+    app.state::<Mutex<Flow>>().lock().unwrap().finish(id);
+}
+
+fn cancel_selection(app: &AppHandle, id: &str) -> bool {
+    let cancelled = app.state::<Mutex<Flow>>().lock().unwrap().cancel(id);
+    if cancelled {
+        dismiss_windows(app, OVERLAY_PREFIX);
+    }
+    cancelled
+}
+
+#[tauri::command]
+fn overlay_ready(id: String, app: AppHandle) {
+    let ids = app.state::<Mutex<Flow>>().lock().unwrap().ready(&id);
+    let Some(ids) = ids else { return };
+    for (index, overlay) in ids.iter().enumerate().rev() {
+        let shown = app.get_webview_window(&format!("{OVERLAY_PREFIX}{overlay}")).is_some_and(|window| {
+            if index == 0 { bring_to_front(&window) } else { window.show().is_ok() }
+        });
+        if !shown {
+            if cancel_selection(&app, &id) {
+                report_failure(&app, "Could not show selection");
+            }
+            return;
         }
     }
 }
@@ -485,15 +636,13 @@ struct CaptureInfo {
 
 #[tauri::command]
 fn capture_info(id: String, captures: State<Captures>) -> Result<CaptureInfo, String> {
-    let captures = captures.0.lock().unwrap();
-    let capture = captures.get(&id).ok_or("Capture not found")?;
+    let capture = captures.get(&id)?;
     Ok(CaptureInfo { width: capture.image.width(), height: capture.image.height(), scale_factor: capture.scale_factor })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn copy_capture(id: String, app: AppHandle, captures: State<Captures>) -> Result<(), String> {
-    let captures = captures.0.lock().unwrap();
-    let capture = captures.get(&id).ok_or("Capture not found")?;
+    let capture = captures.get(&id)?;
     write_clipboard(&app, &capture.image)
 }
 
@@ -506,17 +655,17 @@ fn png_body(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
 }
 
 /// Copies an annotated screenshot (PNG from the editor) to the clipboard.
-#[tauri::command]
+#[tauri::command(async)]
 fn copy_png(request: tauri::ipc::Request<'_>, app: AppHandle) -> Result<(), String> {
     let png = png_body(&request)?;
-    let image = xcap::image::load_from_memory(&png).map_err(|e| e.to_string())?.to_rgba8();
+    let image = xcap::image::load_from_memory(&png).map_err(|e| e.to_string())?.into_rgba8();
     write_clipboard(&app, &image)?;
-    update_history(&app, &request, &png);
+    update_history(&app, &request, png);
     Ok(())
 }
 
 /// The history entry (header `x-history`) takes over the annotated version.
-fn update_history(app: &AppHandle, request: &tauri::ipc::Request<'_>, png: &[u8]) {
+fn update_history(app: &AppHandle, request: &tauri::ipc::Request<'_>, png: Vec<u8>) {
     if let Some(id) = request.headers().get("x-history").and_then(|v| v.to_str().ok()) {
         if let Err(error) = history::replace(app, id, png) {
             eprintln!("History not updated: {error}");
@@ -525,50 +674,21 @@ fn update_history(app: &AppHandle, request: &tauri::ipc::Request<'_>, png: &[u8]
 }
 
 /// Saves an annotated screenshot; the path comes URL-encoded in `x-path`.
-#[tauri::command]
-fn save_png(request: tauri::ipc::Request<'_>, app: AppHandle) -> Result<(), String> {
+#[tauri::command(async)]
+fn save_png(request: tauri::ipc::Request<'_>, app: AppHandle) -> Result<PathBuf, String> {
     let path = request.headers().get("x-path").and_then(|v| v.to_str().ok()).ok_or("Missing path")?;
     let path = urlencoding::decode(path).map_err(|e| e.to_string())?;
     let png = png_body(&request)?;
-    std::fs::write(path.as_ref(), &png).map_err(|e| e.to_string())?;
-    update_history(&app, &request, &png);
-    Ok(())
+    let automatic = request.headers().contains_key("x-automatic");
+    let path = save::write(PathBuf::from(path.as_ref()), &png, automatic)?;
+    update_history(&app, &request, png);
+    Ok(path)
 }
 
-#[tauri::command]
-fn save_capture(id: String, path: String, captures: State<Captures>) -> Result<(), String> {
-    let captures = captures.0.lock().unwrap();
-    let capture = captures.get(&id).ok_or("Capture not found")?;
-    std::fs::write(path, &capture.png).map_err(|e| e.to_string())
-}
-
-/// Cuts a selection (in CSS pixels of an overlay) out of that overlay's frozen capture.
-fn crop_frozen(captures: &Captures, id: &str, x: f64, y: f64, width: f64, height: f64, viewport_width: f64) -> Result<Capture, String> {
-    let captures = captures.0.lock().unwrap();
-    let capture = captures.get(id).ok_or("Capture not found")?;
-    // The overlay shows the whole image across its width: CSS px → image px.
-    let scale = capture.image.width() as f64 / viewport_width.max(1.0);
-    let px = |value: f64| (value * scale).round().max(0.0) as u32;
-    capture::crop(capture, px(x), px(y), px(width), px(height))
-}
-
-/// Crops the selection and opens it in the editor. Overlays always close.
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-fn crop_capture(
-    id: String,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    viewport_width: f64,
-    app: AppHandle,
-    captures: State<Captures>,
-) -> Result<(), String> {
-    let cropped = crop_frozen(&captures, &id, x, y, width, height, viewport_width);
-    close_overlay_windows(&app);
-    deliver(&app, cropped?);
-    Ok(())
+#[tauri::command(async)]
+fn save_capture(id: String, path: PathBuf, automatic: bool, captures: State<Captures>) -> Result<PathBuf, String> {
+    let capture = captures.get(&id)?;
+    save::write(path, capture.png()?, automatic)
 }
 
 #[tauri::command]
@@ -576,52 +696,41 @@ fn overlay_targets(id: String, targets: State<OverlayTargets>) -> Vec<WindowTarg
     targets.0.lock().unwrap().get(&id).cloned().unwrap_or_default()
 }
 
-/// Captures a picked window and opens the editor. Overlays always close.
-///
-/// On macOS the window is cut out of the frozen screen: the old per-window API
-/// (CGWindowListCreateImage) no longer works on recent macOS. On Windows the
-/// window itself is captured (including hidden parts), with the same fallback.
+/// Claim the frozen image before destroying its webview. A second mouse-up
+/// or a late IPC message from a previous selection cannot submit it again.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
-async fn capture_window(
-    overlay_id: String,
-    window_id: u32,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    viewport_width: f64,
-    app: AppHandle,
-) -> Result<(), String> {
-    #[cfg(not(target_os = "macos"))]
-    let direct = tauri::async_runtime::spawn_blocking(move || capture::window(window_id)).await.ok().and_then(Result::ok);
-    #[cfg(target_os = "macos")]
-    let direct: Option<Capture> = {
+fn finish_selection(id: String, window_id: Option<u32>, selection: capture::Selection, app: AppHandle) {
+    let ticket = app.state::<Mutex<Flow>>().lock().unwrap().submit(&id);
+    let Some(ticket) = ticket else { return };
+    let frozen = app.state::<Captures>().get(&id);
+    dismiss_windows(&app, OVERLAY_PREFIX);
+    run_capture(&app, ticket, move || {
+        // Windows can capture the entire window, even its obscured parts.
+        // On macOS use the frozen screen, also the fallback on Windows.
+        #[cfg(not(target_os = "macos"))]
+        if let Some(id) = window_id {
+            if let Ok(capture) = capture::window(id) {
+                return Ok(capture);
+            }
+        }
+        #[cfg(target_os = "macos")]
         let _ = window_id;
-        None
-    };
-    let result = match direct {
-        Some(capture) => Ok(capture),
-        None => crop_frozen(&app.state::<Captures>(), &overlay_id, x, y, width, height, viewport_width),
-    };
-    close_overlay_windows(&app);
-    let capture = result.inspect_err(|error| eprintln!("Window capture failed: {error}"))?;
-    deliver(&app, capture);
-    Ok(())
+        selection.crop(frozen?.as_ref())
+    }, deliver);
 }
 
 /// Moves the capture of a preview into a new editor window.
-#[tauri::command]
+#[tauri::command(async)]
 fn edit_preview(id: String, history_id: Option<String>, app: AppHandle) -> Result<(), String> {
     let capture = app.state::<Captures>().0.lock().unwrap().remove(&id).ok_or("Capture not found")?;
     if let Some(window) = app.get_webview_window(&format!("{PREVIEW_PREFIX}{id}")) {
         let _ = window.close();
     }
-    open_editor(&app, capture, history_id);
+    open_editor(&app, None, capture, history_id);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn history_list(app: AppHandle) -> Vec<history::Entry> {
     history::list(&app)
 }
@@ -629,7 +738,7 @@ fn history_list(app: AppHandle) -> Vec<history::Entry> {
 #[tauri::command]
 async fn history_open(id: String, app: AppHandle) -> Result<(), String> {
     let capture = history::open(&app, &id)?;
-    open_editor(&app, capture, Some(id));
+    open_editor(&app, None, Arc::new(capture), Some(id));
     Ok(())
 }
 
@@ -638,24 +747,25 @@ async fn history_copy(id: String, app: AppHandle) -> Result<(), String> {
     write_clipboard(&app, &history::open(&app, &id)?.image)
 }
 
-#[tauri::command]
-fn history_save(id: String, path: String, app: AppHandle) -> Result<(), String> {
-    std::fs::copy(history::file(&app, &id)?, path).map(|_| ()).map_err(|e| e.to_string())
+#[tauri::command(async)]
+fn history_save(id: String, path: PathBuf, automatic: bool, app: AppHandle) -> Result<PathBuf, String> {
+    let png = std::fs::read(history::file(&app, &id)?).map_err(|e| e.to_string())?;
+    save::write(path, &png, automatic)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn history_delete(id: String, app: AppHandle) -> Result<(), String> {
     history::delete(&app, &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn history_clear(app: AppHandle) -> Result<(), String> {
     history::clear(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_history(app: AppHandle) {
-    show_history_window(&app);
+    present(&app, |app| show_history_window(&app));
 }
 
 fn show_history_window(app: &AppHandle) {
@@ -699,8 +809,10 @@ fn reveal_file(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn close_overlays(app: AppHandle) {
-    close_overlay_windows(&app);
+fn close_overlays(id: String, failed: bool, app: AppHandle) {
+    if cancel_selection(&app, &id) && failed {
+        report_failure(&app, "Selection image could not be loaded");
+    }
 }
 
 #[tauri::command]
@@ -747,6 +859,7 @@ fn update_settings(settings: Settings, app: AppHandle) -> Result<SettingsView, S
     // The language is reported separately (set_language); keep it.
     let settings = Settings { language: previous.language.clone(), ..settings };
     if settings.shortcuts != previous.shortcuts {
+        settings.shortcuts.validate_changes(&previous.shortcuts)?;
         let errors = register_shortcuts(&app, &settings.shortcuts);
         let old = previous.shortcuts.all();
         let changed = ["fullscreen", "area", "window"]
@@ -760,7 +873,12 @@ fn update_settings(settings: Settings, app: AppHandle) -> Result<SettingsView, S
             return Err(error);
         }
     }
-    settings::store(&app, &settings)?;
+    if let Err(error) = settings::store(&app, &settings) {
+        if settings.shortcuts != previous.shortcuts {
+            register_shortcuts(&app, &previous.shortcuts);
+        }
+        return Err(error);
+    }
     *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
     refresh_tray(&app);
     Ok(settings_view(&app, settings))
@@ -794,17 +912,20 @@ fn set_language(language: String, app: AppHandle) -> Result<(), String> {
 /// While a new shortcut is being recorded, the current ones must not fire.
 #[tauri::command]
 fn suspend_shortcuts(app: AppHandle) {
+    app.state::<ShortcutsPaused>().0.store(true, Ordering::Relaxed);
     let _ = app.global_shortcut().unregister_all();
 }
 
 #[tauri::command]
 fn resume_shortcuts(app: AppHandle) {
-    register_shortcuts(&app, &current_settings(&app).shortcuts);
+    if app.state::<ShortcutsPaused>().0.swap(false, Ordering::Relaxed) {
+        register_shortcuts(&app, &current_settings(&app).shortcuts);
+    }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_settings(app: AppHandle) {
-    show_settings_window(&app);
+    present(&app, |app| show_settings_window(&app));
 }
 
 fn show_settings_window(app: &AppHandle) {
@@ -911,41 +1032,37 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(ShortcutsPaused::default())
+        .manage(Mutex::new(Flow::default()))
         .manage(Captures::default())
         .manage(updates::UpdateState::default())
         .manage(OverlayTargets::default())
         // capture://localhost/<id> (macOS) or http://capture.localhost/<id> (Windows):
         // serves the PNG straight to the editor, without base64 over IPC.
         // capture://localhost/thumb/<history id> serves a history thumbnail.
-        .register_uri_scheme_protocol("capture", |ctx, request| {
-            // convertFileSrc encodes the path ("thumb%2F<id>"): decode it first.
-            let path = request.uri().path();
-            let id = urlencoding::decode(path).map(|p| p.into_owned()).unwrap_or_else(|_| path.to_string());
-            let id = id.trim_start_matches('/').to_string();
-            if let Some(history_id) = id.strip_prefix("thumb/") {
-                let thumb = history::valid_id(history_id)
-                    .then(|| history::thumb_path(ctx.app_handle(), history_id))
-                    .flatten()
-                    .and_then(|path| std::fs::read(path).ok());
-                return match thumb {
-                    Some(png) => Response::builder()
-                        .header(header::CONTENT_TYPE, "image/png")
-                        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                        .body(png)
-                        .unwrap(),
-                    None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap(),
+        .register_asynchronous_uri_scheme_protocol("capture", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                // convertFileSrc encodes the slash in thumb/<id>.
+                let path = request.uri().path();
+                let decoded = urlencoding::decode(path).unwrap_or_else(|_| path.into());
+                let id = decoded.trim_start_matches('/');
+                let png = if let Some(history_id) = id.strip_prefix("thumb/") {
+                    history::valid_id(history_id)
+                        .then(|| history::thumb_path(&app, history_id))
+                        .flatten()
+                        .and_then(|path| std::fs::read(path).ok())
+                } else {
+                    app.state::<Captures>().get(id).ok().and_then(|capture| capture.png().ok().map(<[u8]>::to_vec))
                 };
-            }
-            let captures = ctx.app_handle().state::<Captures>();
-            let captures = captures.0.lock().unwrap();
-            match captures.get(&id) {
-                Some(capture) => Response::builder()
-                    .header(header::CONTENT_TYPE, "image/png")
+                let response = Response::builder()
                     .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-                    .body(capture.png.clone())
-                    .unwrap(),
-                None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap(),
-            }
+                    .header(header::CONTENT_TYPE, "image/png");
+                responder.respond(match png {
+                    Some(png) => response.body(png).unwrap(),
+                    None => response.status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap(),
+                });
+            });
         })
         .invoke_handler(tauri::generate_handler![
             capture_info,
@@ -953,9 +1070,10 @@ pub fn run() {
             save_capture,
             copy_png,
             save_png,
-            crop_capture,
+            editor_ready,
+            overlay_ready,
             overlay_targets,
-            capture_window,
+            finish_selection,
             close_overlays,
             open_screen_recording_settings,
             get_settings,
@@ -978,6 +1096,22 @@ pub fn run() {
             updates::check_for_update,
             updates::install_update
         ])
+        .on_window_event(|window, event| {
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            let app = window.app_handle();
+            let label = window.label();
+            if label == "settings" {
+                // A native close can tear down the webview before React's cleanup.
+                resume_shortcuts(app.clone());
+            } else if let Some(id) = label.strip_prefix(OVERLAY_PREFIX) {
+                forget_capture(app, id);
+                cancel_selection(app, id);
+            } else if let Some(id) = label.strip_prefix("editor-").or_else(|| label.strip_prefix(PREVIEW_PREFIX)) {
+                forget_capture(app, id);
+            }
+        })
         .setup(|app| {
             // A menu bar / tray app: no Dock icon on macOS.
             #[cfg(target_os = "macos")]

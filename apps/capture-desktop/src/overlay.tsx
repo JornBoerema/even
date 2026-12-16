@@ -1,62 +1,60 @@
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
-import { getCurrentWindow } from "@tauri-apps/api/window"
 import { captureUrl } from "./lib"
+import { selectionRect, targetAt, visibleRect, type Point, type Rect } from "./selection"
 
-type Point = { x: number; y: number }
-type WindowTarget = { id: number; title: string; app: string; x: number; y: number; width: number; height: number }
+type WindowTarget = Rect & { id: number; title: string; app: string }
 
 const MIN_SIZE = 3
 const LABEL_GAP = 16
 
-const cancel = () => void invoke("close_overlays")
+const cancel = (id: string, failed = false) => void invoke("close_overlays", { id, failed })
 
-/**
- * Selection on top of a frozen screenshot of one monitor. Area mode: drag to
- * select. Window mode: the window under the cursor lights up; click to capture.
- * Esc or right-click cancels. Sizes are shown in real (physical) pixels.
- */
+function point(event: React.PointerEvent): Point {
+  return {
+    x: Math.max(0, Math.min(window.innerWidth, event.clientX)),
+    y: Math.max(0, Math.min(window.innerHeight, event.clientY)),
+  }
+}
+
+/** Select on a frozen monitor. Esc or right-click cancels the entire group. */
 export function Overlay({ id, mode }: { id: string; mode: "area" | "window" }) {
-  const image = useRef<HTMLImageElement>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
   const [start, setStart] = useState<Point | null>(null)
-  const [scale, setScale] = useState(1)
-  const [targets, setTargets] = useState<WindowTarget[]>([])
+  const [scale, setScale] = useState(0)
+  const [targets, setTargets] = useState<WindowTarget[] | null>(null)
+  const submitted = useRef(false)
 
   useEffect(() => {
-    if (mode === "window") void invoke<WindowTarget[]>("overlay_targets", { id }).then(setTargets)
+    if (mode !== "window") return
+    void invoke<WindowTarget[]>("overlay_targets", { id }).then(setTargets).catch(() => cancel(id, true))
   }, [id, mode])
 
-  // Front-most window under the cursor (the list is ordered front to back).
-  const hovered =
-    mode === "window" && cursor
-      ? targets.find((t) => cursor.x >= t.x && cursor.y >= t.y && cursor.x < t.x + t.width && cursor.y < t.y + t.height)
-      : undefined
+  useEffect(() => {
+    if (scale && (mode === "area" || targets)) {
+      void invoke("overlay_ready", { id }).catch(() => cancel(id, true))
+    }
+  }, [id, mode, scale, targets])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel()
+      if (event.key === "Escape") cancel(id)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  }, [id])
 
-  const selection =
-    mode === "area" && start && cursor
-      ? {
-          x: Math.min(start.x, cursor.x),
-          y: Math.min(start.y, cursor.y),
-          width: Math.abs(cursor.x - start.x),
-          height: Math.abs(cursor.y - start.y),
-        }
-      : null
+  const hovered = targets && cursor ? targetAt(targets, cursor) : undefined
+  const selection = start && cursor ? selectionRect(start, cursor) : null
 
-  function finish() {
-    if (!selection || selection.width < MIN_SIZE || selection.height < MIN_SIZE) {
-      setStart(null)
-      return
-    }
-    void invoke("crop_capture", { id, ...selection, viewportWidth: window.innerWidth })
+  function finish(rect: Rect, windowId: number | null) {
+    if (submitted.current) return
+    submitted.current = true
+    void invoke("finish_selection", {
+      id,
+      windowId,
+      selection: { ...rect, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight },
+    }).catch(() => cancel(id, true))
   }
 
   const label = hovered
@@ -67,42 +65,46 @@ export function Overlay({ id, mode }: { id: string; mode: "area" | "window" }) {
       ? `${Math.round(cursor.x * scale)}, ${Math.round(cursor.y * scale)}`
       : ""
   // Keep the label on screen near the right and bottom edges.
-  const flipX = cursor ? cursor.x + 140 > window.innerWidth : false
+  const flipX = cursor ? cursor.x + (hovered ? 452 : 140) > window.innerWidth && cursor.x > window.innerWidth / 2 : false
   const flipY = cursor ? cursor.y + 48 > window.innerHeight : false
 
   return (
     <div
       className={`fixed inset-0 select-none overflow-hidden ${mode === "window" ? "cursor-pointer" : "cursor-crosshair"}`}
-      onMouseMove={(event) => setCursor({ x: event.clientX, y: event.clientY })}
-      onMouseDown={(event) => {
-        if (event.button === 2) return cancel()
-        if (event.button !== 0) return
+      onPointerMove={(event) => setCursor(point(event))}
+      onPointerDown={(event) => {
+        if (event.button === 2) return cancel(id)
+        if (event.button !== 0 || !event.isPrimary) return
+        const here = point(event)
+        setCursor(here)
         if (mode === "window") {
-          if (hovered) {
-            // Keep the rectangle inside this monitor for the frozen-image crop.
-            const x = Math.max(0, hovered.x)
-            const y = Math.max(0, hovered.y)
-            const width = Math.min(window.innerWidth, hovered.x + hovered.width) - x
-            const height = Math.min(window.innerHeight, hovered.y + hovered.height) - y
-            void invoke("capture_window", { overlayId: id, windowId: hovered.id, x, y, width, height, viewportWidth: window.innerWidth })
-          }
-        } else setStart({ x: event.clientX, y: event.clientY })
+          // A click can be the first event, with no preceding mouse move.
+          const target = targetAt(targets ?? [], here)
+          if (target) finish(visibleRect(target, window.innerWidth, window.innerHeight), target.id)
+        } else {
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setStart(here)
+        }
       }}
-      onMouseUp={(event) => event.button === 0 && mode === "area" && finish()}
+      onPointerUp={(event) => {
+        if (event.button !== 0 || !event.isPrimary || !start) return
+        // React may batch or skip the final move on a fast drag.
+        const end = point(event)
+        const rect = selectionRect(start, end)
+        setStart(null)
+        setCursor(end)
+        if (rect.width >= MIN_SIZE && rect.height >= MIN_SIZE) finish(rect, null)
+      }}
+      onPointerCancel={() => setStart(null)}
       onContextMenu={(event) => event.preventDefault()}
     >
       <img
-        ref={image}
         src={captureUrl(id)}
         alt=""
         draggable={false}
         className="absolute inset-0 size-full"
-        onError={cancel}
-        onLoad={(event) => {
-          setScale(event.currentTarget.naturalWidth / window.innerWidth)
-          const win = getCurrentWindow()
-          void win.show().then(() => win.setFocus())
-        }}
+        onError={() => cancel(id, true)}
+        onLoad={(event) => setScale(event.currentTarget.naturalWidth / window.innerWidth)}
       />
 
       {hovered ? (
@@ -138,18 +140,9 @@ export function Overlay({ id, mode }: { id: string; mode: "area" | "window" }) {
         </>
       )}
 
-      {mode === "window" && hovered && cursor && (
+      {cursor && (mode === "area" || hovered) && (
         <span
-          className="pointer-events-none absolute max-w-[420px] truncate rounded-md bg-black/75 px-2 py-0.5 text-xs text-white"
-          style={{ left: cursor.x + 16, top: cursor.y + 16 }}
-        >
-          {label}
-        </span>
-      )}
-
-      {mode === "area" && cursor && (
-        <span
-          className="pointer-events-none absolute rounded-md bg-black/75 px-2 py-0.5 font-mono text-[11px] text-white tabular-nums"
+          className={`pointer-events-none absolute truncate rounded-md bg-black/75 px-2 py-0.5 text-white ${hovered ? "max-w-[min(420px,45vw)] text-xs" : "font-mono text-[11px] tabular-nums"}`}
           style={{
             left: flipX ? undefined : cursor.x + LABEL_GAP,
             right: flipX ? window.innerWidth - cursor.x + LABEL_GAP : undefined,

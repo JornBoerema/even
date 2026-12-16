@@ -41,10 +41,12 @@ export const thumbnailUrl = (entry: HistoryEntry) => `${convertFileSrc(`thumb/${
 /** Fired by Rust whenever the history changes. */
 export const HISTORY_CHANGED = "history-changed"
 
+type SaveTarget = { path: string; automatic: boolean }
+
 export const commands = {
   info: (id: string) => invoke<CaptureInfo>("capture_info", { id }),
   copy: (id: string) => invoke<void>("copy_capture", { id }),
-  save: (id: string, path: string) => invoke<void>("save_capture", { id, path }),
+  save: (id: string, target: SaveTarget) => invoke<string>("save_capture", { id, ...target }),
   openScreenRecordingSettings: () => invoke<void>("open_screen_recording_settings"),
   settings: () => invoke<Settings>("get_settings"),
   updateSettings: ({ launchAtLogin: _, saveFolderPath: __, shortcutErrors: ___, ...settings }: Settings) =>
@@ -62,7 +64,7 @@ export const commands = {
   history: () => invoke<HistoryEntry[]>("history_list"),
   openHistoryEntry: (id: string) => invoke<void>("history_open", { id }),
   copyHistoryEntry: (id: string) => invoke<void>("history_copy", { id }),
-  saveHistoryEntry: (id: string, path: string) => invoke<void>("history_save", { id, path }),
+  saveHistoryEntry: (id: string, target: SaveTarget) => invoke<string>("history_save", { id, ...target }),
   deleteHistoryEntry: (id: string) => invoke<void>("history_delete", { id }),
   clearHistory: () => invoke<void>("history_clear"),
   openHistory: () => invoke<void>("open_history"),
@@ -72,11 +74,12 @@ export const commands = {
  * Where to save a screenshot: asks (starting in the save folder) or, when the
  * settings say so, straight into the save folder. Null when cancelled.
  */
-export async function chooseSavePath(fileName: string): Promise<string | null> {
+export async function chooseSavePath(fileName: string): Promise<SaveTarget | null> {
   const settings = await commands.settings()
   const inFolder = await join(settings.saveFolderPath, fileName)
-  if (!settings.askWhereToSave) return inFolder
-  return save({ defaultPath: inFolder, filters: [{ name: "PNG", extensions: ["png"] }] })
+  if (!settings.askWhereToSave) return { path: inFolder, automatic: true }
+  const path = await save({ defaultPath: inFolder, filters: [{ name: "PNG", extensions: ["png"] }] })
+  return path ? { path, automatic: false } : null
 }
 
 export const isMac = navigator.userAgent.includes("Mac")

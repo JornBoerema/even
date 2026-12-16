@@ -1188,6 +1188,7 @@ name = "even-vastleggen"
 version = "0.2.5"
 dependencies = [
  "chrono",
+ "dispatch2",
  "objc2",
  "serde",
  "serde_json",
@@ -1200,6 +1201,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tokio",
  "urlencoding",
  "uuid",
  "xcap",

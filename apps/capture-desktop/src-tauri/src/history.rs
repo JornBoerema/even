@@ -2,7 +2,7 @@
 //! thumbnail) in the app's data folder, newest first, up to `MAX_ENTRIES`.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{mpsc, Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -30,8 +30,37 @@ pub struct Entry {
     pub scale_factor: f32,
 }
 
-#[derive(Default)]
-pub struct HistoryState(Mutex<Vec<Entry>>);
+pub struct HistoryState {
+    entries: Mutex<Vec<Entry>>,
+    writes: Writes,
+}
+
+// A quick edit must follow its original screenshot, and clearing history must
+// include still-pending captures. Serialize mutations without delaying the editor.
+struct Writes(mpsc::Sender<Box<dyn FnOnce() + Send>>);
+
+impl Writes {
+    fn new() -> Self {
+        let (tx, rx) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
+        std::thread::spawn(move || {
+            for job in rx {
+                job();
+            }
+        });
+        Self(tx)
+    }
+
+    fn enqueue(&self, job: impl FnOnce() + Send + 'static) -> Result<(), String> {
+        self.0.send(Box::new(job)).map_err(|_| "History worker stopped".into())
+    }
+
+    // Only called by background commands that need to return a result.
+    fn run(&self, job: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+        let (tx, rx) = mpsc::channel();
+        self.enqueue(move || { let _ = tx.send(job()); })?;
+        rx.recv().map_err(|e| e.to_string())?
+    }
+}
 
 fn dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|dir| dir.join("history"))
@@ -64,7 +93,7 @@ pub fn load(app: &AppHandle) -> HistoryState {
         .and_then(|dir| std::fs::read_to_string(dir.join("index.json")).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    HistoryState(Mutex::new(entries))
+    HistoryState { entries: Mutex::new(entries), writes: Writes::new() }
 }
 
 fn store_index(app: &AppHandle, entries: &[Entry]) -> Result<(), String> {
@@ -79,14 +108,20 @@ fn store_index(app: &AppHandle, entries: &[Entry]) -> Result<(), String> {
 fn write_files(app: &AppHandle, id: &str, image: &xcap::image::RgbaImage, png: &[u8]) -> Result<(), String> {
     let dir = dir(app).ok_or("No data folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(format!("{id}.png")), png).map_err(|e| e.to_string())?;
+
     let height = ((image.height() as f64 * THUMB_WIDTH as f64 / image.width().max(1) as f64).round() as u32).max(1);
     let thumb = if image.width() > THUMB_WIDTH {
         xcap::image::imageops::resize(image, THUMB_WIDTH, height, FilterType::Triangle)
     } else {
         image.clone()
     };
-    std::fs::write(dir.join(format!("{id}.thumb.png")), capture::encode_png(&thumb)?).map_err(|e| e.to_string())
+    let thumb = capture::encode_png(&thumb)?;
+    // Readers can still open the previous version while its replacement is written.
+    for (name, data) in [(format!("{id}.png"), png), (format!("{id}.thumb.png"), &thumb)] {
+        let temp = dir.join(format!("{name}.tmp"));
+        std::fs::write(&temp, data).and_then(|_| std::fs::rename(&temp, dir.join(name))).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn remove_files(app: &AppHandle, id: &str) {
@@ -100,7 +135,7 @@ fn changed(app: &AppHandle) {
 }
 
 /// Adds a capture under `id`. Runs on a background thread: the files take a moment.
-pub fn add(app: &AppHandle, id: &str, capture: &Capture) {
+pub fn add(app: &AppHandle, id: &str, capture: Arc<Capture>) {
     let entry = Entry {
         id: id.to_string(),
         created_at: now(),
@@ -109,15 +144,16 @@ pub fn add(app: &AppHandle, id: &str, capture: &Capture) {
         height: capture.image.height(),
         scale_factor: capture.scale_factor,
     };
-    let (image, png) = (capture.image.clone(), capture.png.clone());
+    let state = app.state::<HistoryState>();
     let app = app.clone();
-    std::thread::spawn(move || {
-        if let Err(error) = write_files(&app, &entry.id, &image, &png) {
+    if let Err(error) = state.writes.enqueue(move || {
+        if let Err(error) = capture.png().and_then(|png| write_files(&app, &entry.id, &capture.image, png)) {
+            remove_files(&app, &entry.id);
             eprintln!("History not saved: {error}");
             return;
         }
         let state = app.state::<HistoryState>();
-        let mut entries = state.0.lock().unwrap();
+        let mut entries = state.entries.lock().unwrap();
         entries.insert(0, entry);
         let keep = MAX_ENTRIES.min(entries.len());
         for old in entries.split_off(keep) {
@@ -128,18 +164,25 @@ pub fn add(app: &AppHandle, id: &str, capture: &Capture) {
         }
         drop(entries);
         changed(&app);
-    });
+    }) {
+        eprintln!("History not saved: {error}");
+    }
 }
 
 /// Replaces an entry's image with an annotated version from the editor.
-pub fn replace(app: &AppHandle, id: &str, png: &[u8]) -> Result<(), String> {
-    if !valid_id(id) || !app.state::<HistoryState>().0.lock().unwrap().iter().any(|e| e.id == id) {
+pub fn replace(app: &AppHandle, id: &str, png: Vec<u8>) -> Result<(), String> {
+    let (handle, id) = (app.clone(), id.to_owned());
+    app.state::<HistoryState>().writes.run(move || replace_entry(&handle, &id, &png))
+}
+
+fn replace_entry(app: &AppHandle, id: &str, png: &[u8]) -> Result<(), String> {
+    if !valid_id(id) || !app.state::<HistoryState>().entries.lock().unwrap().iter().any(|e| e.id == id) {
         return Ok(());
     }
-    let image = xcap::image::load_from_memory(png).map_err(|e| e.to_string())?.to_rgba8();
+    let image = xcap::image::load_from_memory(png).map_err(|e| e.to_string())?.into_rgba8();
     write_files(app, id, &image, png)?;
     let state = app.state::<HistoryState>();
-    let mut entries = state.0.lock().unwrap();
+    let mut entries = state.entries.lock().unwrap();
     if let Some(entry) = entries.iter_mut().find(|e| e.id == id) {
         entry.updated_at = now();
         entry.width = image.width();
@@ -152,7 +195,7 @@ pub fn replace(app: &AppHandle, id: &str, png: &[u8]) -> Result<(), String> {
 }
 
 pub fn list(app: &AppHandle) -> Vec<Entry> {
-    app.state::<HistoryState>().0.lock().unwrap().clone()
+    app.state::<HistoryState>().entries.lock().unwrap().clone()
 }
 
 /// Loads an entry back into memory (to edit or copy it).
@@ -162,7 +205,7 @@ pub fn open(app: &AppHandle, id: &str) -> Result<Capture, String> {
     }
     let scale_factor = app
         .state::<HistoryState>()
-        .0
+        .entries
         .lock()
         .unwrap()
         .iter()
@@ -170,8 +213,7 @@ pub fn open(app: &AppHandle, id: &str) -> Result<Capture, String> {
         .map(|e| e.scale_factor)
         .ok_or("Not in history")?;
     let png = std::fs::read(image_path(app, id).ok_or("No data folder")?).map_err(|e| e.to_string())?;
-    let image = xcap::image::load_from_memory(&png).map_err(|e| e.to_string())?.to_rgba8();
-    Ok(Capture { image, png, scale_factor })
+    Capture::from_png(png, scale_factor)
 }
 
 pub fn file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -182,11 +224,16 @@ pub fn file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 }
 
 pub fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
+    let (handle, id) = (app.clone(), id.to_owned());
+    app.state::<HistoryState>().writes.run(move || delete_entry(&handle, &id))
+}
+
+fn delete_entry(app: &AppHandle, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err("Invalid id".into());
     }
     let state = app.state::<HistoryState>();
-    let mut entries = state.0.lock().unwrap();
+    let mut entries = state.entries.lock().unwrap();
     entries.retain(|e| e.id != id);
     remove_files(app, id);
     store_index(app, &entries)?;
@@ -196,20 +243,35 @@ pub fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 pub fn clear(app: &AppHandle) -> Result<(), String> {
-    let state = app.state::<HistoryState>();
-    let mut entries = state.0.lock().unwrap();
-    entries.clear();
-    if let Some(dir) = dir(app) {
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    drop(entries);
-    changed(app);
-    Ok(())
+    let handle = app.clone();
+    app.state::<HistoryState>().writes.run(move || {
+        let dir = dir(&handle).ok_or("No data folder")?;
+        if let Err(error) = std::fs::remove_dir_all(&dir) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                return Err(error.to_string());
+            }
+        }
+        handle.state::<HistoryState>().entries.lock().unwrap().clear();
+        changed(&handle);
+        Ok(())
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::valid_id;
+    use super::{valid_id, Writes};
+
+    #[test]
+    fn pending_captures_finish_before_edits_and_clear() {
+        let writes = Writes::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let original = tx.clone();
+        writes.enqueue(move || original.send("original").unwrap()).unwrap();
+        let edit = tx.clone();
+        writes.run(move || { edit.send("edit").unwrap(); Ok(()) }).unwrap();
+        writes.run(move || { tx.send("clear").unwrap(); Ok(()) }).unwrap();
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["original", "edit", "clear"]);
+    }
 
     #[test]
     fn ids_cannot_escape_the_folder() {

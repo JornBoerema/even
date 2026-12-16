@@ -5,6 +5,8 @@ export const en = {
     save: "Save",
     saved: (path: string) => `Saved to ${path}`,
     close: "Close",
+    loadFailed: "Could not load the screenshot.",
+    retry: "Retry",
     loading: "Loading screenshot…",
     failed: "Something went wrong. Please try again.",
     size: (width: number, height: number) => `${width} × ${height}`,

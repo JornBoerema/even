@@ -56,19 +56,14 @@ pub fn watch(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio_sleep(Duration::from_secs(10)).await;
+        tokio::time::sleep(Duration::from_secs(10)).await;
         loop {
             if let Err(error) = check(&app).await {
                 eprintln!("Update check failed: {error}");
             }
-            tokio_sleep(CHECK_EVERY).await;
+            tokio::time::sleep(CHECK_EVERY).await;
         }
     });
-}
-
-async fn tokio_sleep(duration: Duration) {
-    // Sleep on a blocking thread: keeps us independent of the async runtime's timer feature.
-    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(duration)).await;
 }
 
 #[derive(Serialize)]

@@ -7,6 +7,8 @@ export const nl: typeof en = {
     save: "Opslaan",
     saved: (path) => `Opgeslagen in ${path}`,
     close: "Sluiten",
+    loadFailed: "De screenshot kon niet worden geladen.",
+    retry: "Opnieuw laden",
     loading: "Screenshot laden…",
     failed: "Er ging iets mis. Probeer het opnieuw.",
     size: (width, height) => `${width} × ${height}`,

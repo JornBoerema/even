@@ -13,7 +13,7 @@ import { COLORS, TOOL_KEYS, type Shape, type StrokeSize, type Tool } from "./ann
 import { captureUrl, chooseSavePath, commands, isMac, timestamp } from "./lib"
 import { useI18n } from "./i18n"
 
-const mod = isMac ? "⌘" : "Ctrl"
+const mod = isMac ? "⌘" : "Ctrl+"
 
 /**
  * Loads a capture as a same-origin blob image, so the canvas stays exportable
@@ -22,25 +22,49 @@ const mod = isMac ? "⌘" : "Ctrl"
 function useCaptureImage(id: string) {
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    let url = ""
-    let cancelled = false
-    fetch(captureUrl(id))
-      .then((response) => response.blob())
-      .then((blob) => {
-        url = URL.createObjectURL(blob)
-        const img = new Image()
-        img.onload = () => !cancelled && setImage(img)
-        img.onerror = () => setFailed(true)
-        img.src = url
+    const controller = new AbortController()
+    let url: string | undefined
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      setFailed(true)
+    }, 10000)
+
+    async function load() {
+      const response = await fetch(captureUrl(id), { signal: controller.signal, cache: "no-store" })
+      if (!response.ok) throw new Error("Capture unavailable")
+      const blob = await response.blob()
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      if (!controller.signal.aborted) setImage(img)
+    }
+
+    void load()
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
       })
-      .catch(() => setFailed(true))
+      .finally(() => window.clearTimeout(timeout))
+
     return () => {
-      cancelled = true
+      controller.abort()
+      window.clearTimeout(timeout)
       if (url) URL.revokeObjectURL(url)
     }
-  }, [id])
-  return { image, failed }
+  }, [id, attempt])
+
+  useEffect(() => {
+    if (image || failed) void invoke("editor_ready", { id })
+  }, [id, image, failed])
+
+  const retry = () => {
+    setFailed(false)
+    setAttempt((n) => n + 1)
+  }
+  return { image, failed, retry }
 }
 
 /**
@@ -49,7 +73,7 @@ function useCaptureImage(id: string) {
  */
 export function Editor({ id, historyId }: { id: string; historyId: string | null }) {
   const { t } = useI18n()
-  const { image, failed } = useCaptureImage(id)
+  const { image, failed, retry } = useCaptureImage(id)
   const canvas = useRef<CanvasHandle>(null)
   const history = useHistory<Shape[]>([])
   const shapes = history.value
@@ -58,10 +82,6 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
   const [size, setSize] = useState<StrokeSize>("m")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (failed) toast.error(t.editor.failed)
-  }, [failed, t])
 
   const close = useCallback(() => void getCurrentWindow().close(), [])
   // Copying or saving a drawing also updates the history entry it came from.
@@ -88,13 +108,12 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
     if (busy) return
     setBusy(true)
     try {
-      const path = await chooseSavePath(t.editor.fileName(timestamp()))
-      if (path) {
-        const png = await exported()
-        if (png) await invoke("save_png", png, { headers: { ...historyHeader, "x-path": encodeURIComponent(path) } })
-        else await commands.save(id, path)
-        toast.success(t.editor.saved(path))
-      }
+      const target = await chooseSavePath(t.editor.fileName(timestamp()))
+      if (!target) return
+      const png = await exported()
+      const headers = { ...historyHeader, "x-path": encodeURIComponent(target.path), ...(target.automatic && { "x-automatic": "1" }) }
+      const path = png ? await invoke<string>("save_png", png, { headers }) : await commands.save(id, target)
+      toast.success(t.editor.saved(path))
     } catch {
       toast.error(t.editor.failed)
     } finally {
@@ -115,7 +134,7 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
+      if (event.defaultPrevented || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return
       const modifier = isMac ? event.metaKey : event.ctrlKey
       const key = event.key.toLowerCase()
       if (modifier && key === "z") {
@@ -124,13 +143,13 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
         else history.undo()
       } else if (modifier && key === "c" && !window.getSelection()?.toString()) {
         event.preventDefault()
-        void copy()
+        if (!event.repeat) void copy()
       } else if (modifier && key === ",") {
         event.preventDefault()
         void commands.openSettings()
       } else if (modifier && key === "s") {
         event.preventDefault()
-        void saveAs()
+        if (!event.repeat) void saveAs()
       } else if ((event.key === "Backspace" || event.key === "Delete") && selectedId) {
         history.commit(shapes.filter((s) => s.id !== selectedId))
         setSelectedId(null)
@@ -148,7 +167,7 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
   return (
     <div className="flex h-full flex-col bg-black">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3" data-tauri-drag-region>
-        <div className="pl-[80px]" data-tauri-drag-region>
+        <div className={isMac ? "pl-[80px]" : "pl-1"} data-tauri-drag-region>
           <Brand />
         </div>
         {image && (
@@ -201,8 +220,13 @@ export function Editor({ id, historyId }: { id: string; historyId: string | null
             selectedId={selectedId}
             onSelect={setSelectedId}
           />
+        ) : failed ? (
+          <div className="flex h-full items-center justify-center gap-3 bg-background text-sm text-foreground">
+            <p role="alert">{t.editor.loadFailed}</p>
+            <Button variant="outline" size="sm" onClick={retry}>{t.editor.retry}</Button>
+          </div>
         ) : (
-          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{t.editor.loading}</p>
+          <p className="flex h-full items-center justify-center bg-background text-sm text-muted-foreground">{t.editor.loading}</p>
         )}
       </main>
     </div>

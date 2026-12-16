@@ -149,9 +149,9 @@ export function HistoryWindow() {
                             title={h.save}
                             onClick={() =>
                               void run(async () => {
-                                const path = await chooseSavePath(t.editor.fileName(timestamp(new Date(entry.createdAt))))
-                                if (!path) return
-                                await commands.saveHistoryEntry(entry.id, path)
+                                const target = await chooseSavePath(t.editor.fileName(timestamp(new Date(entry.createdAt))))
+                                if (!target) return
+                                const path = await commands.saveHistoryEntry(entry.id, target)
                                 toast.success(h.saved(path))
                               })
                             }
