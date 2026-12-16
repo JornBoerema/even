@@ -53,7 +53,11 @@ impl Default for Preferences {
             ask_where_to_save: true,
             save_folder: None,
             keep_history: false,
-            language: None,
+            language: if cfg!(feature = "official") {
+                None
+            } else {
+                Some("nl".into())
+            },
             shortcut_version: 1,
             shortcuts: std::array::from_fn(|i| format!("{prefix}+{}", i + 1)),
         }
@@ -93,14 +97,40 @@ mod keys {
     }
 }
 pub fn shortcut_label(s: &str) -> String {
-    if cfg!(target_os = "macos") {
-        s.replace("Command+", "⌘")
-            .replace("Super+", "⌘")
-            .replace("Ctrl+", "⌃")
-            .replace("Alt+", "⌥")
-            .replace("Shift+", "⇧")
-    } else {
-        s.to_owned()
+    if !cfg!(target_os = "macos") {
+        return s.to_owned();
+    }
+    let mut keys = String::new();
+    let parts: Vec<_> = s.split('+').collect();
+    for (aliases, symbol) in [
+        (&["Ctrl", "Control"][..], "⌃"),
+        (&["Alt", "Option"], "⌥"),
+        (&["Command", "Super", "Cmd"], "⌘"),
+        (&["Shift"][..], "⇧"),
+    ] {
+        if parts
+            .iter()
+            .any(|key| aliases.iter().any(|name| name.eq_ignore_ascii_case(key)))
+        {
+            keys.push_str(symbol);
+        }
+    }
+    keys.push_str(parts.last().unwrap_or(&s));
+    keys
+}
+pub type Translate = fn(&'static str, &'static str) -> &'static str;
+impl Preferences {
+    pub fn tr(&self) -> Translate {
+        let en = match self.language.as_deref() {
+            Some("en") => true,
+            Some("nl") => false,
+            _ => sys_locale::get_locale().is_some_and(|s| !s.to_lowercase().starts_with("nl")),
+        };
+        if en {
+            |_, en| en
+        } else {
+            |nl, _| nl
+        }
     }
 }
 
@@ -125,7 +155,13 @@ impl Preferences {
     pub fn read(dir: &Path) -> anyhow::Result<Self> {
         match fs::read(dir.join("settings.json")) {
             Ok(data) => {
-                let mut prefs: Self = serde_json::from_slice(&data)?;
+                let mut value: serde_json::Value = serde_json::from_slice(&data)?;
+                // Earlier versions stored named shortcuts and defaulted to
+                // keeping history. Do not opt in a fresh install or prototype.
+                if value["shortcuts"].is_object() && value.get("keepHistory").is_none() {
+                    value["keepHistory"] = true.into();
+                }
+                let mut prefs: Self = serde_json::from_value(value)?;
                 if prefs.shortcut_version == 0 {
                     if cfg!(target_os = "macos") {
                         for i in 0..3 {
@@ -254,7 +290,13 @@ pub fn clear_history(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn recent(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub path: PathBuf,
+    pub date: String,
+    pub time: String,
+}
+pub fn entries(folder: &Path) -> std::io::Result<Vec<Entry>> {
     if !folder.exists() {
         return Ok(vec![]);
     }
@@ -263,6 +305,7 @@ pub fn recent(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
         .filter(|p| {
             p.extension().is_some_and(|ext| ext == "png")
                 && !p.to_string_lossy().ends_with(".thumb.png")
+                && !p.is_symlink()
                 && p.is_file()
         })
         .collect::<Vec<_>>();
@@ -277,16 +320,29 @@ pub fn recent(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
             ))
         })
         .collect();
-    files.sort_by_cached_key(|p| {
-        let name = p.file_name().unwrap().to_string_lossy();
-        std::cmp::Reverse(
-            dates
+    let mut rows: Vec<_> = files
+        .drain(..)
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            let stamp = dates
                 .get(name.as_ref())
                 .cloned()
-                .unwrap_or_else(|| name.into_owned()),
-        )
-    });
-    Ok(files)
+                .unwrap_or_else(|| name.into_owned());
+            (stamp, path)
+        })
+        .collect();
+    rows.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    Ok(rows
+        .into_iter()
+        .map(|(stamp, path)| Entry {
+            date: stamp.get(..10).unwrap_or_default().into(),
+            time: stamp.get(11..19).unwrap_or_default().replace('.', ":"),
+            path,
+        })
+        .collect())
+}
+pub fn recent(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    Ok(entries(folder)?.into_iter().map(|e| e.path).collect())
 }
 
 pub fn history_path(folder: &Path, scale: f32) -> PathBuf {
@@ -305,10 +361,22 @@ pub fn record(path: &Path, photo: &Picture, marks: &Marks, original: bool) -> Re
         return Ok(());
     }
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let png = capture::encode_png(&drawing::export(photo, marks))?;
+    let image = drawing::export(photo, marks);
+    let png = capture::encode_png(&image)?;
     let temp = path.with_extension("tmp");
     fs::write(&temp, png)
         .and_then(|_| fs::rename(temp, path))
+        .map_err(|e| e.to_string())?;
+    let thumb = path.with_extension("thumb.png");
+    let ratio = (400. / image.width() as f32)
+        .min(300. / image.height() as f32)
+        .min(1.);
+    let dim = |n: u32| ((n as f32 * ratio).round() as u32).max(1);
+    let small = image::imageops::thumbnail(&image, dim(image.width()), dim(image.height()));
+    let thumb_bytes = capture::encode_png(&small)?;
+    let temp = path.with_extension("thumb.tmp");
+    fs::write(&temp, thumb_bytes)
+        .and_then(|_| fs::rename(temp, thumb))
         .map_err(|e| e.to_string())?;
     if original {
         for old in recent(folder)
@@ -325,6 +393,71 @@ pub fn record(path: &Path, photo: &Picture, marks: &Marks, original: bool) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_settings_and_custom_shortcuts_survive_the_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("settings.json");
+        fs::write(&config,br#"{"shortcuts":{"fullscreen":"Alt+Shift+1","area":"Ctrl+Shift+8","window":"Alt+Shift+3"},"keepHistory":false,"saveFolder":"Screens","language":"en","afterCapture":"save","askWhereToSave":false}"#).unwrap();
+        let mut prefs = Preferences::read(dir.path()).unwrap();
+        assert_eq!(prefs.language.as_deref(), Some("en"));
+        assert_eq!(prefs.folder(), PathBuf::from("Screens"));
+        assert_eq!(prefs.after_capture, Action::Save);
+        assert!(!prefs.ask_where_to_save && !prefs.keep_history);
+        assert_eq!(prefs.shortcuts[1], "Ctrl+Shift+8");
+        if cfg!(target_os = "macos") {
+            assert_eq!(prefs.shortcuts[0], "Command+Shift+1");
+            assert_eq!(prefs.shortcuts[2], "Command+Shift+3");
+            assert_eq!(shortcut_label("Shift+Cmd+2"), "⌘⇧2");
+        }
+        prefs.shortcuts[0] = "Alt+Shift+1".into();
+        prefs.save(dir.path()).unwrap();
+        assert_eq!(
+            Preferences::read(dir.path()).unwrap().shortcuts,
+            prefs.shortcuts
+        );
+        fs::write(
+            &config,
+            br#"{"shortcuts":["Alt+Shift+1","Alt+Shift+2","Alt+Shift+3"]}"#,
+        )
+        .unwrap();
+        let native = Preferences::read(dir.path()).unwrap();
+        assert!(!native.keep_history);
+        if cfg!(target_os = "macos") {
+            assert_eq!(native.shortcuts, Preferences::default().shortcuts);
+        }
+    }
+
+    #[test]
+    fn indexed_history_and_new_captures_share_a_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let old = folder.join("f23ab8.png");
+        fs::write(&old, b"original").unwrap();
+        fs::write(old.with_extension("thumb.png"), b"thumbnail").unwrap();
+        fs::write(
+            folder.join("index.json"),
+            br#"[{"id":"f23ab8","scaleFactor":2.0,"createdAt":1600000000000}]"#,
+        )
+        .unwrap();
+        let new = history_path(folder, 1.5);
+        fs::write(&new, b"next").unwrap();
+        assert_eq!(recent(folder).unwrap(), [new.clone(), old.clone()]);
+        assert_eq!(capture_scale(&old), 2.);
+        assert_eq!(capture_scale(&new), 1.5);
+        assert_eq!(fs::read(&old).unwrap(), b"original");
+        clear_history(folder).unwrap();
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn default_shortcuts_register_as_three_distinct_keys() {
+        let keys = Preferences::default()
+            .shortcuts
+            .map(|key| key.parse::<global_hotkey::hotkey::HotKey>().unwrap());
+        assert_ne!(keys[0], keys[1]);
+        assert_ne!(keys[1], keys[2]);
+        assert_ne!(keys[0], keys[2]);
+    }
     #[test]
     fn only_overwrite_paths_the_dialog_confirmed() {
         let Output::File { path, automatic } = Output::chosen(Path::new("voorbeeld.JPG")) else {

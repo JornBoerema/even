@@ -15,6 +15,7 @@ pub fn icon(key: &str) -> Svg {
         "b" => include_bytes!("../assets/toolbar/Blur.svg"),
         "undo" => include_bytes!("../assets/toolbar/Undo02.svg"),
         "redo" => include_bytes!("../assets/toolbar/Redo02.svg"),
+        "delete" => include_bytes!("../assets/toolbar/Delete02.svg"),
         "save" => include_bytes!("../assets/toolbar/Download04.svg"),
         "copy" => include_bytes!("../assets/toolbar/Copy01.svg"),
         _ => unreachable!("missing toolbar icon {key}"),

@@ -13,6 +13,7 @@ mod save;
 mod demo;
 mod drawing;
 mod editor;
+mod gallery;
 mod icons;
 mod overlay;
 mod pixels;
@@ -95,6 +96,7 @@ enum History {
         original: bool,
     },
     Clear(PathBuf),
+    Delete(PathBuf),
 }
 struct Services {
     update: updates::Status,
@@ -141,6 +143,9 @@ fn history_worker(tx: Sender<Event>, cx: &App) -> Sender<History> {
                         marks,
                         original,
                     } => storage::record(&path, &photo, &marks, original),
+                    History::Delete(path) => {
+                        storage::remove_capture(path).map_err(|e| e.to_string())
+                    }
                     History::Clear(dir) => storage::clear_history(&dir).map_err(|e| e.to_string()),
                 };
                 if tx.send(Event::History(result)).await.is_err() {
@@ -248,7 +253,11 @@ impl Controller {
             cx.quit();
             return Ok(());
         }
+        let fresh = !dir.join("settings.json").exists();
         let prefs = Preferences::read(&dir)?;
+        if fresh {
+            prefs.save(&dir)?;
+        }
         let (tx, rx) = async_channel::unbounded();
         let tray = tray::Tray::new(tx.clone(), &prefs)?;
         tray.menu(&prefs, &dir.join("history"), &updates::Status::Idle)?;
@@ -277,6 +286,13 @@ impl Controller {
             _lock: lock,
         };
         cx.spawn(async move |cx| {
+            let show_settings =
+                cfg!(feature = "official") && fresh && capture::permission::granted();
+            if show_settings {
+                if let Err(e) = settings::open(controller.tx.clone(), cx).await {
+                    cx.update(|cx| report(e, cx));
+                }
+            }
             #[cfg(target_os = "macos")]
             if !capture::permission::granted() {
                 if let Err(e) = screen_access::open(cx).await {
@@ -403,6 +419,7 @@ impl Controller {
         cx: &mut AsyncApp,
     ) -> Option<(Picture, Option<PathBuf>)> {
         let prefs = cx.update(|cx| cx.global::<Services>().prefs.clone());
+        let tr = prefs.tr();
         let history = prefs
             .keep_history
             .then(|| storage::history_path(&self.dir.join("history"), photo.scale));
@@ -425,8 +442,8 @@ impl Controller {
         cx.background_executor()
             .spawn(async move {
                 let status = match output {
-                    storage::Output::Copy => "Gekopieerd",
-                    storage::Output::File { .. } => "Opgeslagen",
+                    storage::Output::Copy => tr("Gekopieerd", "Copied"),
+                    storage::Output::File { .. } => tr("Opgeslagen", "Saved"),
                 };
                 let result = storage::write(&photo, &vec![], output).map(|_| status);
                 let _ = tx.try_send(Event::Exported {
@@ -510,6 +527,7 @@ impl Controller {
                 }
             }
             Event::History(result) => {
+                gallery::refresh(&self.dir.join("history"), cx)?;
                 result.map_err(anyhow::Error::msg)?;
                 cx.update(|cx| {
                     self.tray.menu(
@@ -555,9 +573,9 @@ impl Controller {
             Event::Folder(folder) => self.change(cx, |p| p.save_folder = Some(folder))?,
             Event::Shortcuts(keys) => {
                 let old = cx.update(|cx| cx.global::<Services>().prefs.shortcuts.clone());
-                self.tray.register(&keys)?;
+                self.tray.register(&keys, &old)?;
                 if let Err(e) = self.change(cx, |p| p.shortcuts = keys) {
-                    self.tray.register(&old)?;
+                    self.tray.register(&old, &old)?;
                     return Err(e);
                 }
             }
@@ -590,13 +608,8 @@ impl Controller {
             "save" => self.change(cx, |p| p.after_capture = Action::Save)?,
             "ask" => self.change(cx, |p| p.ask_where_to_save = !p.ask_where_to_save)?,
             "keep" => self.change(cx, |p| p.keep_history = !p.keep_history)?,
-            "update" => {
-                if self.pending.is_some() {
-                    self.install_update(cx).await?
-                } else {
-                    self.start_check(true, cx)?
-                }
-            }
+            "update" => self.start_check(true, cx)?,
+            "install-update" if self.pending.is_some() => self.install_update(cx).await?,
             "login" => {
                 let login = autostart()?;
                 if login.is_enabled()? {
@@ -611,6 +624,8 @@ impl Controller {
             #[cfg(target_os = "macos")]
             "screen-access" => screen_access::open(cx).await?,
             "desktop" => self.change(cx, |p| p.save_folder = None)?,
+            "auto" => self.change(cx, |p| p.language = None)?,
+            "en" | "nl" => self.change(cx, |p| p.language = Some(id.to_owned()))?,
             "system" => self.change(cx, |p| p.appearance = Appearance::System)?,
             "light" => self.change(cx, |p| p.appearance = Appearance::Light)?,
             "dark" => self.change(cx, |p| p.appearance = Appearance::Dark)?,
@@ -624,18 +639,20 @@ impl Controller {
                 .detach();
             }
             "show" => cx.update(|cx| cx.open_with_system(&cx.global::<Services>().prefs.folder())),
+            "gallery" => gallery::open(self.dir.join("history"), cx).await?,
             "all" => {
                 let dir = self.dir.join("history");
                 fs::create_dir_all(&dir)?;
                 cx.update(|cx| cx.open_with_system(&dir));
             }
             "clear" => {
+                let tr = cx.update(|cx| cx.global::<Services>().prefs.tr());
                 let tx = self.tx.clone();
                 cx.spawn(async move |_| {
                     let result = rfd::AsyncMessageDialog::new()
-                        .set_title("Geschiedenis wissen?")
+                        .set_title(tr("Geschiedenis wissen?","Clear history?"))
                         .set_description(
-                            "Alle opnames uit de native geschiedenis worden verwijderd.",
+                            tr("Alle screenshots in je geschiedenis worden verwijderd. Elders opgeslagen bestanden blijven bewaard.","All screenshots in your history will be removed. Files saved elsewhere will be kept."),
                         )
                         .set_buttons(rfd::MessageButtons::OkCancel)
                         .show()
@@ -680,6 +697,8 @@ async fn test_mode(mode: String, cx: &mut AsyncApp) -> anyhow::Result<()> {
             settings::check_sample(cx).await?;
             #[cfg(target_os = "macos")]
             screen_access::check_sample(cx).await?;
+            #[cfg(feature = "visual-test")]
+            gallery::check_sample(cx).await?;
             #[cfg(feature = "visual-test")]
             {
                 handle.update(cx, |_, w, _| w.resize(size(px(1100.), px(666.))))?;

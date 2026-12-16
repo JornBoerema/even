@@ -35,15 +35,24 @@ pub enum Status {
     Failed,
 }
 impl Status {
-    pub fn label(&self) -> String {
+    pub fn label(&self, tr: crate::storage::Translate) -> String {
         match self {
-            Self::Idle => "Zoeken naar updates".into(),
-            Self::Checking => "Zoeken naar updates…".into(),
-            Self::Downloading(v) => format!("Versie {v} downloaden…"),
-            Self::Current => "Je hebt de nieuwste versie".into(),
-            Self::Ready(v) => format!("Herstarten voor {v}"),
-            Self::Installing => "Update installeren…".into(),
-            Self::Failed => "Opnieuw zoeken".into(),
+            Self::Idle => tr("Zoeken naar updates", "Check for updates").into(),
+            Self::Checking => tr("Zoeken naar updates…", "Checking for updates…").into(),
+            Self::Downloading(v) => format!("{} {v}…", tr("Downloaden", "Downloading")),
+            Self::Current => tr("Je hebt de nieuwste versie", "You’re up to date").into(),
+            Self::Ready(v) => format!("{} {v}", tr("Herstarten voor", "Restart to install")),
+            Self::Installing => tr("Update installeren…", "Installing update…").into(),
+            Self::Failed => tr("Opnieuw zoeken", "Check again").into(),
+        }
+    }
+    // A check button that was clicked before the download finished must
+    // never turn into an instruction to install and quit.
+    pub fn action(&self) -> &'static str {
+        if matches!(self, Self::Ready(_)) {
+            "install-update"
+        } else {
+            "update"
         }
     }
     pub fn busy(&self) -> bool {
@@ -398,11 +407,18 @@ impl Controller {
                 cx.windows().iter().any(|h| {
                     h.downcast::<Editor>().is_some()
                         || h.downcast::<crate::preview::Preview>().is_some()
+                        || h.downcast::<crate::gallery::Gallery>()
+                            .is_some_and(|handle| handle.read(cx).is_ok_and(|gallery| gallery.busy))
                 })
             });
+        let tr = cx.update(|cx| cx.global::<Services>().prefs.tr());
         ensure!(
             !busy,
-            "Rond je opname af en sluit de editor voordat je de app bijwerkt."
+            "{}",
+            tr(
+                "Rond je opname af en sluit de editor voordat je de app bijwerkt.",
+                "Finish your capture and close all editors before updating."
+            )
         );
         let app = cx.update(|cx| cx.app_path())?;
         let (done, drained) = async_channel::bounded(1);
@@ -464,6 +480,7 @@ mod tests {
         let dir = std::path::PathBuf::from(std::env::var("EVEN_RELEASE_DIR")?);
         let data = fs::read(dir.join("latest.json"))?;
         let manifest: Manifest = serde_json::from_slice(&data)?;
+        assert_eq!(manifest.version, VERSION);
         let public = key()?;
         let sig = fs::read_to_string(dir.join("latest.json.sig"))?;
         verify_manifest(&data, &sig, &manifest, &public)?;
@@ -490,6 +507,28 @@ mod tests {
             )
             .is_err());
             assert!(check_version(&signature, "999.0.0").is_err());
+            #[cfg(target_os = "macos")]
+            if platform.starts_with("darwin-") {
+                // Rehearse the same extraction, Developer ID checks and swap
+                // used by the app. Never touch an installed copy in tests.
+                let folder = tempfile::tempdir()?;
+                let old = folder.path().join("Even vastleggen.app");
+                fs::create_dir(&old)?;
+                fs::write(old.join("previous"), b"0.2.6")?;
+                mac::install(fs::File::open(&path)?, &old, &manifest.version)?;
+                assert!(!old.join("previous").exists());
+                assert!(old.join("Contents/MacOS/even-vastleggen").is_file());
+                let arch = if platform == "darwin-aarch64" {
+                    "arm64"
+                } else {
+                    "x86_64"
+                };
+                assert!(std::process::Command::new("/usr/bin/lipo")
+                    .arg(old.join("Contents/MacOS/even-vastleggen"))
+                    .args(["-verify_arch", arch])
+                    .status()?
+                    .success());
+            }
         }
         Ok(())
     }

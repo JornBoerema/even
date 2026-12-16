@@ -306,6 +306,7 @@ impl Editor {
         }
         self.finish();
         let prefs = cx.global::<Services>().prefs.clone();
+        let tr = prefs.tr();
         let photo = self.photo.clone();
         let marks = self.doc.marks.clone();
         let history = self.history.clone();
@@ -353,9 +354,15 @@ impl Editor {
                 s.busy = false;
                 match result {
                     Ok(_) if copy => window.remove_window(),
-                    Ok(Some(path)) => s.notify(format!("Opgeslagen in {}", path.display()), cx),
+                    Ok(Some(path)) => s.notify(
+                        format!("{} {}", tr("Opgeslagen in", "Saved to"), path.display()),
+                        cx,
+                    ),
                     Ok(None) => {}
-                    Err(e) => s.notify(format!("Er ging iets mis. {e}"), cx),
+                    Err(e) => s.notify(
+                        format!("{} {e}", tr("Er ging iets mis.", "Something went wrong.")),
+                        cx,
+                    ),
                 }
                 cx.notify();
             });
@@ -392,7 +399,7 @@ impl Editor {
                 }
             }
             _ => {
-                if let Some((tool, _, _)) = TOOLS.iter().find(|t| t.1 == key) {
+                if let Some((tool, _, _, _)) = TOOLS.iter().find(|t| t.1 == key) {
                     if *tool != Tool::Select {
                         self.selected = None;
                     }

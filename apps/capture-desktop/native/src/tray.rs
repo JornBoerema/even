@@ -77,15 +77,16 @@ impl Tray {
         update: &crate::updates::Status,
     ) -> anyhow::Result<()> {
         let menu = Menu::new();
+        let tr = prefs.tr();
         let item = |id: &str, name: &str| MenuItem::with_id(id, name, true, None);
         let check =
             |id: &str, name: &str, checked| CheckMenuItem::with_id(id, name, true, checked, None);
         menu.append(&MenuItem::new(crate::APP_NAME, false, None))?;
         menu.append(&PredefinedMenuItem::separator())?;
         for (i, (id, name)) in [
-            ("screen", "Volledig scherm"),
-            ("area", "Gebied selecteren"),
-            ("window", "Venster kiezen"),
+            ("screen", tr("Volledig scherm", "Full screen")),
+            ("area", tr("Gebied selecteren", "Select area")),
+            ("window", tr("Venster kiezen", "Choose window")),
         ]
         .iter()
         .enumerate()
@@ -94,67 +95,84 @@ impl Tray {
             let hint = if self.keys[i].is_some() {
                 combo
             } else {
-                format!("{combo} bezet")
+                format!("{combo} {}", tr("bezet", "in use"))
             };
             menu.append(&item(id, &format!("{name}    {hint}")))?;
         }
         menu.append(&PredefinedMenuItem::separator())?;
-        let actions = Submenu::new("Na vastleggen", true);
+        let actions = Submenu::new(tr("Na vastleggen", "After capture"), true);
         for (id, name, action) in [
-            ("edit", "Open in editor", Action::Editor),
-            ("copy", "Kopieer", Action::Copy),
-            ("save", "Bewaar in map", Action::Save),
+            ("edit", tr("Open in editor", "Open editor"), Action::Editor),
+            ("copy", tr("Kopieer", "Copy"), Action::Copy),
+            ("save", tr("Bewaar in map", "Save to folder"), Action::Save),
         ] {
             actions.append(&check(id, name, prefs.after_capture == action))?;
         }
         menu.append(&actions)?;
-        let settings = Submenu::new("Instellingen", true);
-        settings.append(&item("settings", "Instellingen en sneltoetsen…"))?;
+        let settings = Submenu::new(tr("Instellingen", "Settings"), true);
+        settings.append(&item(
+            "settings",
+            tr("Instellingen en sneltoetsen…", "Settings and shortcuts…"),
+        ))?;
         #[cfg(target_os = "macos")]
-        settings.append(&item("screen-access", "Toegang tot schermopname…"))?;
-        settings.append(&item("folder", "Kies opslagmap…"))?;
-        settings.append(&item("show", "Open opslagmap"))?;
+        settings.append(&item(
+            "screen-access",
+            tr("Toegang tot schermopname…", "Screen recording access…"),
+        ))?;
+        settings.append(&item(
+            "folder",
+            tr("Kies opslagmap…", "Choose save folder…"),
+        ))?;
+        settings.append(&item("show", tr("Open opslagmap", "Open save folder")))?;
         settings.append(&check(
             "ask",
-            "Vraag waar ik wil opslaan",
+            tr("Vraag waar ik wil opslaan", "Ask where to save"),
             prefs.ask_where_to_save,
         ))?;
-        settings.append(&check("keep", "Geschiedenis bewaren", prefs.keep_history))?;
+        settings.append(&check(
+            "keep",
+            tr("Geschiedenis bewaren", "Keep history"),
+            prefs.keep_history,
+        ))?;
         menu.append(&settings)?;
-        let recent = Submenu::new("Geschiedenis", true);
-        let entries = storage::recent(history)?;
+        let recent = Submenu::new(tr("Geschiedenis", "History"), true);
+        let entries = storage::entries(history)?;
+        recent.append(&item("gallery", tr("Toon geschiedenis…", "Show history…")))?;
         if entries.is_empty() {
             recent.append(&MenuItem::new(
                 if prefs.keep_history {
-                    "Nog geen opnames"
+                    tr("Nog geen opnames", "No screenshots yet")
                 } else {
-                    "Geschiedenis staat uit"
+                    tr("Geschiedenis staat uit", "History is off")
                 },
                 false,
                 None,
             ))?;
         } else {
-            for path in entries.iter().take(15) {
-                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            for entry in entries.iter().take(15) {
+                if let Some(name) = entry.path.file_name().and_then(|n| n.to_str()) {
                     recent.append(&item(
                         &format!("recent/{name}"),
-                        &name.chars().take(19).collect::<String>(),
+                        &format!("{}  {}", entry.date, entry.time),
                     ))?;
                 }
             }
             recent.append(&PredefinedMenuItem::separator())?;
-            recent.append(&item("all", "Toon alle opnames"))?;
-            recent.append(&item("clear", "Wis geschiedenis…"))?;
+            recent.append(&item("all", tr("Open map", "Open folder")))?;
+            recent.append(&item("clear", tr("Wis geschiedenis…", "Clear history…")))?;
         }
         menu.append(&recent)?;
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&MenuItem::with_id(
-            "update",
-            update.label(),
+            update.action(),
+            update.label(tr),
             !update.busy(),
             None,
         ))?;
-        menu.append(&item("quit", &format!("Stop {}", crate::APP_NAME)))?;
+        menu.append(&item(
+            "quit",
+            &format!("{} {}", tr("Stop", "Quit"), crate::APP_NAME),
+        ))?;
         self.icon.set_menu(Some(Box::new(menu)));
         Ok(())
     }
@@ -167,7 +185,7 @@ impl Drop for Tray {
     }
 }
 impl Tray {
-    pub fn register(&mut self, keys: &[String; 3]) -> anyhow::Result<()> {
+    pub fn register(&mut self, keys: &[String; 3], previous: &[String; 3]) -> anyhow::Result<()> {
         let parsed: Vec<_> = keys
             .iter()
             .map(|s| s.parse::<HotKey>())
@@ -180,21 +198,28 @@ impl Tray {
             "Kies voor elke actie een andere sneltoets."
         );
         let mut acquired = Vec::new();
-        for key in &parsed {
+        let mut next = [None; 3];
+        for (i, key) in parsed.iter().enumerate() {
             if !self.keys.contains(&Some(*key)) {
                 if let Err(e) = self.manager.register(*key) {
+                    // A system shortcut that's already unavailable must not
+                    // prevent editing a different shortcut.
+                    if previous[i] == keys[i] {
+                        continue;
+                    }
                     let _ = self.manager.unregister_all(&acquired);
                     anyhow::bail!("Sneltoets {key} is niet beschikbaar. {e}");
                 }
                 acquired.push(*key);
             }
+            next[i] = Some(*key);
         }
         for key in self.keys.iter().flatten() {
             if !parsed.contains(key) {
                 self.manager.unregister(*key)?;
             }
         }
-        self.keys = std::array::from_fn(|i| Some(parsed[i]));
+        self.keys = next;
         Ok(())
     }
 }

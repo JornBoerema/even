@@ -10,7 +10,8 @@
     "tauri": "tauri",
     "app": "node native/scripts/dev.mjs",
     "app:legacy": "tauri dev",
-    "app:build": "tauri build",
+    "app:build": "cargo build --manifest-path native/Cargo.toml --release --locked --features official",
+    "app:legacy:build": "tauri build",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "lint": "tsc --noEmit -p tsconfig.app.json"

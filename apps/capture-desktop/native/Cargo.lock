@@ -1705,6 +1705,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sys-locale",
  "tar",
  "tempfile",
  "tiny-skia",

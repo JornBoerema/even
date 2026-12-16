@@ -25,7 +25,9 @@ async fn create(
     show: bool,
     cx: &mut AsyncApp,
 ) -> anyhow::Result<WindowHandle<Settings>> {
-    let bounds = cx.update(|cx| Bounds::centered(None, size(px(640.), px(680.)), cx));
+    let bounds = cx.update(|cx| {
+        Bounds::centered(None, size(px(640.), px(if show { 720. } else { 840. })), cx)
+    });
     cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -76,6 +78,26 @@ pub async fn check_sample(cx: &mut AsyncApp) -> anyhow::Result<()> {
     cx.update_global::<Services, _>(|s, _| s.prefs.appearance = Appearance::Light);
     #[cfg(feature = "visual-test")]
     crate::demo::snapshot(panel, cx, "settings-test.png")?;
+    for (status, action) in [
+        (crate::updates::Status::Idle, "update"),
+        (
+            crate::updates::Status::Ready("0.4.0".into()),
+            "install-update",
+        ),
+    ] {
+        cx.update_global::<Services, _>(|s, _| s.update = status);
+        let y = panel.update(cx, |_, w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+            f32::from(w.viewport_size().height) - 30.
+        })?;
+        crate::demo::drag(panel, cx, (548., y), (548., y))?;
+        anyhow::ensure!(
+            matches!(rx.try_recv(),Ok(Event::Menu(id,_)) if id==action),
+            "Expected {action}"
+        );
+    }
+    cx.update_global::<Services, _>(|s, _| s.update = crate::updates::Status::Idle);
     panel.update(cx, |_, w, _| w.remove_window())?;
     Ok(())
 }
@@ -122,6 +144,7 @@ impl Render for Settings {
         let t = Theme::from_window(w, cx);
         let service = cx.global::<Services>();
         let prefs = &service.prefs;
+        let tr = prefs.tr();
         let section = |name: &'static str| {
             div()
                 .font_weight(FontWeight::BOLD)
@@ -191,29 +214,35 @@ impl Render for Settings {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(section("Sneltoetsen"))
+            .child(section(tr("Sneltoetsen", "Shortcuts")))
             .child(div().text_size(px(13.)).text_color(rgb(t.muted)).child(
                 if self.active.is_some() {
-                    "Druk op een nieuwe combinatie, of Esc om te annuleren."
+                    tr(
+                        "Druk op een nieuwe combinatie, of Esc om te annuleren.",
+                        "Press a new shortcut, or Esc to cancel.",
+                    )
                 } else {
-                    "Klik op een toetscombinatie om deze te wijzigen."
+                    tr(
+                        "Klik op een toetscombinatie om deze te wijzigen.",
+                        "Click a shortcut to change it.",
+                    )
                 },
             ));
         for (i, label) in [
-            "Scherm vastleggen",
-            "Gebied vastleggen",
-            "Venster vastleggen",
+            tr("Scherm vastleggen", "Capture screen"),
+            tr("Gebied vastleggen", "Capture area"),
+            tr("Venster vastleggen", "Capture window"),
         ]
         .into_iter()
         .enumerate()
         {
             let active = self.active == Some(i);
             let name = if active {
-                "Druk op toetsen…".into()
+                tr("Druk op toetsen…", "Press keys…").into()
             } else {
                 let label = crate::storage::shortcut_label(&prefs.shortcuts[i]);
                 if service.unavailable[i] {
-                    format!("{label} bezet")
+                    format!("{label} {}", tr("bezet", "in use"))
                 } else {
                     label
                 }
@@ -251,81 +280,151 @@ impl Render for Settings {
             .child(keys)
             .child(
                 group()
-                    .child(section("Na het vastleggen"))
+                    .child(section(tr("Na het vastleggen", "After capture")))
                     .child(
-                        row().child("Daarna").child(
+                        row().child(tr("Daarna", "Action")).child(
                             options()
-                                .child(option("edit", "Editor openen", after == Action::Editor))
-                                .child(option("copy", "Kopiëren", after == Action::Copy))
-                                .child(option("save", "Opslaan in map", after == Action::Save)),
+                                .child(option(
+                                    "edit",
+                                    tr("Editor openen", "Open editor"),
+                                    after == Action::Editor,
+                                ))
+                                .child(option(
+                                    "copy",
+                                    tr("Kopiëren", "Copy"),
+                                    after == Action::Copy,
+                                ))
+                                .child(option(
+                                    "save",
+                                    tr("Opslaan in map", "Save to folder"),
+                                    after == Action::Save,
+                                )),
                         ),
                     )
                     .child(
                         row()
                             .child(
-                                div().flex_1().min_w_0().child("Opslagmap").child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(12.))
-                                        .text_color(rgb(t.muted))
-                                        .child(prefs.folder().display().to_string()),
-                                ),
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(tr("Opslagmap", "Save folder"))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(12.))
+                                            .text_color(rgb(t.muted))
+                                            .child(prefs.folder().display().to_string()),
+                                    ),
                             )
                             .child(
                                 options()
                                     .when(prefs.save_folder.is_some(), |o| {
-                                        o.child(option("desktop", "Bureaublad gebruiken", false))
+                                        o.child(option(
+                                            "desktop",
+                                            tr("Bureaublad gebruiken", "Use Desktop"),
+                                            false,
+                                        ))
                                     })
-                                    .child(option("folder", "Kiezen…", false)),
+                                    .child(option("folder", tr("Kiezen…", "Choose…"), false)),
                             ),
                     )
                     .child(toggle(
                         "ask",
-                        "Vragen waar op te slaan",
+                        tr("Vragen waar op te slaan", "Ask where to save"),
                         prefs.ask_where_to_save,
                     )),
             )
             .child(
                 group()
-                    .child(section("Geschiedenis"))
-                    .child(toggle("keep", "Geschiedenis bijhouden", prefs.keep_history))
+                    .child(section(tr("Geschiedenis", "History")))
+                    .child(toggle(
+                        "keep",
+                        tr("Geschiedenis bijhouden", "Keep history"),
+                        prefs.keep_history,
+                    ))
                     .child(
-                        row().child("Opgeslagen screenshots").child(
-                            options()
-                                .child(option("all", "Toon map", false))
-                                .child(option("clear", "Wissen…", false)),
-                        ),
+                        row()
+                            .child(tr("Opgeslagen screenshots", "Saved screenshots"))
+                            .child(
+                                options()
+                                    .child(option("gallery", tr("Bekijken", "View"), false))
+                                    .child(option("clear", tr("Wissen…", "Clear…"), false)),
+                            ),
                     ),
             )
             .child(
                 group()
-                    .child(section("Algemeen"))
+                    .child(section(tr("Algemeen", "General")))
                     .child(
-                        row().child("Weergave").child(
+                        row().child(tr("Weergave", "Appearance")).child(
                             options()
-                                .child(option("system", "Systeem", mode == Appearance::System))
-                                .child(option("light", "Licht", mode == Appearance::Light))
-                                .child(option("dark", "Donker", mode == Appearance::Dark)),
+                                .child(option(
+                                    "system",
+                                    tr("Systeem", "System"),
+                                    mode == Appearance::System,
+                                ))
+                                .child(option(
+                                    "light",
+                                    tr("Licht", "Light"),
+                                    mode == Appearance::Light,
+                                ))
+                                .child(option(
+                                    "dark",
+                                    tr("Donker", "Dark"),
+                                    mode == Appearance::Dark,
+                                )),
                         ),
                     )
-                    .child(toggle("login", "Openen bij inloggen", service.at_login))
                     .child(
-                        row()
-                            .child(format!("Versie {}", crate::updates::VERSION))
-                            .child(
-                                button(matches!(service.update, crate::updates::Status::Ready(_)))
-                                    .id("update")
-                                    .child(service.update.label())
-                                    .when(!service.update.busy(), |b| {
-                                        b.on_click(cx.listener(|s, _, _, _| {
-                                            let _ = s.tx.try_send(Event::Menu(
-                                                "update".into(),
-                                                Instant::now(),
-                                            ));
-                                        }))
-                                    }),
-                            ),
-                    ),
+                        row().child(tr("Taal", "Language")).child(
+                            options()
+                                .child(option(
+                                    "auto",
+                                    tr("Systeem", "System"),
+                                    prefs.language.is_none(),
+                                ))
+                                .child(option(
+                                    "nl",
+                                    "Nederlands",
+                                    prefs.language.as_deref() == Some("nl"),
+                                ))
+                                .child(option(
+                                    "en",
+                                    "English",
+                                    prefs.language.as_deref() == Some("en"),
+                                )),
+                        ),
+                    )
+                    .child(toggle(
+                        "login",
+                        tr("Openen bij inloggen", "Open at login"),
+                        service.at_login,
+                    )),
+            );
+        let update_action = service.update.action();
+        let footer = row()
+            .border_t_1()
+            .border_color(rgb(t.edge))
+            .px(px(24.))
+            .h(px(60.))
+            .child(div().text_color(rgb(t.muted)).child(format!(
+                "{} {}",
+                tr("Versie", "Version"),
+                crate::updates::VERSION
+            )))
+            .child(
+                button(matches!(service.update, crate::updates::Status::Ready(_)))
+                    .id("update")
+                    .child(service.update.label(tr))
+                    .when(service.update.busy(), |b| {
+                        b.cursor(CursorStyle::Arrow).opacity(0.7)
+                    })
+                    .when(!service.update.busy(), |b| {
+                        b.on_click(cx.listener(move |s, _, _, _| {
+                            let _ =
+                                s.tx.try_send(Event::Menu(update_action.into(), Instant::now()));
+                        }))
+                    }),
             );
         div()
             .track_focus(&self.focus)
@@ -351,9 +450,10 @@ impl Render for Settings {
                         div()
                             .ml(px(8.))
                             .text_color(rgb(t.muted))
-                            .child("Instellingen"),
+                            .child(tr("Instellingen", "Settings")),
                     ),
             )
             .child(body)
+            .child(footer)
     }
 }

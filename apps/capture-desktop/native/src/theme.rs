@@ -88,3 +88,20 @@ impl Theme {
             )
     }
 }
+pub struct Hint(pub String);
+impl Render for Hint {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = Theme::from_window(w, cx);
+        div()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(5.))
+            .shadow_md()
+            .bg(rgb(t.surface))
+            .border_1()
+            .border_color(rgb(t.edge))
+            .text_color(rgb(t.ink))
+            .text_size(px(12.))
+            .child(self.0.clone())
+    }
+}

@@ -1,9 +1,13 @@
 name: Release Even vastleggen
 
-# A manual run builds signed candidates without publishing them. Tag builds
-# publish a complete set only after testing the actual, signed update files.
+# Manual runs default to signed candidates. Only publish verified artifacts.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publiceer vanaf main zodra alle controles slagen
+        type: boolean
+        default: false
   push:
     tags: ["capture-v*"]
 
@@ -129,7 +133,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.publish)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -144,7 +148,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version=$(jq -er .version assets/latest.json)
-          test "$GITHUB_REF_NAME" = "capture-v$version"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Even vastleggen $version" \
-            --notes "Even vastleggen voor macOS en Windows. Download via https://jornboerema.nl/download of werk bij vanuit de app." assets/*
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          tag="capture-v$version"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            args=(--verify-tag)
+          else
+            test "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq 'length')" = 0
+            args=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" "${args[@]}" --draft --title "Even vastleggen $version" \
+            --notes "Even vastleggen voor macOS en Windows draait op Rust en GPUI. Werk bij via Instellingen in de app of download de installer via https://jornboerema.nl/download." assets/*
+          gh release edit "$tag" --draft=false --latest

@@ -20,17 +20,22 @@ pub enum Tool {
     Mosaic,
 }
 
-pub const TOOLS: [(Tool, &str, &str); 10] = [
-    (Tool::Select, "v", "Selecteren en verplaatsen"),
-    (Tool::Arrow, "a", "Pijl"),
-    (Tool::Rect, "r", "Rechthoek"),
-    (Tool::Oval, "o", "Ellips"),
-    (Tool::Line, "l", "Lijn"),
-    (Tool::Pen, "p", "Pen"),
-    (Tool::Highlight, "h", "Markeerstift"),
-    (Tool::Text, "t", "Tekst"),
-    (Tool::Step, "n", "Genummerde stap"),
-    (Tool::Mosaic, "b", "Vervagen"),
+pub const TOOLS: [(Tool, &str, &str, &str); 10] = [
+    (
+        Tool::Select,
+        "v",
+        "Selecteren en verplaatsen",
+        "Select and move",
+    ),
+    (Tool::Arrow, "a", "Pijl", "Arrow"),
+    (Tool::Rect, "r", "Rechthoek", "Rectangle"),
+    (Tool::Oval, "o", "Ellips", "Ellipse"),
+    (Tool::Line, "l", "Lijn", "Line"),
+    (Tool::Pen, "p", "Pen", "Pen"),
+    (Tool::Highlight, "h", "Markeerstift", "Highlighter"),
+    (Tool::Text, "t", "Tekst", "Text"),
+    (Tool::Step, "n", "Genummerde stap", "Numbered step"),
+    (Tool::Mosaic, "b", "Vervagen", "Blur"),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -626,7 +631,7 @@ mod tests {
             RgbaImage::from_fn(160, 100, |x, y| image::Rgba([x as u8, y as u8, 0, 255])),
             2.,
         ));
-        for (tool, _, _) in TOOLS.into_iter().skip(1) {
+        for (tool, _, _, _) in TOOLS.into_iter().skip(1) {
             let mut m = Mark::new(tool, Pt::new(40., 40.), 0xff2000, 4.);
             m.text = "42".into();
             m.drag(Pt::new(190., 110.), false);

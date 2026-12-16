@@ -69,6 +69,7 @@ impl Preview {
 }
 impl Render for Preview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = cx.global::<crate::Services>().prefs.tr();
         div()
             .id("preview")
             .size_full()
@@ -94,7 +95,7 @@ impl Render for Preview {
                     .justify_between()
                     .text_size(px(12.))
                     .child(self.status)
-                    .child(div().text_color(rgb(0xff9a5a)).child("Bewerk")),
+                    .child(div().text_color(rgb(0xff9a5a)).child(tr("Bewerk", "Edit"))),
             )
             .on_mouse_down(MouseButton::Right, |_, w, _| w.remove_window())
             .on_click(cx.listener(|s, _, w, _| {

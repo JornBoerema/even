@@ -237,6 +237,7 @@ fn block(x: f32, y: f32, w: f32, h: f32, color: u32) -> Div {
 }
 impl Render for Overlay {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tr = cx.global::<crate::Services>().prefs.tr();
         let size = w.viewport_size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
         let p = self.pointer;
@@ -287,9 +288,9 @@ impl Render for Overlay {
             );
         let shade = 0x10121b68;
         let mut label = if mode {
-            "Klik op een venster".to_string()
+            tr("Klik op een venster", "Click a window").to_string()
         } else {
-            "Sleep om een gebied te kiezen".to_string()
+            tr("Sleep om een gebied te kiezen", "Drag to select an area").to_string()
         };
         if let Some(r) = region {
             let (a, b) = (r.a, r.b);

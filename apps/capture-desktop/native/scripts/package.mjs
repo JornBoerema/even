@@ -102,9 +102,9 @@ if (mac) {
   )
   execFileSync("xcrun", ["stapler", "validate", app], { stdio: "inherit" })
   execFileSync("lipo", [
+    join(app, "Contents/MacOS/even-vastleggen"),
     "-verify_arch",
     target.startsWith("aarch64") ? "arm64" : "x86_64",
-    join(app, "Contents/MacOS/even-vastleggen"),
   ])
   copyFileSync(find("dmg", ".dmg"), join(out, asset + ".dmg"))
 }

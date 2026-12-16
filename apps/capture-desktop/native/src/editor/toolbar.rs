@@ -6,24 +6,7 @@ pub const COLORS: [u32; 7] = [
 ];
 const SIZES: [(&str, f32, f32); 3] = [("Dun", 2., 2.), ("Normaal", 3.5, 4.), ("Dik", 6., 6.)];
 
-struct Hint(String);
-impl Render for Hint {
-    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = Theme::from_window(w, cx);
-        div()
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(5.))
-            .shadow_md()
-            .bg(rgb(t.surface))
-            .border_1()
-            .border_color(rgb(t.edge))
-            .text_color(rgb(t.ink))
-            .text_size(px(12.))
-            .child(self.0.clone())
-    }
-}
-
+use crate::theme::Hint;
 impl Editor {
     pub(super) fn toolbar(
         &self,
@@ -32,6 +15,7 @@ impl Editor {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Div {
+        let tr = cx.global::<Services>().prefs.tr();
         let button = |key: &'static str, tip: String, active: bool, enabled: bool| {
             let open = key == "style" && self.menu;
             let ink = if active {
@@ -116,7 +100,8 @@ impl Editor {
             "Ctrl+"
         };
         let mut tools = div().flex().items_center().gap(px(2.));
-        for (tool, key, label) in TOOLS {
+        for (tool, key, nl, en) in TOOLS {
+            let label = tr(nl, en);
             tools = tools.child(button(
                 key,
                 format!("{label} ({})", key.to_uppercase()),
@@ -129,20 +114,25 @@ impl Editor {
             .child(
                 div()
                     .relative()
-                    .child(button("style", "Kleur en dikte".into(), false, true))
+                    .child(button(
+                        "style",
+                        tr("Kleur en dikte", "Colour and thickness").into(),
+                        false,
+                        true,
+                    ))
                     .when(self.menu, |wrap| {
                         wrap.child(self.style_menu(height, theme, cx))
                     }),
             )
             .child(button(
                 "undo",
-                format!("Ongedaan maken ({cmd}Z)"),
+                format!("{} ({cmd}Z)", tr("Ongedaan maken", "Undo")),
                 false,
                 self.doc.can_undo(),
             ))
             .child(button(
                 "redo",
-                format!("Opnieuw ({cmd}⇧Z)"),
+                format!("{} ({cmd}⇧Z)", tr("Opnieuw", "Redo")),
                 false,
                 self.doc.can_redo(),
             ));
@@ -187,12 +177,23 @@ impl Editor {
                 div()
                     .flex()
                     .gap(px(4.))
-                    .child(button("save", format!("Opslaan ({cmd}S)"), false, true))
-                    .child(button("copy", format!("Kopiëren ({cmd}C)"), false, true)),
+                    .child(button(
+                        "save",
+                        format!("{} ({cmd}S)", tr("Opslaan", "Save")),
+                        false,
+                        true,
+                    ))
+                    .child(button(
+                        "copy",
+                        format!("{} ({cmd}C)", tr("Kopiëren", "Copy")),
+                        false,
+                        true,
+                    )),
             )
     }
 
     pub(super) fn style_menu(&self, height: f32, t: Theme, cx: &Context<Self>) -> impl IntoElement {
+        let tr = cx.global::<Services>().prefs.tr();
         let label = |title: &'static str| {
             div()
                 .h(px(24.))
@@ -247,10 +248,10 @@ impl Editor {
             .flex_col()
             .flex_none()
             .p(px(4.))
-            .child(label("Kleur"))
+            .child(label(tr("Kleur", "Colour")))
             .child(swatches)
             .child(div().my(px(4.)).mx(px(-4.)).h(px(1.)).bg(rgb(t.edge)))
-            .child(label("Dikte"));
+            .child(label(tr("Dikte", "Thickness")));
         for (i, (name, weight, thickness)) in SIZES.into_iter().enumerate() {
             let current = weight == self.weight;
             let color = if current { t.accent } else { t.ink };
@@ -275,7 +276,7 @@ impl Editor {
                             .rounded_full()
                             .bg(rgb(color)),
                     )
-                    .child(name),
+                    .child(tr(name, ["Thin", "Medium", "Thick"][i])),
             );
         }
         div()

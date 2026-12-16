@@ -1,6 +1,6 @@
 # Even vastleggen met GPUI
 
-De native proefversie heeft een Rust-editor met GPUI 0.3 en draait als menubalk-app. De gepubliceerde Tauri-versie blijft beschikbaar via `pnpm dev:capture`. Beide apps gebruiken hun eigen instellingen en geschiedenis.
+De officiële app gebruikt Rust en GPUI voor de editor, instellingen, geschiedenis en schermselectie. Vanaf 0.3.0 maakt de releaseworkflow de installers van deze code. De oude webinterface staat nog in de bovenliggende map.
 
 ## Starten
 
@@ -9,7 +9,7 @@ Voer deze commando’s uit in de hoofdmap van de repository met Rust en de platf
 | Commando | Resultaat |
 | --- | --- |
 | `pnpm dev:capture:native --demo` | Alleen de editor openen met een getekend landschap, zonder schermopname of globale sneltoetsen |
-| `pnpm dev:capture:native` | Native app starten met menubalk, sneltoetsen en instellingen |
+| `pnpm dev:capture:native` | Ontwikkelapp starten met menubalk, sneltoetsen en instellingen |
 | `pnpm bundle:capture:native` | Een lokaal ondertekende Mac-app maken in `apps/capture-desktop/native/target/bundle/Even vastleggen Native.app` |
 
 ### Schermopname op macOS
@@ -22,7 +22,9 @@ Het bundelscript gebruikt het Apple Development-certificaat uit de sleutelhanger
 
 ### Sneltoetsen
 
-Als een andere app dezelfde sneltoets al gebruikt, blijft de actie via de menubalk beschikbaar. Kies via **Instellingen → Instellingen en sneltoetsen** een andere combinatie. De standaardcombinaties zijn ⌥⇧1 voor het hele scherm, ⌥⇧2 voor een gebied en ⌥⇧3 voor een venster. Op Windows is de combinatie Ctrl+Shift met hetzelfde cijfer. Esc of de rechtermuisknop annuleert een selectie.
+Als een andere app dezelfde sneltoets al gebruikt, blijft de actie via de menubalk beschikbaar. Kies via **Instellingen → Instellingen en sneltoetsen** een andere combinatie. De standaardcombinaties zijn ⌘⇧1 voor het hele scherm, ⌘⇧2 voor een gebied en ⌘⇧3 voor een venster. Op Windows is de combinatie Ctrl+Shift met hetzelfde cijfer. Esc of de rechtermuisknop annuleert een selectie.
+
+Is ⌘⇧3 bezet door macOS, ga dan naar **Systeeminstellingen → Toetsenbord → Toetscombinaties → Schermafbeeldingen** of kies in Even vastleggen een andere combinatie. De app verandert geen systeemsneltoetsen.
 
 ## Bewerken
 
@@ -42,7 +44,13 @@ Met ⌘Z en ⌘⇧Z maak je wijzigingen ongedaan en voer je ze opnieuw uit. Back
 
 In **Na vastleggen** kun je direct kopiëren of opslaan. Klik binnen vijf seconden op het voorbeeld om de opname alsnog te bewerken.
 
-Geschiedenis staat standaard uit. Als je haar inschakelt, blijven maximaal 500 PNG’s bewaard in de map `history` onder `nl.jornboerema.vastleggen.native` in de lokale appgegevens. Via het menu open je de laatste 15 opnames of de map met alle bestanden. Op macOS staan de instellingen en deze map in `~/Library/Application Support/nl.jornboerema.vastleggen.native`.
+De geschiedenis groepeert maximaal 500 opnames op datum. Klik om een afbeelding te bewerken. Bij aanwijzen verschijnen knoppen om te kopiëren, op te slaan en te verwijderen. Nieuwe installaties bewaren pas geschiedenis als je dat aanzet. De officiële app hergebruikt de instellingen en opnames van de bestaande installatie in de configuratiemap `nl.jornboerema.vastleggen`. De ontwikkelapp gebruikt `nl.jornboerema.vastleggen.native`.
+
+## Bijwerken
+
+De officiële versie controleert na tien seconden en vervolgens om de zes uur de nieuwste GitHub-release. In Instellingen en het menubalkmenu kun je zelf een controle starten. Na het downloaden kies je **Herstarten voor …**. Rond openstaande opnames en bewerkingen eerst af.
+
+De app controleert de Minisign-handtekeningen van de releaselijst en de download, inclusief versie en platform. Op macOS controleert ze bovendien het Developer ID, de bundel-ID en de versie van de nieuwe app. Vervolgens wisselt ze beide appbundels op hetzelfde volume om. Windows start de NSIS-updater met herstart. De workflows behouden de URL’s en het bestandsformaat die 0.2.x verwacht.
 
 ## Controleren
 
@@ -56,7 +64,7 @@ cargo run --locked --release -- --smoke
 cargo run --locked --release --features visual-test -- --smoke
 ```
 
-De rooktest stuurt muis- en toetsenbordgebeurtenissen rechtstreeks naar verborgen GPUI-vensters met een synthetisch beeld. Hij controleert onder meer tekenen, tekst opnieuw bewerken, formaatgrepen, het stijlmenu, ongedaan maken en opnieuw uitvoeren, de weergavekeuze en het openen vanuit het voorbeeld. Met `visual-test` controleert hij ook de getekende pixels en schrijft hij de verschillende vensterweergaven naar `target/editor-*.png` en `target/settings-test.png`. De twee genegeerde tests uit de gedeelde opnamemodule gebruiken een echt bureaublad.
+De rooktest stuurt muis- en toetsenbordgebeurtenissen rechtstreeks naar verborgen GPUI-vensters met een synthetisch beeld. Hij controleert onder meer tekenen, tekst opnieuw bewerken, formaatgrepen, het stijlmenu, ongedaan maken en opnieuw uitvoeren, de weergavekeuze en het openen vanuit het voorbeeld. Met `visual-test` controleert hij ook de getekende pixels en schrijft hij de verschillende vensterweergaven naar `target/editor-*.png` en `target/settings-test.png`. Twee optionele tests gebruiken een echt bureaublad. De andere optionele tests controleren de live updatefeed en de door de releaseworkflow aangeleverde bestanden.
 
 ## Prestaties meten
 
@@ -65,8 +73,6 @@ De rooktest stuurt muis- en toetsenbordgebeurtenissen rechtstreeks naar verborge
 
 De waarde `pixels` meet tot de beeldbuffer beschikbaar is. `first_draw` loopt vanaf hetzelfde startpunt tot GPUI de eerste tekenronde van het verborgen editorvenster heeft afgerond. De vertraging van de globale sneltoets, vensteractivatie en presentatie door de monitor vallen buiten de meting. De eerste ronde omvat het opstarten van de renderer. Beide tests controleren na afloop dat alle referenties naar de opnames zijn vrijgegeven.
 
-## Status
+## Distributie
 
-Op Apple Silicon zijn de releasebuild, de lokale bundel, echte schermopnames en de GPUI-tests uitgevoerd. Windows en Intel-Macs zijn nog niet getest. De lokale Mac-bundel is bedoeld voor gebruik op de ontwikkelmachine. De bestaande releaseworkflow blijft de Tauri-app bouwen.
-
-De native versie heeft een Nederlandse interface. De editor en instellingen ondersteunen systeemweergave, licht en donker. Een geschiedenisraster, de taalkeuze, starten bij inloggen en automatische updates ontbreken nog. Op macOS gebruikt de snelle route dezelfde CoreGraphics-opnamefunctie als xcap 0.9 en leest ze de BGRA-pixels direct in. Het is een verouderde macOS-API. Een overstap naar ScreenCaptureKit blijft een aandachtspunt voor distributie.
+De workflow controleert dat de tag en de versies van het native Cargo-pakket en het bovenliggende pakket overeenkomen. De Tauri CLI wordt hier gebruikt voor verpakking en ondertekening. Het programma zelf draait zonder webview. De Mac-app gebruikt de bestaande CoreGraphics-opnamefunctie. De lokale Mac-bundel is bedoeld voor de ontwikkelmachine. Alleen met de Cargo-feature `official` wordt de productieconfiguratie gebruikt.

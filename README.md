@@ -15,7 +15,7 @@ apps/
   plan-web/     Even plannen — agenda's van de gekoppelde Gmail- en Outlook-mailboxen (live gelezen via de API, niets opgeslagen); idem
   desktop/      Even voor macOS en Windows (Tauri 2): dezelfde schil als app-web
   home/         jornboerema.nl — de website, privacy, voorwaarden en download
-  capture-desktop/  Even vastleggen — screenshot-app (Tauri 2 + React) voor macOS en Windows
+  capture-desktop/  Even vastleggen — screenshot-app (Rust + GPUI) voor macOS en Windows
 packages/
   ui/           shadcn/ui componenten + globals.css (design tokens) — gedeeld door alle React-apps
   shell/        De Even-schil: balk met apps en één instellingenvenster, gebruikt door app-web en desktop
@@ -60,27 +60,25 @@ De web-app heeft geen eigen `.env` nodig: lokaal praat hij met `http://localhost
 
 ## Even vastleggen (screenshots)
 
-Vereist Rust (`rustup`). Starten: `pnpm dev:capture`. De app staat alleen in de menubalk (macOS) of het systeemvak (Windows).
+Vanaf 0.3.0 draait de [officiële desktopapp](apps/capture-desktop/native/README.md) op Rust en GPUI. De app staat in de menubalk van macOS of het systeemvak van Windows. Downloaden kan via [jornboerema.nl/download](https://jornboerema.nl/download).
 
-- ⌥⇧1 (macOS) / Ctrl+Shift+1 (Windows): screenshot van het scherm waar de muis staat → editor.
-- ⌥⇧2 / Ctrl+Shift+2: gebied selecteren op een bevroren beeld (met kruisdraden en afmetingen) → editor. Esc of rechtermuisknop annuleert.
-- ⌥⇧3 / Ctrl+Shift+3: venster kiezen; het venster onder de muis licht op, klik om het vast te leggen → editor. Op macOS wordt het zichtbare deel uit het bevroren scherm gesneden (de oude per-venster-API werkt niet meer op recente macOS); op Windows wordt het hele venster vastgelegd, ook bedekte delen.
-- Sneltoetsen hierboven zijn de standaard; aan te passen in Instellingen.
-- In de editor: tekengereedschap (pijl, rechthoek, ellips, lijn, pen, markeerstift, tekst, genummerde stappen, vervagen) met kleur/dikte, ⌘Z/⌘⇧Z. ⌘C/Ctrl+C kopieert en sluit, ⌘S/Ctrl+S slaat op, ⌘, opent Instellingen, Esc sluit.
-- Geschiedenis (tray-menu → Geschiedenis…): elke screenshot blijft bewaard in de data-map van de app (`history/`, max. 500, oudste eerst weg), als grid per dag. Klik opent de editor; kopiëren, opslaan en verwijderen via hover. Kopieer of bewaar je een bewerkte versie, dan neemt de geschiedenis die over. Uit te zetten en te wissen in Instellingen.
-- Instellingen (tray-menu, ⌘, of de app nog eens openen; verschijnt ook bij de eerste start): sneltoetsen, wat er na het vastleggen gebeurt (editor, kopiëren of direct opslaan; bij die laatste twee verschijnt rechtsonder een voorbeeldje dat na 5 s verdwijnt, klik erop om te bewerken), opslagmap, vragen waar op te slaan, openen bij inloggen, taal en weergave. Opgeslagen als `settings.json` in de config-map van de app (`~/Library/Application Support/nl.jornboerema.vastleggen` op macOS).
-- macOS vraagt om toestemming voor Schermopname. Bij `pnpm dev:capture` hoort die toestemming bij de app waarin je het commando draait (Terminal, Zed, …); start die daarna opnieuw.
-- Testen zonder sneltoets: `cd apps/capture-desktop/src-tauri && cargo test -- --ignored`.
+| Actie | macOS | Windows |
+| --- | --- | --- |
+| Volledig scherm onder de muis | ⌘⇧1 | Ctrl+Shift+1 |
+| Gebied selecteren | ⌘⇧2 | Ctrl+Shift+2 |
+| Venster kiezen | ⌘⇧3 | Ctrl+Shift+3 |
 
-### Release en downloadpagina
+In Instellingen kies je sneltoetsen, taal, weergave, openen bij inloggen, opslagmap en wat er na een opname gebeurt. Kopieer of bewaar je direct, dan kun je nog vijf seconden op het voorbeeld klikken om het beeld te bewerken. In de editor kopieert ⌘C de opname en sluit het venster. ⌘S bewaart een PNG. Gebruik op Windows Ctrl.
 
-- Nieuwe versie: verhoog `version` in `apps/capture-desktop/src-tauri/tauri.conf.json` (en `package.json`), commit, en push een tag: `git tag capture-v0.2.0 && git push origin capture-v0.2.0`. GitHub Actions (`.github/workflows/capture-release.yml`) bouwt macOS (Apple Silicon en Intel) en Windows en publiceert een GitHub Release.
-- Elke release heeft vaste downloadnamen (`Even-vastleggen-mac-apple-silicon.dmg`, `…-mac-intel.dmg`, `…-windows-setup.exe`) onder `releases/latest/download/`, plus `latest.json` voor de updater.
-- Updates: de app zoekt 10 s na start en daarna elke 6 uur, downloadt op de achtergrond en installeert pas na "Herstarten om bij te werken" (tray of Instellingen).
-- Update-bestanden zijn ondertekend met de sleutel in `~/.tauri/even-vastleggen.key` (GitHub-secret `TAURI_SIGNING_PRIVATE_KEY`). **Bewaar een back-up**: zonder die sleutel kunnen geïnstalleerde apps geen updates meer krijgen. De publieke sleutel staat in `tauri.conf.json`.
-- Geen Apple Developer-account: macOS-gebruikers kiezen eenmalig "Open toch" in Privacy en beveiliging, Windows toont SmartScreen.
-- Releases voor macOS zijn ondertekend met een eigen (self-signed) certificaat, `Even vastleggen (Jorn Boerema)`: `~/.tauri/even-vastleggen-signing.p12` + `.password`, als secrets `MACOS_SIGNING_P12` (base64) en `MACOS_SIGNING_PASSWORD`, gekozen via `tauri.macos-release.conf.json`. Gatekeeper vertrouwt het niet, maar omdat elke versie hetzelfde certificaat heeft blijft de Schermopname-toestemming na updates staan. **Bewaar ook hiervan een back-up**: een nieuw certificaat betekent één keer opnieuw toestemming geven. Lokale builds zijn ad-hoc ondertekend (`signingIdentity: "-"`).
-- Downloadpagina: `jornboerema.nl/download` (in `apps/home`), samen met de Even-desktop-app.
+Met `pnpm dev:capture` start je de ontwikkelversie met een eigen gegevensmap. Met `pnpm dev:capture:native --demo` test je alleen de editor. De vorige interface blijft beschikbaar via `pnpm --filter @even/capture-desktop app:legacy`.
+
+### Releases en updates
+
+Verhoog de versie in `apps/capture-desktop/native/Cargo.toml`, het bijbehorende lockbestand en `apps/capture-desktop/package.json`. Een handmatige uitvoering van `capture-release.yml` maakt standaard ondertekende testbestanden. Kies op `main` de optie `publish` om na alle controles de tag en release te maken. Een gepushte tag zoals `capture-v0.3.0` start ook een release na verificatie.
+
+De workflow bouwt de GPUI-app voor Apple Silicon, Intel en Windows x64. De Tauri CLI verpakt het gecompileerde programma met de bestaande app-identiteit en maakt de installatiebestanden voor de vorige updater. De Mac-app wordt ondertekend met Developer ID en genotariseerd door Apple. Bewaar de bestaande sleutel voor `TAURI_SIGNING_PRIVATE_KEY`. De publieke sleutel in `src-tauri/tauri.conf.json` wordt ook door de native updater gebruikt.
+
+De release bevat de vaste downloadnamen voor de website, ondertekende installatiebestanden en een ondertekende `latest.json`. De officiële app zoekt na tien seconden en daarna om de zes uur naar updates. Ze downloadt op de achtergrond en installeert pas na een bewuste herstart via het menu of Instellingen.
 
 ## Auth-architectuur
 

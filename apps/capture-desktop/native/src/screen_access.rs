@@ -102,6 +102,7 @@ async fn create(
 impl Render for ScreenAccess {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = Theme::from_window(w, cx);
+        let tr = cx.global::<crate::Services>().prefs.tr();
         let button = |id: &'static str, text: &'static str, primary: bool| {
             div()
                 .id(id)
@@ -120,27 +121,42 @@ impl Render for ScreenAccess {
         };
         let mut actions = div().flex().gap(px(4.));
         let (title, info) = if self.granted {
-            ("Schermopname is toegestaan", "Je kunt het venster sluiten en een screenshot maken via de menubalk of je sneltoetsen.")
+            (tr("Schermopname is toegestaan","Screen recording is allowed"), tr("Je kunt het venster sluiten en een screenshot maken via de menubalk of je sneltoetsen.","Close this window and take a screenshot using the menu bar or a keyboard shortcut."))
         } else {
             actions = actions.child(
-                button("settings", "Open Systeeminstellingen", true)
-                    .on_click(|_, _, cx| cx.open_url(SETTINGS)),
+                button(
+                    "settings",
+                    tr("Open Systeeminstellingen", "Open System Settings"),
+                    true,
+                )
+                .on_click(|_, _, cx| cx.open_url(SETTINGS)),
             );
             let info = if let Some(path) = self.bundle.clone() {
                 actions = actions.child(
-                    button("finder", "Toon app in Finder", false)
-                        .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                    button(
+                        "finder",
+                        tr("Toon app in Finder", "Show app in Finder"),
+                        false,
+                    )
+                    .on_click(move |_, _, cx| cx.reveal_path(&path)),
                 );
-                "Zet de app aan bij schermopname. Ontbreekt de app in de lijst? Klik onder de lijst op + en kies de app die je via ‘Toon app in Finder’ vindt. Herstart de app als macOS daarom vraagt."
+                tr("Zet de app aan bij schermopname. Ontbreekt de app in de lijst? Klik onder de lijst op + en kies de app die je via ‘Toon app in Finder’ vindt. Herstart de app als macOS daarom vraagt.","Allow the app under Screen & System Audio Recording. If the app is missing, click + below the list and choose the app shown by “Show app in Finder”. Restart the app if prompted.")
             } else {
-                "Bij starten vanuit een terminal kan macOS de terminal om toegang vragen. Start de Mac-app via pnpm dev:capture:native om Even vastleggen Native zelf toe te voegen."
+                tr("Bij starten vanuit een terminal kan macOS de terminal om toegang vragen. Start de Mac-app via pnpm dev:capture:native om Even vastleggen Native zelf toe te voegen.","When running from a terminal, macOS may request access for the terminal. Start the bundled app using pnpm dev:capture:native instead.")
             };
-            ("Toegang tot schermopname", info)
+            (
+                tr("Toegang tot schermopname", "Screen recording access"),
+                info,
+            )
         };
         actions = actions.child(
             button(
                 "close",
-                if self.granted { "Gereed" } else { "Later" },
+                if self.granted {
+                    tr("Gereed", "Done")
+                } else {
+                    "Later"
+                },
                 self.granted,
             )
             .on_click(|_, w, _| w.remove_window()),
