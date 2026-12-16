@@ -73,6 +73,7 @@ pub struct Editor {
     menu_row: Option<usize>,
     message: Option<String>,
     toast_timer: Option<Task<()>>,
+    pub(super) previous_app: Option<i32>,
     busy: bool,
     dirty: bool,
 }
@@ -119,6 +120,7 @@ impl Editor {
             menu_row: None,
             message: None,
             toast_timer: None,
+            previous_app: None,
             busy: false,
             dirty: false,
         }
@@ -353,7 +355,16 @@ impl Editor {
             let _ = view.update_in(cx, |s, window, cx| {
                 s.busy = false;
                 match result {
-                    Ok(_) if copy => window.remove_window(),
+                    Ok(_) if copy => {
+                        #[cfg(target_os = "macos")]
+                        if let Some(pid) = s.previous_app.filter(|_| window.is_window_active()) {
+                            unsafe extern "C" {
+                                fn capture_restore_focus(pid: i32);
+                            }
+                            unsafe { capture_restore_focus(pid) };
+                        }
+                        window.remove_window();
+                    }
                     Ok(Some(path)) => s.notify(
                         format!("{} {}", tr("Opgeslagen in", "Saved to"), path.display()),
                         cx,

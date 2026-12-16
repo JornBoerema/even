@@ -175,6 +175,7 @@ async fn open_editor(
     history: Option<PathBuf>,
     focus: bool,
     show: bool,
+    previous_app: Option<i32>,
     cx: &mut AsyncApp,
 ) -> anyhow::Result<WindowHandle<Editor>> {
     let (display_id, bounds) = cx.update(|cx| {
@@ -220,7 +221,8 @@ async fn open_editor(
         })
         .await?;
     if focus {
-        handle.update(cx, |_, w, cx| {
+        handle.update(cx, |editor, w, cx| {
+            editor.previous_app = previous_app;
             cx.activate(true);
             w.activate_window();
         })?;
@@ -235,6 +237,7 @@ struct Controller {
     dir: PathBuf,
     tray: tray::Tray,
     flow: flow::Flow,
+    previous_app: Option<i32>,
     overlays: Vec<WindowHandle<Overlay>>,
     preview: Option<WindowHandle<preview::Preview>>,
     ready: Instant,
@@ -279,6 +282,7 @@ impl Controller {
             dir,
             tray,
             flow: flow::Flow::default(),
+            previous_app: None,
             overlays: vec![],
             tx,
             preview: None,
@@ -350,6 +354,14 @@ impl Controller {
         let Some(ticket) = self.flow.begin() else {
             return Ok(());
         };
+        #[cfg(target_os = "macos")]
+        {
+            unsafe extern "C" {
+                fn capture_frontmost_pid() -> i32;
+            }
+            // Remember the active app before any selection panels appear.
+            self.previous_app = Some(unsafe { capture_frontmost_pid() });
+        }
         let had_preview = self
             .preview
             .take()
@@ -506,7 +518,9 @@ impl Controller {
                         let Some((photo, path)) = self.deliver(&ticket, photo, cx) else {
                             return Ok(());
                         };
-                        open_editor(photo, path, true, true, cx).await.map(|_| ())
+                        open_editor(photo, path, true, true, self.previous_app, cx)
+                            .await
+                            .map(|_| ())
                     }
                     Err(e) => Err(anyhow::anyhow!(e)),
                 };
@@ -538,7 +552,7 @@ impl Controller {
                 })?;
             }
             Event::Edit(photo, history) => {
-                open_editor(photo, history, true, true, cx).await?;
+                open_editor(photo, history, true, true, self.previous_app, cx).await?;
             }
             Event::Exported {
                 ticket,
@@ -564,7 +578,7 @@ impl Controller {
                         )
                     }
                     Err(error) => {
-                        open_editor(photo, history, true, true, cx).await?;
+                        open_editor(photo, history, true, true, self.previous_app, cx).await?;
                         anyhow::bail!(error);
                     }
                 }
@@ -679,7 +693,7 @@ impl Controller {
                         })
                         .await
                         .map_err(anyhow::Error::msg)?;
-                    open_editor(photo, Some(path), true, true, cx).await?;
+                    open_editor(photo, Some(path), true, true, None, cx).await?;
                 }
             }
         }
@@ -691,7 +705,7 @@ async fn test_mode(mode: String, cx: &mut AsyncApp) -> anyhow::Result<()> {
     let demo = mode == "--demo";
     let real = mode == "--benchmark-capture";
     if demo || mode == "--smoke" {
-        let handle = open_editor(demo::picture(), None, demo, mode != "--smoke", cx).await?;
+        let handle = open_editor(demo::picture(), None, demo, mode != "--smoke", None, cx).await?;
         if !demo {
             demo::exercise(handle, cx)?;
             settings::check_sample(cx).await?;
@@ -732,7 +746,7 @@ async fn test_mode(mode: String, cx: &mut AsyncApp) -> anyhow::Result<()> {
         let captured = start.elapsed();
         let dimensions = (photo.width, photo.height);
         refs.push(std::sync::Arc::downgrade(&photo.image));
-        let handle = open_editor(photo, None, false, false, cx).await?;
+        let handle = open_editor(photo, None, false, false, None, cx).await?;
         println!(
             "{iteration}  {}×{}  pixels={captured:.2?}  first_draw={:.2?}",
             dimensions.0,

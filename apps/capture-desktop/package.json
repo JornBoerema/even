@@ -1,6 +1,6 @@
 {
   "name": "@even/capture-desktop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "private": true,
   "description": "Even vastleggen: screenshot app for macOS and Windows (Rust + GPUI).",

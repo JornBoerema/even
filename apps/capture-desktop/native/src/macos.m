@@ -28,3 +28,15 @@ void capture_configure_memory(void) {
     // wait for a future allocation to purge a closed editor's image pages.
     mi_option_set(mi_option_purge_delay, 0);
 }
+
+pid_t capture_frontmost_pid(void) {
+    NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
+    return app && ![app isEqual:NSRunningApplication.currentApplication] ? app.processIdentifier : 0;
+}
+
+void capture_restore_focus(pid_t pid) {
+    if (pid <= 0 || !NSApp.isActive) return;
+    NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    // Let AppKit restore the app's key window without raising all its windows.
+    [app activateWithOptions:0];
+}
