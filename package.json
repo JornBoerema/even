@@ -18,6 +18,8 @@
     "db:deploy:prod": "pnpm --filter @even/db db:deploy:prod",
     "db:studio": "pnpm --filter @even/db db:studio",
     "dev:capture": "pnpm --filter @even/capture-desktop app",
+    "dev:capture:native": "node apps/capture-desktop/native/scripts/dev.mjs",
+    "bundle:capture:native": "sh apps/capture-desktop/native/scripts/bundle.sh",
     "dev:desktop": "turbo dev app --filter=@even/api --filter=@even/app-web --filter=@even/desktop"
   },
   "devDependencies": {

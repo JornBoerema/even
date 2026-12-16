@@ -1,0 +1,58 @@
+[package]
+name = "even-vastleggen-native"
+version = "0.3.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+anyhow = "1"
+auto-launch = "0.6"
+base64 = "0.22"
+minisign-verify = "0.3"
+semver = "1"
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+async-channel = "2"
+arboard = "3.7"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dirs = "6"
+fs2 = "0.4"
+global-hotkey = "0.8"
+image = { version = "0.25", default-features = false, features = ["png"] }
+raw-window-handle = "0.6"
+rfd = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-skia = "0.12"
+tray-icon = { version = "0.25", default-features = false }
+ttf-parser = "0.25"
+unicode-segmentation = "1"
+uuid = { version = "1", features = ["v4"] }
+xcap = "0.9"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+flate2 = "1"
+tar = "0.4"
+libc = "0.2"
+objc2-core-graphics = "0.3"
+mimalloc = { version = "0.1", default-features = false }
+# The macOS bridge uses the matching header to configure page purging.
+libmimalloc-sys = { version = "0.1.49", default-features = false }
+
+[features]
+official = []
+visual-test = ["gpui/test-support", "gpui_platform/test-support"]

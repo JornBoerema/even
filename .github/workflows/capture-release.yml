@@ -1,25 +1,21 @@
-# Builds Even vastleggen for macOS (Apple Silicon and Intel) and Windows and
-# publishes a GitHub Release. Start one by pushing a tag, e.g. `capture-v0.2.0`
-# (the version in apps/capture-desktop/src-tauri/tauri.conf.json must match).
-#
-# Each release gets stable download names (used by jornboerema.nl/download) and
-# a latest.json that running apps check for updates.
-#
-# Secrets:
-# - TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD) sign the update files.
-# - APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD and
-#   APPLE_SIGNING_IDENTITY: the Developer ID Application certificate.
-# - APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_P8: an App Store
-#   Connect API key, to have Apple notarize the macOS app, so it opens
-#   without a warning.
 name: Release Even vastleggen
 
+# A manual run builds signed candidates without publishing them. Tag builds
+# publish a complete set only after testing the actual, signed update files.
 on:
+  workflow_dispatch:
   push:
     tags: ["capture-v*"]
 
+concurrency:
+  group: capture-release
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: "12.3"
 
 jobs:
   build:
@@ -29,79 +25,126 @@ jobs:
         include:
           - runner: macos-latest
             target: aarch64-apple-darwin
-            bundle: dmg/*.dmg
-            asset: Even-vastleggen-mac-apple-silicon.dmg
-            config: --config src-tauri/tauri.macos-release.conf.json
           - runner: macos-latest
             target: x86_64-apple-darwin
-            bundle: dmg/*.dmg
-            asset: Even-vastleggen-mac-intel.dmg
-            config: --config src-tauri/tauri.macos-release.conf.json
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
-            bundle: nsis/*-setup.exe
-            asset: Even-vastleggen-windows-setup.exe
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/capture-desktop
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: apps/capture-desktop/src-tauri -> target
-          key: ${{ matrix.target }}
-
-      - run: pnpm install --frozen-lockfile
-
-      # Notarization reads the App Store Connect API key from a file.
+          workspaces: apps/capture-desktop/native -> target
+          key: gpui-${{ matrix.target }}
+          cache-on-failure: true
+      - name: Install Metal compiler when missing
+        if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Compile Rust and GPUI
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cd native
+          cargo build --locked --release --features official --target "$TARGET"
+          if [[ "$TARGET" != "x86_64-apple-darwin" ]]; then
+            cargo test --locked --release --features official --target "$TARGET"
+          fi
+      - run: pnpm --filter @even/capture-desktop install --frozen-lockfile
       - name: Write the notarization key
         if: runner.os == 'macOS'
         env:
           P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
+          umask 077
           printf '%s' "$P8" > "$RUNNER_TEMP/AuthKey.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
-
-      - uses: tauri-apps/tauri-action@v1
+      - name: Package native executable, sign and notarize
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ matrix.target }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # macOS: Tauri imports the certificate, signs with it and notarizes.
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
           APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
           APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+        run: node native/scripts/package.mjs "$TARGET" native/target/assets
+      - uses: actions/upload-artifact@v4
         with:
-          projectPath: apps/capture-desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: Even vastleggen __VERSION__
-          releaseBody: |
-            Download Even vastleggen from https://jornboerema.nl/download.
-            Installed apps update themselves.
-          releaseDraft: false
-          prerelease: false
-          updaterJsonPreferNsis: true
-          args: --target ${{ matrix.target }} ${{ matrix.config }}
+          name: capture-${{ matrix.target }}
+          path: apps/capture-desktop/native/target/assets/
+          if-no-files-found: error
+          compression-level: 0
 
-      # The same installer under a name that stays the same across versions,
-      # so .../releases/latest/download/<name> always points at the newest.
-      - name: Upload with a stable name
-        shell: bash
+  verify:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/capture-desktop/native -> target
+          key: gpui-aarch64-apple-darwin
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: capture-*
+          merge-multiple: true
+          path: assets
+      - run: pnpm --filter @even/capture-desktop install --frozen-lockfile
+      - name: Create signed manifest for old and new clients
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node apps/capture-desktop/native/scripts/manifest.mjs "$PWD/assets"
+      - name: Validate release with the native updater
+        run: |
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          export EVEN_RELEASE_DIR="$PWD/assets"
+          cd apps/capture-desktop/native
+          cargo test --locked --release --target aarch64-apple-darwin --features official updates::tests::verify_release -- --ignored --exact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified
+          path: assets
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: verify
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified
+          path: assets
+      - name: Publish only after all assets are present
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          file=$(ls apps/capture-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }} | head -n 1)
-          cp "$file" "$RUNNER_TEMP/${{ matrix.asset }}"
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/${{ matrix.asset }}" --clobber
+          version=$(jq -er .version assets/latest.json)
+          test "$GITHUB_REF_NAME" = "capture-v$version"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Even vastleggen $version" \
+            --notes "Even vastleggen voor macOS en Windows. Download via https://jornboerema.nl/download of werk bij vanuit de app." assets/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

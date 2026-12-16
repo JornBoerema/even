@@ -1,14 +1,15 @@
 {
   "name": "@even/capture-desktop",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
-  "description": "Even vastleggen: screenshot app for macOS and Windows (Tauri 2 + React).",
+  "description": "Even vastleggen: screenshot app for macOS and Windows (Rust + GPUI).",
   "scripts": {
     "dev:vite": "vite",
     "build": "tsc -b && vite build",
     "tauri": "tauri",
-    "app": "tauri dev",
+    "app": "node native/scripts/dev.mjs",
+    "app:legacy": "tauri dev",
     "app:build": "tauri build",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
