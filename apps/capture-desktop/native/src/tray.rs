@@ -91,6 +91,13 @@ impl Tray {
         .iter()
         .enumerate()
         {
+            #[cfg(target_os = "macos")]
+            if self.keys[i].is_some() {
+                if let Ok(shortcut) = prefs.shortcuts[i].parse() {
+                    menu.append(&MenuItem::with_id(*id, *name, true, Some(shortcut)))?;
+                    continue;
+                }
+            }
             let combo = storage::shortcut_label(&prefs.shortcuts[i]);
             let hint = if self.keys[i].is_some() {
                 combo
