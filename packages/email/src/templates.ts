@@ -134,3 +134,96 @@ export const mailEmails = {
   }),
 }
 
+
+/** Even plannen: appointments made through a booking link. Only the link's owner writes what the guest reads. */
+type BookingMail = {
+  to: string
+  /** The kind of appointment, as the link is called. */
+  name: string
+  /** Day and time on the reader's clock. */
+  when: string
+  location: string
+  language: Language
+}
+
+const where = (location: string, language: Language) =>
+  location ? `\n${language === "nl" ? "Waar" : "Where"}: ${location}` : ""
+
+export const bookingEmails = {
+  /** To the guest: it is planned, and where to cancel. `invited` when the host's calendar sends its own invitation. */
+  confirmed: (input: BookingMail & { host: string; url: string; invited: boolean; replyTo: string; ics?: string }): Email =>
+    input.language === "nl"
+      ? {
+          to: input.to,
+          subject: `Bevestigd: ${input.name} met ${input.host}`,
+          text: `Je afspraak met ${input.host} staat gepland.\n\n${input.name}\n${input.when}${where(input.location, "nl")}\n\n${input.invited ? `Je krijgt van ${input.host} ook een uitnodiging voor je agenda.` : "De afspraak zit als bijlage bij deze mail: open die om hem in je agenda te zetten."}\n\nKomt het toch niet uit? Annuleer of kies een andere tijd:\n\n${input.url}`,
+          button: "Afspraak bekijken",
+          language: "nl",
+          replyTo: input.replyTo,
+          ...(input.ics && { attachments: [{ filename: "afspraak.ics", content: input.ics, contentType: "text/calendar; charset=utf-8" }] }),
+        }
+      : {
+          to: input.to,
+          subject: `Confirmed: ${input.name} with ${input.host}`,
+          text: `Your appointment with ${input.host} is planned.\n\n${input.name}\n${input.when}${where(input.location, "en")}\n\n${input.invited ? `${input.host} also sends you an invitation for your calendar.` : "The appointment is attached to this email: open it to add it to your calendar."}\n\nDoesn't suit you after all? Cancel or pick another time:\n\n${input.url}`,
+          button: "View appointment",
+          language: "en",
+          replyTo: input.replyTo,
+          ...(input.ics && { attachments: [{ filename: "appointment.ics", content: input.ics, contentType: "text/calendar; charset=utf-8" }] }),
+        },
+  /** To the link's owner: someone took a time. */
+  booked: (input: BookingMail & { guest: string; guestEmail: string; note: string; url: string }): Email =>
+    input.language === "nl"
+      ? {
+          to: input.to,
+          subject: `Nieuwe afspraak: ${input.guest} · ${input.name}`,
+          text: `${input.guest} (${input.guestEmail}) heeft een afspraak met je gepland.\n\n${input.name}\n${input.when}${where(input.location, "nl")}${input.note ? `\n\nBericht:\n${input.note}` : ""}\n\nDe afspraak staat in je agenda.\n\n${input.url}`,
+          button: "Agenda openen",
+          language: "nl",
+          replyTo: input.guestEmail,
+        }
+      : {
+          to: input.to,
+          subject: `New appointment: ${input.guest} · ${input.name}`,
+          text: `${input.guest} (${input.guestEmail}) planned an appointment with you.\n\n${input.name}\n${input.when}${where(input.location, "en")}${input.note ? `\n\nMessage:\n${input.note}` : ""}\n\nIt is in your calendar.\n\n${input.url}`,
+          button: "Open calendar",
+          language: "en",
+          replyTo: input.guestEmail,
+        },
+  /** To the link's owner: the guest canceled. */
+  canceled: (input: BookingMail & { guest: string; guestEmail: string }): Email =>
+    input.language === "nl"
+      ? {
+          to: input.to,
+          subject: `Geannuleerd: ${input.guest} · ${input.name}`,
+          text: `${input.guest} (${input.guestEmail}) heeft de afspraak geannuleerd.\n\n${input.name}\n${input.when}\n\nDe afspraak is uit je agenda gehaald; de tijd is weer vrij.`,
+          language: "nl",
+          replyTo: input.guestEmail,
+        }
+      : {
+          to: input.to,
+          subject: `Canceled: ${input.guest} · ${input.name}`,
+          text: `${input.guest} (${input.guestEmail}) canceled the appointment.\n\n${input.name}\n${input.when}\n\nIt was taken out of your calendar; the time is free again.`,
+          language: "en",
+          replyTo: input.guestEmail,
+        },
+  /** To the guest: their cancellation went through. */
+  cancelConfirmed: (input: BookingMail & { host: string; url: string | null; replyTo: string }): Email =>
+    input.language === "nl"
+      ? {
+          to: input.to,
+          subject: `Geannuleerd: ${input.name} met ${input.host}`,
+          text: `Je afspraak met ${input.host} is geannuleerd.\n\n${input.name}\n${input.when}${input.url ? `\n\nEen andere tijd kiezen kan hier:\n\n${input.url}` : ""}`,
+          button: "Andere tijd kiezen",
+          language: "nl",
+          replyTo: input.replyTo,
+        }
+      : {
+          to: input.to,
+          subject: `Canceled: ${input.name} with ${input.host}`,
+          text: `Your appointment with ${input.host} is canceled.\n\n${input.name}\n${input.when}${input.url ? `\n\nPick another time here:\n\n${input.url}` : ""}`,
+          button: "Pick another time",
+          language: "en",
+          replyTo: input.replyTo,
+        },
+}

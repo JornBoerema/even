@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react"
 import { goToSignIn } from "@even/auth/client"
 import { useCurrentLanguage } from "@even/i18n/react"
 import { NotesPublic } from "@even/notes-web/embed"
+import { PlanPublic } from "@even/plan-web/embed"
 import { APP_PATHS, EvenShell } from "@even/shell/shell"
 import { hideSplash } from "@even/shell/splash"
 import { authClient, TodoPublic } from "@even/todo-web/embed"
@@ -33,6 +34,9 @@ const ADMIN = /^\/admin(\/|$)/
  * around them, some without an account: they show on their own.
  */
 const PUBLIC = /^\/(todo|notes)\/(shared|invite|login|signup)(\/|$)/
+
+/** A booking link, and an appointment made through one: for whoever was sent the link. */
+const BOOKING = /^\/(book|booking)\/[^/]+\/?$/
 
 /** The apps with a session; without one, the account site, which sends people back here. */
 function Gate() {
@@ -119,6 +123,13 @@ export function App() {
     )
   // Signing in and the account have pages of their own, with or without a session.
   if (ACCOUNT_PATHS.test(window.location.pathname)) return <Account />
+  if (BOOKING.test(window.location.pathname))
+    return (
+      <>
+        <HideSplash />
+        <PlanPublic />
+      </>
+    )
   const open = PUBLIC.exec(window.location.pathname)
   // Those pages bring their own theme and toaster, as they do on the apps' own sites.
   if (open) return <Public app={open[1] as "todo" | "notes"} />

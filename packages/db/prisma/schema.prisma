@@ -43,6 +43,7 @@ model User {
   mailConnections        MailConnection[]
   calendarAccounts       CalendarAccount[]
   ownCalendars           OwnCalendar[]
+  bookingLinks           BookingLink[]
   mailSignatures         MailSignature[]
   mailUploads            MailUpload[]
   mailOauthStates        MailOauthState[]
@@ -217,6 +218,7 @@ model Organization {
   mailConnections  MailConnection[]
   calendarAccounts CalendarAccount[]
   ownCalendars     OwnCalendar[]
+  bookingLinks     BookingLink[]
 
   @@map("organizations")
 }
@@ -601,6 +603,71 @@ model OwnCalendarEvent {
 
   @@index([calendarId, startsAt])
   @@map("own_calendar_events")
+}
+
+/// A page where someone else picks a time with this person: one kind of appointment,
+/// with its length, the hours of the week it may fall in and the calendar it goes in.
+model BookingLink {
+  id             String       @id
+  userId         String       @map("user_id")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String       @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// The page's address: /book/<slug>.
+  slug           String       @unique
+  name           String
+  /// Shown on the page, plain text.
+  description    String       @default("")
+  /// Minutes.
+  duration       Int
+  /// [{ day: 1..7 (Monday first), from: "09:00", to: "17:00" }], on the clock of timeZone.
+  hours          Json
+  timeZone       String       @map("time_zone")
+  /// Minutes kept free around what the calendars hold.
+  buffer         Int          @default(0)
+  noticeHours    Int          @default(4) @map("notice_hours")
+  daysAhead      Int          @default(30) @map("days_ahead")
+  location       String       @default("")
+  /// The calendar the appointments go in: a mailbox, an iCloud account or "even".
+  accountId      String       @map("account_id")
+  calendarId     String       @map("calendar_id")
+  active         Boolean      @default(true)
+  /// The language its owner reads: mails about its appointments are in it.
+  language       String       @default("nl")
+  bookings       Booking[]
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at")
+
+  @@index([userId, organizationId])
+  @@map("booking_links")
+}
+
+/// An appointment someone made through a booking link. The event itself lives in the
+/// owner's calendar; this keeps who made it and the link they can cancel it with.
+/// One per link and start while not canceled: a unique index in the migration (not
+/// expressible here) settles two people taking the same time at once.
+model Booking {
+  id            String      @id
+  linkId        String      @map("link_id")
+  link          BookingLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  /// In the guest's confirmation: /booking/<token>.
+  token         String      @unique
+  startsAt      DateTime    @map("starts_at")
+  endsAt        DateTime    @map("ends_at")
+  guestName     String      @map("guest_name")
+  guestEmail    String      @map("guest_email")
+  note          String      @default("")
+  guestTimeZone String      @map("guest_time_zone")
+  language      String
+  /// Where the event went; eventId is null until the calendar has it.
+  accountId     String      @map("account_id")
+  calendarId    String      @map("calendar_id")
+  eventId       String?     @map("event_id")
+  canceledAt    DateTime?   @map("canceled_at")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@index([linkId, startsAt])
+  @@map("bookings")
 }
 
 /// A signature the user wrote; mailboxes pick which one they use.

@@ -45,6 +45,7 @@ import {
   useMailboxCalendars,
   useOwnCalendars,
 } from "@/lib/calendar"
+import { BookingLinks } from "@/components/booking-links"
 import { OwnCalendarDialog } from "@/components/own-calendar"
 import { addMonths, eventSpan, sameDay, startOfMonth, viewDays } from "@/lib/dates"
 import { useNow } from "@/components/time-grid"
@@ -340,6 +341,7 @@ export function PlanSidebar({
             )}
           </div>
         </section>
+        <BookingLinks accounts={accounts} />
         <section className="sidebar-list-section" aria-labelledby="plan-calendars">
           <div className="sidebar-heading">
             <h2 id="plan-calendars">{t.sidebar.calendars}</h2>

@@ -58,6 +58,15 @@
       ]
     },
     {
+      "source": "/booking/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
       "source": "/(todo|notes)/invite/(.*)",
       "headers": [
         {

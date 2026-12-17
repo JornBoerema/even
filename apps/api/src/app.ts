@@ -13,6 +13,7 @@ import { mailRoutes } from "./mail/routes"
 import { billingRoutes } from "./billing/routes"
 import { connectionRoutes } from "./connections/routes"
 import { onboardingRoutes } from "./onboarding/routes"
+import { bookingLinkRoutes, bookingRoutes } from "./plan/booking-routes"
 import { planRoutes } from "./plan/routes"
 import { preferencesRoutes } from "./preferences/routes"
 import { eviRoutes } from "./evi/routes"
@@ -56,7 +57,10 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => getAuth().handler(c.req.raw))
 
 app.get("/api/config", (c) => c.json({ realtime: env.realtimeEnabled }))
 app.route("/api/mail", mailRoutes)
+app.route("/api/plan/links", bookingLinkRoutes)
 app.route("/api/plan", planRoutes)
+// Booking links, for whoever has one: no session.
+app.route("/api/book", bookingRoutes)
 app.route("/api/evi", eviRoutes)
 app.route("/api/search", searchRoutes)
 app.route("/api/billing", billingRoutes)

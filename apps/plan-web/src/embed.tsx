@@ -9,6 +9,8 @@ import { setPlanOrganization } from "@/lib/api"
 import { Root } from "./app"
 import "./plan.css"
 
+export { PlanPublic } from "./public"
+
 /**
  * Even plannen inside the Even shell (the desktop app, and app.jornboerema.nl).
  * The shell provides the theme, the toaster and signing in; this keeps its own

@@ -336,19 +336,25 @@ export async function linkMailboxCalendar(viewer: MailViewer, accountId: string,
 }
 
 /**
- * The events in [from, to) of every calendar the viewer can read. An account that
+ * The events in [from, to) of the calendars `shows` lets through. An account that
  * fails is named in `failed` instead of failing the rest.
  */
-export async function listEvents(viewer: MailViewer, from: Date, to: Date, timeZone: string, hidden: Set<string>) {
+async function readEvents(
+  sources: Source[],
+  from: Date,
+  to: Date,
+  timeZone: string,
+  shows: (accountId: string, calendar: CalendarView) => boolean
+) {
   const events: CalendarEvent[] = []
   const failed: string[] = []
   await Promise.all(
-    (await sourcesOf(viewer)).map(async (source) => {
+    sources.map(async (source) => {
       const { account } = source
       if (account.status !== "active" || !mayRead(source)) return
       try {
         await withCalendars(source, async (calendars) => {
-          const shown = (await calendars.list()).filter((calendar) => !hidden.has(`${account.id}:${calendar.id}`))
+          const shown = (await calendars.list()).filter((calendar) => shows(account.id, calendar))
           // A few calendars at a time keeps within the providers' limits.
           const lists = await mapInChunks(shown, 4, (calendar) => calendars.events(calendar, from, to, timeZone))
           for (const list of lists) events.push(...list)
@@ -361,6 +367,51 @@ export async function listEvents(viewer: MailViewer, from: Date, to: Date, timeZ
   )
   events.sort((a, b) => a.start.localeCompare(b.start))
   return { events, failed }
+}
+
+/** The events in [from, to) of every calendar the viewer can read and didn't hide. */
+export async function listEvents(viewer: MailViewer, from: Date, to: Date, timeZone: string, hidden: Set<string>) {
+  return readEvents(await sourcesOf(viewer), from, to, timeZone, (accountId, calendar) => !hidden.has(`${accountId}:${calendar.id}`))
+}
+
+/**
+ * What keeps the viewer's time taken in [from, to), for a booking link: the events
+ * of the calendars that are theirs to write in (not a holiday calendar, not a
+ * colleague's), and of the one the link's appointments go in. Null when that one
+ * can't be read now: offering times without knowing what it holds would double-book.
+ */
+export async function busyEvents(
+  viewer: MailViewer,
+  target: { accountId: string; calendarId: string },
+  from: Date,
+  to: Date,
+  timeZone: string
+) {
+  const sources = await sourcesOf(viewer)
+  const source = sources.find((candidate) => candidate.account.id === target.accountId)
+  if (!source || source.account.status !== "active" || !mayRead(source)) return null
+  const { events, failed } = await readEvents(
+    sources,
+    from,
+    to,
+    timeZone,
+    (accountId, calendar) => calendar.canEdit || (accountId === target.accountId && calendar.id === target.calendarId)
+  )
+  return failed.includes(target.accountId) ? null : events
+}
+
+/**
+ * A calendar of the viewer's to put appointments in, and whether its provider
+ * sends guests an invitation (Google and Outlook do; iCloud through this door
+ * and Even's own calendars don't).
+ */
+export async function writableCalendar(viewer: MailViewer, accountId: string, calendarId: string) {
+  const source = (await sourcesOf(viewer)).find((candidate) => candidate.account.id === accountId)
+  if (!source) throw new CalendarNotFoundError()
+  return withCalendar(viewer, accountId, calendarId, async (_calendars, calendar) => {
+    if (!calendar.canEdit) throw new CalendarReadOnlyError()
+    return { calendar, invites: source.kind === "mailbox" }
+  })
 }
 
 /** A calendar of one of the viewer's accounts, with the means to work on it. */
