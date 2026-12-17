@@ -64,6 +64,7 @@ import {
   useShortcutHints,
   type ShortcutId,
 } from "@even/ui/lib/shortcuts"
+import { VAULT_ON } from "@even/ui/lib/switches"
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
@@ -82,23 +83,27 @@ const APP_SHORTCUTS = {
   "general.app.plan": "plan",
   "general.app.passwords": "passwords",
 } satisfies Partial<Record<ShortcutId, AppId>>
-const APP_SHORTCUT_IDS = Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCUTS)[]
+const APP_SHORTCUT_IDS = (Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCUTS)[]).filter(
+  (id) => VAULT_ON || APP_SHORTCUTS[id] !== "passwords"
+)
 
 type Texts = (typeof TEXTS)["en"]
 
-/** In the order of the sidebar's row; the number keys follow it. */
-const APP_LIST: {
-  id: AppId
-  name: string
-  icon: IconSvgElement
-}[] = [
+/**
+ * In the order of the sidebar's row; the number keys follow it. Even inloggen is
+ * only among them while its switch is on: off, it has no place in the row or the
+ * launcher, no path and no pane.
+ */
+const APP_LIST = ([
   { id: "evi", name: "Evi", icon: EVI_ICON },
   { id: "mail", name: "Even mailen", icon: Mail01Icon },
   { id: "todo", name: "Even doen", icon: CheckmarkSquare02Icon },
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
   { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
-]
+] satisfies { id: AppId; name: string; icon: IconSvgElement }[]).filter(
+  (app) => VAULT_ON || app.id !== "passwords"
+)
 /**
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
@@ -403,7 +408,7 @@ export function EvenShell({
                         </Activity>
                       </div>
                     )}
-                    {opened.includes("passwords") && (
+                    {VAULT_ON && opened.includes("passwords") && (
                       <div className="desktop-pane" hidden={active !== "passwords"}>
                         <Activity mode={running("passwords") ? "visible" : "hidden"}>
                           <VaultEmbed />

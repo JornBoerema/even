@@ -1,4 +1,5 @@
 import * as React from "react"
+import { VAULT_ON } from "./switches"
 
 /**
  * Every keyboard shortcut of the Even apps in one place: what it does, its
@@ -77,10 +78,12 @@ export type ShortcutId = keyof typeof DEFINITIONS
 export type ShortcutBindings = Record<ShortcutId, string[]>
 
 const IDS = Object.keys(DEFINITIONS) as ShortcutId[]
+/** Without the shortcut of an app that is switched off: not in the settings, and its keys are free to give away. */
+const LISTED = IDS.filter((id) => VAULT_ON || id !== "general.app.passwords")
 const definition = (id: ShortcutId): Definition => DEFINITIONS[id]
 
 export const SHORTCUT_GROUPS: ShortcutGroup[] = ["general", "evi", "mail", "todo", "notes", "plan"]
-export const shortcutsIn = (group: ShortcutGroup) => IDS.filter((id) => definition(id).group === group)
+export const shortcutsIn = (group: ShortcutGroup) => LISTED.filter((id) => definition(id).group === group)
 export const defaultShortcut = (id: ShortcutId) => definition(id).keys
 
 /* The combination of a key press. */
@@ -224,7 +227,7 @@ export const isShortcutChanged = (id: ShortcutId, bindings = shortcutBindings())
 export function shortcutConflict(id: ShortcutId, combo: string, bindings = shortcutBindings()): ShortcutId | null {
   const group = definition(id).group
   return (
-    IDS.find((other) => {
+    LISTED.find((other) => {
       if (other === id || !bindings[other].includes(combo)) return false
       const theirs = definition(other).group
       return group === "general" || theirs === "general" || theirs === group
