@@ -221,7 +221,7 @@ export default function NoteEditor({ list, identity, endpoint, saveRef, download
     /* eslint-disable react-hooks/refs */
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
-    extensions: [StarterKit.configure({ underline: false, dropcursor: { color: "var(--primary)", width: 2 }, link: { openOnClick: false, defaultProtocol: "https", HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } } }), Markdown, TaskList, TaskItem.configure({ nested: true }), Placeholder.configure({ placeholder: ({ node }) => node.type.name === "heading" ? texts.current.blocks[`h${node.attrs.level as 1 | 2 | 3}`] : texts.current.placeholder })],
+    extensions: [StarterKit.configure({ underline: false, dropcursor: { color: "var(--primary)", width: 2 }, link: { openOnClick: true, defaultProtocol: "https", HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } } }), Markdown, TaskList, TaskItem.configure({ nested: true }), Placeholder.configure({ placeholder: ({ node }) => node.type.name === "heading" ? texts.current.blocks[`h${node.attrs.level as 1 | 2 | 3}`] : texts.current.placeholder })],
     /* eslint-enable react-hooks/refs */
     content: list.note?.markdown ?? "", contentType: "markdown", editable: canEdit,
     editorProps: {

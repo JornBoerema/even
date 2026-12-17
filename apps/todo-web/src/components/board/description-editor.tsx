@@ -38,7 +38,7 @@ export default function DescriptionEditor({ value, onSave, onPasteFiles, editabl
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ underline: false, link: { openOnClick: false, defaultProtocol: "https", HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } } }),
+      StarterKit.configure({ underline: false, link: { openOnClick: true, defaultProtocol: "https", HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" } } }),
       Markdown,
       TaskList,
       TaskItem.configure({ nested: true }),
