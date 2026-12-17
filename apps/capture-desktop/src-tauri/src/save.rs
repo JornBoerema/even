@@ -13,6 +13,7 @@ pub fn write(path: PathBuf, png: &[u8], automatic: bool) -> Result<PathBuf, Stri
     let folder = path.parent().ok_or("Missing save folder")?;
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let stem = path.file_stem().ok_or("Missing file name")?.to_string_lossy();
+    let ext = path.extension().map_or("png".into(), |e| e.to_string_lossy());
     let mut candidate = path.clone();
     let mut n = 2;
     loop {
@@ -26,7 +27,7 @@ pub fn write(path: PathBuf, png: &[u8], automatic: bool) -> Result<PathBuf, Stri
                 return Ok(candidate);
             }
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                candidate = folder.join(format!("{stem} ({n}).png"));
+                candidate = folder.join(format!("{stem} ({n}).{ext}"));
                 n += 1;
             }
             Err(error) => return Err(error.to_string()),

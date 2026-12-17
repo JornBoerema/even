@@ -8,5 +8,6 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("capture_platform");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-lib=framework=Vision");
     }
 }

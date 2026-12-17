@@ -3,7 +3,10 @@
 use crate::pixels::{Picture, Pt, Region};
 use image::RgbaImage;
 use std::sync::{Arc, OnceLock};
-use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use tiny_skia::{
+    Color, FillRule, FilterQuality, GradientStop, IntSize, LineCap, LineJoin, LinearGradient,
+    Paint, PathBuilder, Pattern, Pixmap, Point, Rect, SpreadMode, Stroke, Transform,
+};
 use ttf_parser::{Face, OutlineBuilder};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -514,15 +517,111 @@ fn letters(text: &str, x: f32, y: f32, size: f32) -> PathBuilder {
 
 pub type Marks = Vec<Arc<Mark>>;
 
+/// Gradient presets for the backdrop, as (top left, bottom right).
+pub const GRADIENTS: [(u32, u32, &str, &str); 6] = [
+    (0xffc27a, 0xf0602b, "Oranje", "Orange"),
+    (0xf9a8d4, 0xa78bfa, "Roze", "Pink"),
+    (0x7dd3fc, 0x6366f1, "Blauw", "Blue"),
+    (0xa7f3d0, 0x0f9f6e, "Groen", "Green"),
+    (0xf5f5f4, 0xd6d3d1, "Licht", "Light"),
+    (0x52525b, 0x18181b, "Donker", "Dark"),
+];
+/// Space around the screenshot as a share of its longest side.
+pub const PADDINGS: [(f32, &str, &str); 3] = [
+    (0.05, "Smal", "Narrow"),
+    (0.09, "Normaal", "Medium"),
+    (0.14, "Breed", "Wide"),
+];
+
+/// A gradient with space, rounded corners and a soft shadow around the image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Backdrop {
+    pub colors: usize,
+    pub padding: usize,
+}
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self {
+            colors: 0,
+            padding: 1,
+        }
+    }
+}
+impl Backdrop {
+    pub fn padding(self, width: f32, height: f32) -> f32 {
+        (width.max(height) * PADDINGS[self.padding].0)
+            .round()
+            .max(16.)
+    }
+    /// Corner radius in image pixels: 10 points on the captured display.
+    pub fn radius(self, scale: f32, width: f32, height: f32) -> f32 {
+        (10. * scale).min(width.min(height) / 2.)
+    }
+    /// Shadow blur (standard deviation) and vertical offset in image pixels.
+    pub fn shadow(self, padding: f32) -> (f32, f32) {
+        (padding * 0.22, padding * 0.1)
+    }
+    pub fn colors(self) -> (u32, u32) {
+        let (from, to, _, _) = GRADIENTS[self.colors];
+        (from, to)
+    }
+}
+
+/// Everything the editor changes on top of the original pixels.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Edits {
+    pub marks: Marks,
+    /// The part of the image to keep, in whole image pixels.
+    pub crop: Option<Region>,
+    pub backdrop: Option<Backdrop>,
+}
+impl Edits {
+    #[cfg(test)]
+    pub fn marks(marks: Marks) -> Self {
+        Self {
+            marks,
+            ..Self::default()
+        }
+    }
+    /// The visible part of the image, in image pixels.
+    pub fn area(&self, photo: &Picture) -> Region {
+        self.crop.unwrap_or(Region::between(
+            Pt::default(),
+            Pt::new(photo.width as f32, photo.height as f32),
+        ))
+    }
+    /// Width and height of the exported image.
+    pub fn size(&self, photo: &Picture) -> (u32, u32) {
+        let area = self.area(photo);
+        let pad = self
+            .backdrop
+            .map_or(0., |b| b.padding(area.width(), area.height()));
+        (
+            (area.width() + 2. * pad).round() as u32,
+            (area.height() + 2. * pad).round() as u32,
+        )
+    }
+}
+
+/// Whole pixels inside the image, or None to keep the entire image.
+pub fn crop_region(r: Region, photo: &Picture) -> Option<Region> {
+    let (w, h) = (photo.width as f32, photo.height as f32);
+    let a = Pt::new(r.a.x.round().clamp(0., w), r.a.y.round().clamp(0., h));
+    let b = Pt::new(r.b.x.round().clamp(0., w), r.b.y.round().clamp(0., h));
+    let full = a.x <= 0. && a.y <= 0. && b.x >= w && b.y >= h;
+    (!full && b.x - a.x >= 1. && b.y - a.y >= 1.).then(|| Region::between(a, b))
+}
+
 #[derive(Default)]
 pub struct Document {
-    pub marks: Marks,
-    undo: Vec<Marks>,
-    redo: Vec<Marks>,
+    pub now: Edits,
+    undo: Vec<Edits>,
+    redo: Vec<Edits>,
 }
 impl Document {
     pub fn next_step(&self) -> u32 {
-        self.marks
+        self.now
+            .marks
             .iter()
             .filter(|m| m.tool == Tool::Step)
             .filter_map(|m| m.text.parse::<u32>().ok())
@@ -531,23 +630,30 @@ impl Document {
             + 1
     }
     pub fn commit(&mut self, marks: Marks) {
-        if self.marks == marks {
+        let next = Edits {
+            marks,
+            ..self.now.clone()
+        };
+        self.apply(next);
+    }
+    pub fn apply(&mut self, next: Edits) {
+        if self.now == next {
             return;
         }
         if self.undo.len() >= 100 {
             self.undo.remove(0);
         }
-        self.undo.push(std::mem::replace(&mut self.marks, marks));
+        self.undo.push(std::mem::replace(&mut self.now, next));
         self.redo.clear();
     }
     pub fn undo(&mut self) {
         if let Some(prev) = self.undo.pop() {
-            self.redo.push(std::mem::replace(&mut self.marks, prev));
+            self.redo.push(std::mem::replace(&mut self.now, prev));
         }
     }
     pub fn redo(&mut self) {
         if let Some(next) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.marks, next));
+            self.undo.push(std::mem::replace(&mut self.now, next));
         }
     }
     pub fn can_undo(&self) -> bool {
@@ -558,14 +664,155 @@ impl Document {
     }
 }
 
-pub fn export(photo: &Picture, marks: &Marks) -> RgbaImage {
+pub fn export(photo: &Picture, edits: &Edits) -> RgbaImage {
     let mut image = photo.rgba();
-    for mark in marks {
+    for mark in &edits.marks {
         if let Some((x, y, layer)) = mark.raster(photo) {
             image::imageops::overlay(&mut image, &layer, x.into(), y.into());
         }
     }
-    image
+    if let Some((x, y, w, h)) = edits.crop.and_then(|r| r.clipped(photo)) {
+        image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
+    }
+    match edits.backdrop {
+        Some(b) => backdrop(&image, b, photo.scale),
+        None => image,
+    }
+}
+
+fn color(c: u32) -> Color {
+    Color::from_rgba8((c >> 16) as u8, (c >> 8) as u8, c as u8, 255)
+}
+fn rounded(path: &mut PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32) {
+    // Circular corners from cubic arcs (kappa = 0.5523).
+    let k = r * 0.4477;
+    let (u, b) = (x + w, y + h);
+    path.move_to(x + r, y);
+    path.line_to(u - r, y);
+    path.cubic_to(u - k, y, u, y + k, u, y + r);
+    path.line_to(u, b - r);
+    path.cubic_to(u, b - k, u - k, b, u - r, b);
+    path.line_to(x + r, b);
+    path.cubic_to(x + k, b, x, b - k, x, b - r);
+    path.line_to(x, y + r);
+    path.cubic_to(x, y + k, x + k, y, x + r, y);
+    path.close();
+}
+
+/// CSS `linear-gradient(135deg, …)`, which the editor uses for its preview.
+fn gradient(w: f32, h: f32, from: u32, to: u32) -> Option<tiny_skia::Shader<'static>> {
+    let half = (w + h) * std::f32::consts::FRAC_1_SQRT_2 / 2.;
+    let d = std::f32::consts::FRAC_1_SQRT_2 * half;
+    let (cx, cy) = (w / 2., h / 2.);
+    LinearGradient::new(
+        Point::from_xy(cx - d, cy - d),
+        Point::from_xy(cx + d, cy + d),
+        vec![
+            GradientStop::new(0., color(from)),
+            GradientStop::new(1., color(to)),
+        ],
+        SpreadMode::Pad,
+        Transform::identity(),
+    )
+}
+
+pub fn backdrop(content: &RgbaImage, b: Backdrop, scale: f32) -> RgbaImage {
+    let (w, h) = (content.width() as f32, content.height() as f32);
+    let pad = b.padding(w, h);
+    let (cw, ch) = ((w + 2. * pad).round() as u32, (h + 2. * pad).round() as u32);
+    let Some(mut canvas) = Pixmap::new(cw, ch) else {
+        return content.clone();
+    };
+    let (from, to) = b.colors();
+    let mut paint = Paint::default();
+    if let Some(shader) = gradient(cw as f32, ch as f32, from, to) {
+        paint.shader = shader;
+    }
+    if let Some(rect) = Rect::from_xywh(0., 0., cw as f32, ch as f32) {
+        canvas.fill_rect(rect, &paint, Transform::identity(), None);
+    }
+    let radius = b.radius(scale, w, h);
+    let (sigma, dy) = b.shadow(pad);
+    // Blur a quarter-size mask: the shadow is soft, and a full-size blur of a
+    // 5K capture would take seconds.
+    let step = 4.;
+    let (sw, sh) = (
+        (cw as f32 / step).ceil() as u32,
+        (ch as f32 / step).ceil() as u32,
+    );
+    if let Some(mut mask) = Pixmap::new(sw, sh) {
+        let mut path = PathBuilder::new();
+        rounded(
+            &mut path,
+            pad / step,
+            (pad + dy) / step,
+            w / step,
+            h / step,
+            radius / step,
+        );
+        let mut black = Paint::default();
+        black.set_color_rgba8(0, 0, 0, 255);
+        if let Some(path) = path.finish() {
+            mask.fill_path(
+                &path,
+                &black,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+        let alpha = image::GrayImage::from_fn(sw, sh, |x, y| {
+            image::Luma([mask.pixel(x, y).map_or(0, |p| p.alpha())])
+        });
+        let blurred = image::imageops::blur(&alpha, sigma / step);
+        let shadow = image::imageops::resize(&blurred, cw, ch, image::imageops::Triangle);
+        for (p, a) in canvas
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(shadow.as_raw())
+        {
+            let keep = 255 - (*a as u32 * 35 / 100);
+            for c in &mut p[..3] {
+                *c = ((*c as u32 * keep + 127) / 255) as u8;
+            }
+        }
+    }
+    let mut bytes = content.as_raw().clone();
+    for p in bytes.as_chunks_mut::<4>().0 {
+        let a = p[3] as u32;
+        for c in &mut p[..3] {
+            *c = ((*c as u32 * a + 127) / 255) as u8;
+        }
+    }
+    let image = IntSize::from_wh(content.width(), content.height())
+        .and_then(|size| Pixmap::from_vec(bytes, size));
+    if let Some(image) = image {
+        let mut path = PathBuilder::new();
+        rounded(&mut path, pad, pad, w, h, radius);
+        let mut paint = Paint {
+            shader: Pattern::new(
+                image.as_ref(),
+                SpreadMode::Pad,
+                FilterQuality::Nearest,
+                1.,
+                Transform::from_translate(pad, pad),
+            ),
+            ..Paint::default()
+        };
+        paint.anti_alias = true;
+        if let Some(path) = path.finish() {
+            canvas.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+    straight_rgba(canvas)
 }
 
 #[cfg(test)]
@@ -580,11 +827,11 @@ mod tests {
             assert_eq!(doc.next_step(), n);
             let mut step = Mark::new(Tool::Step, Pt::default(), 0, 3.);
             step.text = n.to_string();
-            doc.marks.push(Arc::new(step));
+            doc.now.marks.push(Arc::new(step));
         }
-        doc.marks.remove(1);
+        doc.now.marks.remove(1);
         assert_eq!(doc.next_step(), 4);
-        doc.marks.pop();
+        doc.now.marks.pop();
         assert_eq!(doc.next_step(), 2);
     }
 
@@ -635,7 +882,7 @@ mod tests {
             let mut m = Mark::new(tool, Pt::new(40., 40.), 0xff2000, 4.);
             m.text = "42".into();
             m.drag(Pt::new(190., 110.), false);
-            let image = export(&photo, &vec![Arc::new(m)]);
+            let image = export(&photo, &Edits::marks(vec![Arc::new(m)]));
             assert_eq!(image.dimensions(), (160, 100));
             assert_ne!(image, photo.rgba(), "{tool:?}");
             assert_eq!(image.get_pixel(0, 0), photo.rgba().get_pixel(0, 0));
@@ -648,12 +895,79 @@ mod tests {
         d.commit(vec![mark.clone()]);
         d.commit(vec![]);
         d.undo();
-        assert_eq!(d.marks.len(), 1);
+        assert_eq!(d.now.marks.len(), 1);
         d.redo();
-        assert!(d.marks.is_empty());
+        assert!(d.now.marks.is_empty());
         d.undo();
         d.undo();
         d.commit(vec![mark]);
         assert!(!d.can_redo());
+    }
+
+    #[test]
+    fn crop_is_undoable_and_keeps_marks_in_place() {
+        let photo = Picture::from(Capture::new(
+            RgbaImage::from_fn(160, 100, |x, y| image::Rgba([x as u8, y as u8, 0, 255])),
+            2.,
+        ));
+        let mut d = Document::default();
+        let mut m = Mark::new(Tool::Rect, Pt::new(30., 30.), 0xff2000, 2.);
+        m.drag(Pt::new(60., 60.), false);
+        d.commit(vec![Arc::new(m)]);
+        let region = Region::between(Pt::new(20.4, 10.), Pt::new(120., 90.6));
+        let crop = crop_region(region, &photo);
+        assert_eq!(
+            crop,
+            Some(Region::between(Pt::new(20., 10.), Pt::new(120., 91.)))
+        );
+        d.apply(Edits {
+            crop,
+            ..d.now.clone()
+        });
+        let image = export(&photo, &d.now);
+        assert_eq!(image.dimensions(), (100, 81));
+        assert_eq!(image.get_pixel(0, 0), &image::Rgba([20, 10, 0, 255]));
+        // The rectangle edge at x = 30 moves to x = 10 in the cropped image.
+        assert_eq!(image.get_pixel(10, 30)[0], 0xff);
+        d.undo();
+        assert_eq!(d.now.crop, None);
+        assert_eq!(d.now.marks.len(), 1);
+        assert_eq!(
+            crop_region(
+                Region::between(Pt::new(-5., -5.), Pt::new(400., 400.)),
+                &photo
+            ),
+            None
+        );
+    }
+    #[test]
+    fn backdrop_adds_space_and_keeps_the_image() {
+        let photo = Picture::from(Capture::new(
+            RgbaImage::from_fn(200, 100, |_, _| image::Rgba([10, 200, 30, 255])),
+            1.,
+        ));
+        let edits = Edits {
+            backdrop: Some(Backdrop::default()),
+            ..Edits::default()
+        };
+        let image = export(&photo, &edits);
+        let pad = Backdrop::default().padding(200., 100.) as u32;
+        assert_eq!(image.dimensions(), (200 + 2 * pad, 100 + 2 * pad));
+        assert_eq!(edits.size(&photo), image.dimensions());
+        assert_eq!(
+            image.get_pixel(pad + 100, pad + 50),
+            &image::Rgba([10, 200, 30, 255])
+        );
+        // Rounded corner: the gradient shows at the very corner of the image.
+        assert_ne!(image.get_pixel(pad, pad), &image::Rgba([10, 200, 30, 255]));
+        let (from, to) = Backdrop::default().colors();
+        let corner = image.get_pixel(0, 0);
+        assert_eq!(corner[3], 255);
+        assert!(
+            (corner[0] as i32 - (from >> 16) as i32).abs() < 8,
+            "{corner:?}"
+        );
+        let far = image.get_pixel(image.width() - 1, image.height() - 1);
+        assert!((far[0] as i32 - (to >> 16) as i32).abs() < 8, "{far:?}");
     }
 }

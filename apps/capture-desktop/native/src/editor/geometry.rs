@@ -1,7 +1,8 @@
 use super::*;
 
+pub const MIN_WIDTH: f32 = 800.;
 pub fn min_size() -> Size<Pixels> {
-    size(px(760.), px(TOP + 80.))
+    size(px(MIN_WIDTH), px(TOP + 80.))
 }
 
 // The legacy editor sizes the window in display points, then fits the physical
@@ -9,12 +10,15 @@ pub fn min_size() -> Size<Pixels> {
 pub fn window_size(photo: &Picture, visible: Size<Pixels>) -> Size<Pixels> {
     let w = photo.width as f32 / photo.scale;
     let h = photo.height as f32 / photo.scale;
-    let max_w = (f32::from(visible.width) - 32.).clamp(760., 1100.);
+    let max_w = (f32::from(visible.width) - 32.).clamp(MIN_WIDTH, 1100.);
     let max_h = (f32::from(visible.height) - TOP - 64.).clamp(80., 760.);
     let fit = (max_w / w).min(max_h / h).min(1.);
-    size(px((w * fit).max(760.)), px((h * fit).max(80.) + TOP))
+    size(px((w * fit).max(MIN_WIDTH)), px((h * fit).max(80.) + TOP))
 }
 
+/// Where the visible part of the image sits in the window. `left`, `top`,
+/// `width` and `height` describe that part; `origin` is its top left corner in
+/// image pixels, and `pad` the backdrop around it in image pixels.
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
     pub left: f32,
@@ -22,32 +26,41 @@ pub(super) struct Layout {
     pub scale: f32,
     pub width: f32,
     pub height: f32,
+    pub origin: Pt,
+    pub pad: f32,
 }
 impl Layout {
     pub fn new(size: Size<Pixels>, p: &Picture) -> Self {
+        let full = Region::between(Pt::default(), Pt::new(p.width as f32, p.height as f32));
+        Self::framed(size, full, 0.)
+    }
+    pub fn framed(size: Size<Pixels>, area: Region, pad: f32) -> Self {
         let w = f32::from(size.width);
         let h = (f32::from(size.height) - TOP).max(1.);
-        let scale = (w.max(1.) / p.width as f32).min(h / p.height as f32);
-        let width = p.width as f32 * scale;
-        let height = p.height as f32 * scale;
+        let (aw, ah) = (area.width().max(1.), area.height().max(1.));
+        let scale = (w.max(1.) / (aw + 2. * pad)).min(h / (ah + 2. * pad));
+        let width = aw * scale;
+        let height = ah * scale;
         Self {
             left: (w - width) / 2.,
             top: TOP + (h - height) / 2.,
             scale,
             width,
             height,
+            origin: area.a,
+            pad,
         }
     }
     pub fn at(self, p: Point<Pixels>) -> Pt {
         Pt::new(
-            (f32::from(p.x) - self.left) / self.scale,
-            (f32::from(p.y) - self.top) / self.scale,
+            (f32::from(p.x) - self.left) / self.scale + self.origin.x,
+            (f32::from(p.y) - self.top) / self.scale + self.origin.y,
         )
     }
     pub fn position(self, p: Pt) -> Point<Pixels> {
         point(
-            px(self.left + p.x * self.scale),
-            px(self.top + p.y * self.scale),
+            px(self.left + (p.x - self.origin.x) * self.scale),
+            px(self.top + (p.y - self.origin.y) * self.scale),
         )
     }
 }
@@ -119,8 +132,8 @@ mod tests {
         assert_eq!(layout.at(point(px(960.), px(588.))), Pt::new(1920., 1080.));
         let p = picture(100, 300, 1.);
         let s = window_size(&p, screen);
-        assert_eq!(s, size(px(760.), px(348.)));
-        assert_eq!(Layout::new(s, &p).left, 330.);
+        assert_eq!(s, size(px(800.), px(348.)));
+        assert_eq!(Layout::new(s, &p).left, 350.);
         assert_eq!(
             window_size(&picture(2200, 1520, 1.), screen),
             size(px(1100.), px(808.))
@@ -146,5 +159,18 @@ mod tests {
                 assert_eq!(b.y, r.b.y)
             }
         }
+    }
+    #[test]
+    fn cropped_and_padded_layouts_map_back_to_image_pixels() {
+        let area = Region::between(Pt::new(200., 100.), Pt::new(600., 300.));
+        // 400 × 200 plus 50 on each side fills 500 × 300 at scale 2.
+        let layout = Layout::framed(size(px(1000.), px(600. + 48.)), area, 50.);
+        assert_eq!(layout.scale, 2.);
+        assert_eq!((layout.left, layout.top), (100., 148.));
+        assert_eq!(layout.at(point(px(100.), px(148.))), Pt::new(200., 100.));
+        assert_eq!(
+            layout.position(Pt::new(600., 300.)),
+            point(px(900.), px(548.))
+        );
     }
 }

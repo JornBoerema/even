@@ -10,11 +10,13 @@ mod flow;
 #[rustfmt::skip]
 #[path = "../../src-tauri/src/save.rs"]
 mod save;
+mod countdown;
 mod demo;
 mod drawing;
 mod editor;
 mod gallery;
 mod icons;
+mod ocr;
 mod overlay;
 mod pixels;
 mod preview;
@@ -59,6 +61,8 @@ enum Kind {
     Fullscreen,
     Area,
     Window,
+    /// Select an area and copy the text in it, without opening the editor.
+    Text,
 }
 
 enum ResultImage {
@@ -80,6 +84,11 @@ enum Event {
     Folder(PathBuf),
     Clear,
     Edit(Picture, Option<PathBuf>),
+    Read {
+        ticket: String,
+        photo: Picture,
+        result: Result<usize, String>,
+    },
     Exported {
         ticket: String,
         photo: Picture,
@@ -92,7 +101,7 @@ enum History {
     Write {
         path: PathBuf,
         photo: Picture,
-        marks: drawing::Marks,
+        edits: drawing::Edits,
         original: bool,
     },
     Clear(PathBuf),
@@ -113,13 +122,13 @@ impl Services {
             let _ = tx.try_send(Event::Menu("settings".into(), Instant::now()));
         }
     }
-    fn record(&self, path: PathBuf, photo: Picture, marks: drawing::Marks, original: bool) {
+    fn record(&self, path: PathBuf, photo: Picture, edits: drawing::Edits, original: bool) {
         if let Some(worker) = &self.history {
             if self.prefs.keep_history {
                 let _ = worker.try_send(History::Write {
                     path,
                     photo,
-                    marks,
+                    edits,
                     original,
                 });
             }
@@ -140,9 +149,9 @@ fn history_worker(tx: Sender<Event>, cx: &App) -> Sender<History> {
                     History::Write {
                         path,
                         photo,
-                        marks,
+                        edits,
                         original,
-                    } => storage::record(&path, &photo, &marks, original),
+                    } => storage::record(&path, &photo, &edits, original),
                     History::Delete(path) => {
                         storage::remove_capture(path).map_err(|e| e.to_string())
                     }
@@ -170,6 +179,21 @@ fn report(error: impl std::fmt::Display, cx: &App) {
     .detach();
 }
 
+/// The display under the mouse, where new windows should appear.
+fn cursor_display(cx: &App) -> Option<std::rc::Rc<dyn PlatformDisplay>> {
+    let (x, y) = overlay::cursor();
+    xcap::Monitor::from_point(x.floor() as i32, y.floor() as i32)
+        .ok()
+        .and_then(|m| m.id().ok())
+        .and_then(|id| {
+            cx.displays()
+                .into_iter()
+                .find(|d| u64::from(d.id()) as u32 == id)
+        })
+        .or_else(|| cx.active_display())
+        .or_else(|| cx.primary_display())
+}
+
 async fn open_editor(
     photo: Picture,
     history: Option<PathBuf>,
@@ -179,17 +203,7 @@ async fn open_editor(
     cx: &mut AsyncApp,
 ) -> anyhow::Result<WindowHandle<Editor>> {
     let (display_id, bounds) = cx.update(|cx| {
-        let (x, y) = overlay::cursor();
-        let display = xcap::Monitor::from_point(x.floor() as i32, y.floor() as i32)
-            .ok()
-            .and_then(|m| m.id().ok())
-            .and_then(|id| {
-                cx.displays()
-                    .into_iter()
-                    .find(|d| u64::from(d.id()) as u32 == id)
-            })
-            .or_else(|| cx.active_display())
-            .or_else(|| cx.primary_display());
+        let display = cursor_display(cx);
         let visible = display
             .as_ref()
             .map(|d| d.visible_bounds().size)
@@ -240,6 +254,9 @@ struct Controller {
     previous_app: Option<i32>,
     overlays: Vec<WindowHandle<Overlay>>,
     preview: Option<WindowHandle<preview::Preview>>,
+    countdown: Option<WindowHandle<countdown::Countdown>>,
+    /// What the capture in progress is for.
+    kind: Kind,
     ready: Instant,
     _lock: fs::File,
 }
@@ -286,6 +303,8 @@ impl Controller {
             overlays: vec![],
             tx,
             preview: None,
+            countdown: None,
+            kind: Kind::Area,
             ready: Instant::now(),
             _lock: lock,
         };
@@ -354,6 +373,7 @@ impl Controller {
         let Some(ticket) = self.flow.begin() else {
             return Ok(());
         };
+        self.kind = kind;
         #[cfg(target_os = "macos")]
         {
             unsafe extern "C" {
@@ -438,13 +458,13 @@ impl Controller {
         if let Some(path) = history.clone() {
             cx.update(|cx| {
                 cx.global::<Services>()
-                    .record(path, photo.clone(), vec![], true)
+                    .record(path, photo.clone(), Default::default(), true)
             });
         }
         let output = match prefs.after_capture {
             Action::Editor => return Some((photo, history)),
             Action::Save => storage::Output::File {
-                path: prefs.folder().join(storage::filename()),
+                path: prefs.folder().join(storage::filename(prefs.format)),
                 automatic: true,
             },
             Action::Copy => storage::Output::Copy,
@@ -457,7 +477,7 @@ impl Controller {
                     storage::Output::Copy => tr("Gekopieerd", "Copied"),
                     storage::Output::File { .. } => tr("Opgeslagen", "Saved"),
                 };
-                let result = storage::write(&photo, &vec![], output).map(|_| status);
+                let result = storage::write(&photo, &Default::default(), output).map(|_| status);
                 let _ = tx.try_send(Event::Exported {
                     ticket,
                     photo,
@@ -511,6 +531,22 @@ impl Controller {
                 }
                 let result = match result {
                     Ok(ResultImage::Screens(screens)) => self.select(&ticket, screens, cx).await,
+                    Ok(ResultImage::Full(photo)) if self.kind == Kind::Text => {
+                        // Keep the ticket until the text is on the clipboard.
+                        let (tx, ticket) = (self.tx.clone(), ticket.clone());
+                        let pixels = photo.rgba();
+                        cx.background_executor()
+                            .spawn(async move {
+                                let result = ocr::copy(&pixels);
+                                let _ = tx.try_send(Event::Read {
+                                    ticket,
+                                    photo,
+                                    result,
+                                });
+                            })
+                            .detach();
+                        return Ok(());
+                    }
                     Ok(ResultImage::Full(photo)) => {
                         // Automatic output keeps this ticket until the background
                         // write completes. Neither a late preview nor an old
@@ -553,6 +589,24 @@ impl Controller {
             }
             Event::Edit(photo, history) => {
                 open_editor(photo, history, true, true, self.previous_app, cx).await?;
+            }
+            Event::Read {
+                ticket,
+                photo,
+                result,
+            } => {
+                if !self.flow.finish(&ticket) {
+                    return Ok(());
+                }
+                self.ready = Instant::now();
+                let tr = cx.update(|cx| cx.global::<Services>().prefs.tr());
+                let status = match result.map_err(anyhow::Error::msg)? {
+                    0 => tr("Geen tekst gevonden", "No text found"),
+                    _ => tr("Tekst gekopieerd", "Text copied"),
+                };
+                self.preview = Some(
+                    preview::Preview::open(photo, None, status, self.tx.clone(), true, cx).await?,
+                );
             }
             Event::Exported {
                 ticket,
@@ -617,6 +671,20 @@ impl Controller {
             "screen" => self.start(Kind::Fullscreen, when, true, cx)?,
             "area" => self.start(Kind::Area, when, true, cx)?,
             "window" => self.start(Kind::Window, when, true, cx)?,
+            "text" if ocr::AVAILABLE => self.start(Kind::Text, when, true, cx)?,
+            "timer/screen" | "timer/area" | "timer/window" => {
+                if let Some(old) = self.countdown.take() {
+                    let _ = old.update(cx, |_, w, _| w.remove_window());
+                }
+                let seconds = cx.update(|cx| cx.global::<Services>().prefs.timer);
+                let target = match id {
+                    "timer/screen" => "screen",
+                    "timer/area" => "area",
+                    _ => "window",
+                };
+                self.countdown =
+                    Some(countdown::start(seconds, target, self.tx.clone(), true, cx).await?);
+            }
             "edit" => self.change(cx, |p| p.after_capture = Action::Editor)?,
             "copy" => self.change(cx, |p| p.after_capture = Action::Copy)?,
             "save" => self.change(cx, |p| p.after_capture = Action::Save)?,
@@ -643,6 +711,17 @@ impl Controller {
             "system" => self.change(cx, |p| p.appearance = Appearance::System)?,
             "light" => self.change(cx, |p| p.appearance = Appearance::Light)?,
             "dark" => self.change(cx, |p| p.appearance = Appearance::Dark)?,
+            _ if id.starts_with("format/") => {
+                if let Some(format) = storage::Format::ALL.into_iter().find(|f| f.id() == id) {
+                    self.change(cx, |p| p.format = format)?;
+                }
+            }
+            _ if id.starts_with("delay/") => {
+                if let Some(seconds) = id[6..].parse().ok().filter(|s| storage::TIMERS.contains(s))
+                {
+                    self.change(cx, |p| p.timer = seconds)?;
+                }
+            }
             "folder" => {
                 let tx = self.tx.clone();
                 cx.spawn(async move |_| {
@@ -723,6 +802,7 @@ async fn test_mode(mode: String, cx: &mut AsyncApp) -> anyhow::Result<()> {
             }
             overlay::check_sample(cx).await?;
             preview::check_sample(cx).await?;
+            countdown::check_sample(cx).await?;
             println!("GPUI smoke test OK");
             cx.update(|cx| cx.quit());
         }

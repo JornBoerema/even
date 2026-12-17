@@ -1,9 +1,10 @@
 use crate::{
     capture,
-    drawing::{self, Marks},
+    drawing::{self, Edits},
     pixels::Picture,
     save,
 };
+use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,9 +27,97 @@ pub enum Appearance {
     Dark,
 }
 
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Format {
+    #[default]
+    Png,
+    Jpeg,
+    Webp,
+}
+impl Format {
+    pub const ALL: [Self; 3] = [Self::Png, Self::Jpeg, Self::Webp];
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpg",
+            Self::Webp => "webp",
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Png => "PNG",
+            Self::Jpeg => "JPG",
+            Self::Webp => "WebP",
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Png => "format/png",
+            Self::Jpeg => "format/jpeg",
+            Self::Webp => "format/webp",
+        }
+    }
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Png => &["png"],
+            Self::Jpeg => &["jpg", "jpeg"],
+            Self::Webp => &["webp"],
+        }
+    }
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?;
+        Self::ALL
+            .into_iter()
+            .find(|f| f.extensions().iter().any(|e| e.eq_ignore_ascii_case(ext)))
+    }
+    /// PNG and WebP are lossless. JPG has no transparency: blend onto white.
+    pub fn encode(self, image: &RgbaImage) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        match self {
+            Self::Png => return capture::encode_png(image),
+            Self::Jpeg => {
+                let rgb = image::RgbImage::from_fn(image.width(), image.height(), |x, y| {
+                    let [r, g, b, a] = image.get_pixel(x, y).0;
+                    let blend =
+                        |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+                    image::Rgb([blend(r), blend(g), blend(b)])
+                });
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92)
+                    .encode_image(&rgb)
+                    .map_err(|e| e.to_string())?;
+            }
+            Self::Webp => {
+                image::codecs::webp::WebPEncoder::new_lossless(&mut out)
+                    .encode(
+                        image.as_raw(),
+                        image.width(),
+                        image.height(),
+                        image::ExtendedColorType::Rgba8,
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(out)
+    }
+    /// A save dialog that offers every format, the preferred one first.
+    pub fn dialog(self) -> rfd::AsyncFileDialog {
+        let mut dialog = rfd::AsyncFileDialog::new().set_file_name(filename(self));
+        for f in std::iter::once(self).chain(Self::ALL.into_iter().filter(|f| *f != self)) {
+            dialog = dialog.add_filter(f.name(), f.extensions());
+        }
+        dialog
+    }
+}
+
+pub const TIMERS: [u8; 3] = [3, 5, 10];
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferences {
+    pub format: Format,
+    /// Seconds to wait before a capture started with the timer.
+    pub timer: u8,
     pub after_capture: Action,
     pub appearance: Appearance,
     pub ask_where_to_save: bool,
@@ -48,6 +137,8 @@ impl Default for Preferences {
             "Ctrl+Shift"
         };
         Self {
+            format: Format::Png,
+            timer: 5,
             after_capture: Action::Editor,
             appearance: Appearance::System,
             ask_where_to_save: true,
@@ -192,9 +283,9 @@ impl Preferences {
     }
 }
 
-pub fn filename() -> String {
+pub fn filename(format: Format) -> String {
     chrono::Local::now()
-        .format("Screenshot %Y-%m-%d %H.%M.%S.png")
+        .format(&format!("Screenshot %Y-%m-%d %H.%M.%S.{}", format.ext()))
         .to_string()
 }
 
@@ -203,11 +294,8 @@ pub enum Output {
     File { path: PathBuf, automatic: bool },
 }
 impl Output {
-    pub fn chosen(path: &Path) -> Self {
-        if path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-        {
+    pub fn chosen(path: &Path, format: Format) -> Self {
+        if Format::from_path(path).is_some() {
             Self::File {
                 path: path.to_path_buf(),
                 automatic: false,
@@ -216,7 +304,8 @@ impl Output {
             // The dialog only confirmed the literal path. If we append a suffix
             // we must claim a fresh name instead of overwriting another file.
             let mut name = path.as_os_str().to_owned();
-            name.push(".png");
+            name.push(".");
+            name.push(format.ext());
             Self::File {
                 path: name.into(),
                 automatic: true,
@@ -224,8 +313,8 @@ impl Output {
         }
     }
 }
-pub fn write(photo: &Picture, marks: &Marks, output: Output) -> Result<Option<PathBuf>, String> {
-    let rgba = drawing::export(photo, marks);
+pub fn write(photo: &Picture, edits: &Edits, output: Output) -> Result<Option<PathBuf>, String> {
+    let rgba = drawing::export(photo, edits);
     match output {
         Output::Copy => {
             let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
@@ -238,7 +327,8 @@ pub fn write(photo: &Picture, marks: &Marks, output: Output) -> Result<Option<Pa
                 .map_err(|e| e.to_string())?;
         }
         Output::File { path, automatic } => {
-            return save::write(path, &capture::encode_png(&rgba)?, automatic).map(Some);
+            let bytes = Format::from_path(&path).unwrap_or_default().encode(&rgba)?;
+            return save::write(path, &bytes, automatic).map(Some);
         }
     }
     Ok(None)
@@ -355,13 +445,13 @@ pub fn history_path(folder: &Path, scale: f32) -> PathBuf {
 
 // The single history worker always persists the original before subsequent edits.
 // A deleted entry must never reappear when an old editor finishes exporting.
-pub fn record(path: &Path, photo: &Picture, marks: &Marks, original: bool) -> Result<(), String> {
+pub fn record(path: &Path, photo: &Picture, edits: &Edits, original: bool) -> Result<(), String> {
     let folder = path.parent().ok_or("Geen geschiedenismap")?;
     if !original && !path.exists() {
         return Ok(());
     }
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let image = drawing::export(photo, marks);
+    let image = drawing::export(photo, edits);
     let png = capture::encode_png(&image)?;
     let temp = path.with_extension("tmp");
     fs::write(&temp, png)
@@ -460,16 +550,32 @@ mod tests {
     }
     #[test]
     fn only_overwrite_paths_the_dialog_confirmed() {
-        let Output::File { path, automatic } = Output::chosen(Path::new("voorbeeld.JPG")) else {
+        let Output::File { path, automatic } =
+            Output::chosen(Path::new("voorbeeld.gif"), Format::Png)
+        else {
             panic!()
         };
-        assert_eq!(path, PathBuf::from("voorbeeld.JPG.png"));
+        assert_eq!(path, PathBuf::from("voorbeeld.gif.png"));
         assert!(automatic);
-        let Output::File { path, automatic } = Output::chosen(Path::new("voorbeeld.PNG")) else {
+        let Output::File { path, automatic } = Output::chosen(Path::new("voorbeeld"), Format::Webp)
+        else {
             panic!()
         };
-        assert_eq!(path, PathBuf::from("voorbeeld.PNG"));
-        assert!(!automatic);
+        assert_eq!(path, PathBuf::from("voorbeeld.webp"));
+        assert!(automatic);
+        for name in [
+            "voorbeeld.PNG",
+            "voorbeeld.JPG",
+            "voorbeeld.jpeg",
+            "voorbeeld.webp",
+        ] {
+            let Output::File { path, automatic } = Output::chosen(Path::new(name), Format::Png)
+            else {
+                panic!()
+            };
+            assert_eq!(path, PathBuf::from(name));
+            assert!(!automatic);
+        }
     }
     #[test]
     fn settings_round_trip_and_deleted_history_stays_deleted() {
@@ -482,11 +588,71 @@ mod tests {
         assert_eq!(Preferences::read(&dir).unwrap().after_capture, Action::Save);
         let path = history_path(&dir, 1.);
         let p = Picture::from(capture::Capture::new(image::RgbaImage::new(1, 1), 1.));
-        record(&path, &p, &vec![], true).unwrap();
+        record(&path, &p, &Edits::default(), true).unwrap();
         assert_eq!(recent(&dir).unwrap(), vec![path.clone()]);
         fs::remove_file(&path).unwrap();
-        record(&path, &p, &vec![], false).unwrap();
+        record(&path, &p, &Edits::default(), false).unwrap();
         assert!(!path.exists());
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn every_format_saves_a_readable_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = Picture::from(capture::Capture::new(
+            RgbaImage::from_fn(64, 40, |x, y| {
+                image::Rgba([x as u8 * 4, y as u8 * 6, 90, 255])
+            }),
+            1.,
+        ));
+        for format in Format::ALL {
+            let path = dir.path().join(filename(format));
+            assert_eq!(Format::from_path(&path), Some(format));
+            let saved = write(
+                &photo,
+                &Edits::default(),
+                Output::File {
+                    path,
+                    automatic: true,
+                },
+            )
+            .unwrap()
+            .unwrap();
+            let back = image::open(&saved).unwrap().into_rgba8();
+            assert_eq!(back.dimensions(), (64, 40));
+            if format != Format::Jpeg {
+                assert_eq!(back, photo.rgba(), "{format:?} is lossless");
+            }
+        }
+        write(
+            &photo,
+            &Edits::default(),
+            Output::File {
+                path: dir.path().join("Same.webp"),
+                automatic: true,
+            },
+        )
+        .unwrap();
+        let second = write(
+            &photo,
+            &Edits::default(),
+            Output::File {
+                path: dir.path().join("Same.webp"),
+                automatic: true,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(second, dir.path().join("Same (2).webp"));
+    }
+    #[test]
+    fn older_settings_get_png_and_a_five_second_timer() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("settings.json"),
+            br#"{"afterCapture":"copy"}"#,
+        )
+        .unwrap();
+        let prefs = Preferences::read(dir.path()).unwrap();
+        assert_eq!((prefs.format, prefs.timer), (Format::Png, 5));
     }
 }

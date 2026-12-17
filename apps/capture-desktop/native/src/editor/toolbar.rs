@@ -1,5 +1,8 @@
 use super::*;
-use crate::icons::icon;
+use crate::{
+    drawing::{GRADIENTS, PADDINGS},
+    icons::icon,
+};
 
 pub const COLORS: [u32; 7] = [
     0xef4444, 0xf07a2b, 0xfacc15, 0x22c55e, 0x3b82f6, 0x111111, 0xffffff,
@@ -17,7 +20,11 @@ impl Editor {
     ) -> Div {
         let tr = cx.global::<Services>().prefs.tr();
         let button = |key: &'static str, tip: String, active: bool, enabled: bool| {
-            let open = key == "style" && self.menu;
+            let open = match key {
+                "style" => self.menu == Some(Menu::Style),
+                "backdrop" => self.menu == Some(Menu::Backdrop),
+                _ => false,
+            };
             let ink = if active {
                 theme.accent
             } else if open {
@@ -100,16 +107,23 @@ impl Editor {
             "Ctrl+"
         };
         let mut tools = div().flex().items_center().gap(px(2.));
+        let cropping = self.crop.is_some();
         for (tool, key, nl, en) in TOOLS {
             let label = tr(nl, en);
             tools = tools.child(button(
                 key,
                 format!("{label} ({})", key.to_uppercase()),
-                self.tool == tool,
+                self.tool == tool && !cropping,
                 true,
             ));
         }
         tools = tools
+            .child(button(
+                "c",
+                format!("{} (C)", tr("Bijsnijden", "Crop")),
+                cropping,
+                true,
+            ))
             .child(div().h(px(20.)).w(px(1.)).bg(rgb(theme.edge)).mx(px(6.)))
             .child(
                 div()
@@ -120,8 +134,21 @@ impl Editor {
                         false,
                         true,
                     ))
-                    .when(self.menu, |wrap| {
+                    .when(self.menu == Some(Menu::Style), |wrap| {
                         wrap.child(self.style_menu(height, theme, cx))
+                    }),
+            )
+            .child(
+                div()
+                    .relative()
+                    .child(button(
+                        "backdrop",
+                        tr("Achtergrond", "Background").into(),
+                        self.doc.now.backdrop.is_some(),
+                        true,
+                    ))
+                    .when(self.menu == Some(Menu::Backdrop), |wrap| {
+                        wrap.child(self.backdrop_menu(height, theme, cx))
                     }),
             )
             .child(button(
@@ -145,8 +172,8 @@ impl Editor {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseDownEvent, w, cx| {
-                    if s.menu {
-                        s.menu = false;
+                    if s.menu.is_some() {
+                        s.menu = None;
                         cx.notify();
                         return;
                     }
@@ -166,7 +193,16 @@ impl Editor {
                     .text_color(rgb(theme.muted))
                     .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
                     .text_size(px(12.))
-                    .child(format!("{} × {}", self.photo.width, self.photo.height)),
+                    .child({
+                        let (w, h) = match &self.crop {
+                            Some(c) => (
+                                c.region.width().round() as u32,
+                                c.region.height().round() as u32,
+                            ),
+                            None => self.doc.now.size(&self.photo),
+                        };
+                        format!("{w} × {h}")
+                    }),
             );
         }
         header
@@ -177,6 +213,14 @@ impl Editor {
                 div()
                     .flex()
                     .gap(px(4.))
+                    .when(crate::ocr::AVAILABLE, |d| {
+                        d.child(button(
+                            "ocr",
+                            format!("{} ({cmd}⇧C)", tr("Tekst kopiëren", "Copy text")),
+                            false,
+                            true,
+                        ))
+                    })
                     .child(button(
                         "save",
                         format!("{} ({cmd}S)", tr("Opslaan", "Save")),
@@ -297,7 +341,13 @@ impl Editor {
     pub(super) fn choose_size(&mut self, i: usize, cx: &mut Context<Self>) {
         self.weight = SIZES[i].1;
         self.style(false);
-        self.menu = false;
+        self.menu = None;
+        cx.notify();
+    }
+    pub(super) fn choose_padding(&mut self, i: usize, cx: &mut Context<Self>) {
+        let colors = self.doc.now.backdrop.unwrap_or(self.last_backdrop).colors;
+        self.set_backdrop(Some(Backdrop { colors, padding: i }));
+        self.menu = None;
         cx.notify();
     }
     pub(super) fn menu_key(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -306,13 +356,150 @@ impl Editor {
             "up" => self.menu_row = Some(self.menu_row.map_or(2, |i| (i + 2) % 3)),
             "enter" | "return" | "space" => {
                 if let Some(i) = self.menu_row {
-                    self.choose_size(i, cx);
+                    if self.menu == Some(Menu::Backdrop) {
+                        self.choose_padding(i, cx);
+                    } else {
+                        self.choose_size(i, cx);
+                    }
                 }
             }
-            "escape" => self.menu = false,
+            "escape" => self.menu = None,
             _ => return,
         }
         cx.notify();
+    }
+    pub(super) fn backdrop_menu(
+        &self,
+        height: f32,
+        t: Theme,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let tr = cx.global::<Services>().prefs.tr();
+        let current = self.doc.now.backdrop;
+        let label = |title: &'static str| {
+            div()
+                .h(px(24.))
+                .flex()
+                .items_center()
+                .px(px(8.))
+                .text_size(px(12.))
+                .text_color(rgb(t.muted))
+                .font_weight(FontWeight::MEDIUM)
+                .child(title)
+        };
+        let swatch = |id: usize, selected: bool, face: Div, tip: &'static str| {
+            div()
+                .id(("backdrop", id))
+                .size(px(20.))
+                .relative()
+                .cursor_pointer()
+                .tooltip(move |_, cx| cx.new(|_| Hint(tip.into())).into())
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(-3.))
+                        .top(px(-3.))
+                        .size(px(26.))
+                        .rounded_full()
+                        .when(selected, |d| d.border_2().border_color(rgb(t.accent))),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(-1.))
+                        .top(px(-1.))
+                        .size(px(22.))
+                        .rounded_full()
+                        .bg(rgba((t.ink << 8) | 38))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(face.size(px(20.)).rounded_full()),
+                )
+        };
+        let none = div()
+            .bg(rgb(t.surface))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().w(px(14.)).h(px(1.5)).bg(rgb(t.muted)).rounded_full());
+        let mut swatches = div().flex().h(px(28.)).px(px(8.)).justify_between().child(
+            swatch(99, current.is_none(), none, tr("Geen", "None")).on_click(cx.listener(
+                |s, _, _, cx| {
+                    s.set_backdrop(None);
+                    cx.notify();
+                },
+            )),
+        );
+        for (i, (from, to, nl, en)) in GRADIENTS.into_iter().enumerate() {
+            let face = div().bg(linear_gradient(
+                135.,
+                linear_color_stop(rgb(from), 0.),
+                linear_color_stop(rgb(to), 1.),
+            ));
+            let selected = current.is_some_and(|b| b.colors == i);
+            swatches = swatches.child(swatch(i, selected, face, tr(nl, en)).on_click(cx.listener(
+                move |s, _, _, cx| {
+                    let padding = s.doc.now.backdrop.unwrap_or(s.last_backdrop).padding;
+                    s.set_backdrop(Some(Backdrop { colors: i, padding }));
+                    cx.notify();
+                },
+            )));
+        }
+        let mut choices = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .p(px(4.))
+            .child(label(tr("Achtergrond", "Background")))
+            .child(swatches)
+            .child(div().my(px(4.)).mx(px(-4.)).h(px(1.)).bg(rgb(t.edge)))
+            .child(label(tr("Ruimte", "Space")));
+        for (i, (_, nl, en)) in PADDINGS.into_iter().enumerate() {
+            let selected = current.is_some_and(|b| b.padding == i);
+            let color = if selected { t.accent } else { t.ink };
+            let side = [3., 5., 7.][i];
+            choices = choices.child(
+                div()
+                    .id(("padding", i))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .h(px(32.))
+                    .rounded(px(6.))
+                    .text_size(px(14.))
+                    .text_color(rgb(color))
+                    .when(self.menu_row == Some(i), |d| d.bg(rgb(t.hover)))
+                    .hover(|d| d.bg(rgb(t.hover)))
+                    .on_click(cx.listener(move |s, _, _, cx| s.choose_padding(i, cx)))
+                    .child(
+                        div()
+                            .size(px(20.))
+                            .flex_none()
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(color))
+                            .p(px(side))
+                            .child(div().size_full().rounded(px(1.5)).bg(rgb(color))),
+                    )
+                    .child(tr(nl, en)),
+            );
+        }
+        div()
+            .id("backdrop-menu")
+            .absolute()
+            .right_0()
+            .top(px(32.))
+            .w(px(232.))
+            .max_h(px((height - 46.).max(60.)))
+            .overflow_y_scroll()
+            .bg(rgb(t.surface))
+            .rounded(px(10.))
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(choices)
     }
     pub(super) fn toast(&self, t: Theme) -> impl IntoElement {
         let message = self.message.as_ref().unwrap();

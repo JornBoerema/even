@@ -106,6 +106,29 @@ impl Tray {
             };
             menu.append(&item(id, &format!("{name}    {hint}")))?;
         }
+        if crate::ocr::AVAILABLE {
+            menu.append(&item("text", tr("Tekst vastleggen", "Capture text")))?;
+        }
+        let timer = Submenu::new(
+            format!("{} ({} s)", tr("Met timer", "With timer"), prefs.timer),
+            true,
+        );
+        for (id, name) in [
+            ("timer/screen", tr("Volledig scherm", "Full screen")),
+            ("timer/area", tr("Gebied selecteren", "Select area")),
+            ("timer/window", tr("Venster kiezen", "Choose window")),
+        ] {
+            timer.append(&item(id, name))?;
+        }
+        timer.append(&PredefinedMenuItem::separator())?;
+        for seconds in storage::TIMERS {
+            timer.append(&check(
+                &format!("delay/{seconds}"),
+                &format!("{seconds} {}", tr("seconden", "seconds")),
+                prefs.timer == seconds,
+            ))?;
+        }
+        menu.append(&timer)?;
         menu.append(&PredefinedMenuItem::separator())?;
         let actions = Submenu::new(tr("Na vastleggen", "After capture"), true);
         for (id, name, action) in [

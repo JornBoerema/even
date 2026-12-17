@@ -1,5 +1,5 @@
 use crate::{
-    storage::{Action, Appearance},
+    storage::{Action, Appearance, Format, TIMERS},
     theme::Theme,
     Event, Services,
 };
@@ -70,7 +70,7 @@ pub async fn check_sample(cx: &mut AsyncApp) -> anyhow::Result<()> {
         w.refresh();
         w.draw(cx).clear(cx);
     })?;
-    crate::demo::drag(panel, cx, (510., 640.), (510., 640.))?;
+    crate::demo::drag(panel, cx, (510., 724.), (510., 724.))?;
     anyhow::ensure!(
         matches!(rx.try_recv(), Ok(Event::Menu(id, _)) if id == "light"),
         "Light appearance control did not dispatch"
@@ -328,11 +328,26 @@ impl Render for Settings {
                                     .child(option("folder", tr("Kiezen…", "Choose…"), false)),
                             ),
                     )
+                    .child(row().child(tr("Bestandsformaat", "File format")).child(
+                        Format::ALL.into_iter().fold(options(), |o, f| {
+                            o.child(option(f.id(), f.name(), prefs.format == f))
+                        }),
+                    ))
                     .child(toggle(
                         "ask",
                         tr("Vragen waar op te slaan", "Ask where to save"),
                         prefs.ask_where_to_save,
-                    )),
+                    ))
+                    .child(
+                        row().child(tr("Timer", "Timer")).child(
+                            TIMERS
+                                .into_iter()
+                                .zip([("delay/3", "3 s"), ("delay/5", "5 s"), ("delay/10", "10 s")])
+                                .fold(options(), |o, (seconds, (id, label))| {
+                                    o.child(option(id, label, prefs.timer == seconds))
+                                }),
+                        ),
+                    ),
             )
             .child(
                 group()

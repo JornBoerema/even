@@ -109,13 +109,9 @@ impl Gallery {
             return;
         }
         let history = svc.history.clone();
-        let save_dialog = (action == "save" && prefs.ask_where_to_save).then(|| {
-            rfd::AsyncFileDialog::new()
-                .set_parent(w)
-                .set_directory(prefs.folder())
-                .set_file_name(storage::filename())
-                .add_filter("PNG", &["png"])
-        });
+        let format = prefs.format;
+        let save_dialog = (action == "save" && prefs.ask_where_to_save)
+            .then(|| format.dialog().set_parent(w).set_directory(prefs.folder()));
         self.busy = true;
         self.message = None;
         cx.notify();
@@ -147,10 +143,10 @@ impl Gallery {
                     let Some(chosen) = dialog.save_file().await else {
                         return Ok(None);
                     };
-                    Output::chosen(chosen.path())
+                    Output::chosen(chosen.path(), format)
                 } else {
                     Output::File {
-                        path: prefs.folder().join(storage::filename()),
+                        path: prefs.folder().join(storage::filename(format)),
                         automatic: true,
                     }
                 };
@@ -158,14 +154,19 @@ impl Gallery {
                     .background_executor()
                     .spawn(async move {
                         let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-                        if let Output::File { path, automatic } = output {
-                            crate::save::write(path, &bytes, automatic).map(Some)
-                        } else {
-                            storage::write(
+                        match output {
+                            // History is PNG: copy those bytes unchanged.
+                            Output::File { path, automatic }
+                                if storage::Format::from_path(&path)
+                                    == Some(storage::Format::Png) =>
+                            {
+                                crate::save::write(path, &bytes, automatic).map(Some)
+                            }
+                            output => storage::write(
                                 &Picture::from(Capture::from_png(bytes, 1.)?),
-                                &vec![],
+                                &Default::default(),
                                 output,
-                            )
+                            ),
                         }
                     })
                     .await?;
@@ -391,7 +392,7 @@ pub async fn check_sample(cx: &mut AsyncApp) -> anyhow::Result<()> {
         storage::record(
             &storage::history_path(dir.path(), 2.),
             &photo,
-            &vec![],
+            &Default::default(),
             true,
         )
         .map_err(anyhow::Error::msg)?;

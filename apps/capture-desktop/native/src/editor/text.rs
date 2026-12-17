@@ -404,7 +404,7 @@ impl EntityInputHandler for Editor {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let t = self.text.as_ref()?;
-        let layout = Layout::new(w.viewport_size(), &self.photo);
+        let layout = self.layout(w.viewport_size());
         let range = bytes(&t.mark.text, r);
         let origin = t.mark.points[0];
         let p = t.local_position(range.start);
@@ -424,7 +424,7 @@ impl EntityInputHandler for Editor {
         _: &mut Context<Self>,
     ) -> Option<usize> {
         let t = self.text.as_ref()?;
-        let i = t.index_at(Layout::new(w.viewport_size(), &self.photo).at(point));
+        let i = t.index_at(self.layout(w.viewport_size()).at(point));
         Some(t.mark.text[..i].encode_utf16().count())
     }
 }

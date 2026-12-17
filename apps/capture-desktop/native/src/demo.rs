@@ -120,6 +120,11 @@ pub fn exercise(handle: WindowHandle<Editor>, cx: &mut AsyncApp) -> anyhow::Resu
         .rgba()
         .save(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/editor-sample.png"))?;
     let target: AnyWindowHandle = handle.into();
+    let (undo, redo) = if cfg!(target_os = "macos") {
+        ("cmd-z", "cmd-shift-z")
+    } else {
+        ("ctrl-z", "ctrl-shift-z")
+    };
     let key = |key: &'static str, cx: &mut AsyncApp| {
         target.update(cx, |_, w, cx| {
             w.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx);
@@ -210,7 +215,7 @@ pub fn exercise(handle: WindowHandle<Editor>, cx: &mut AsyncApp) -> anyhow::Resu
     let x = target.update(cx, |_, w, _| {
         f32::from(w.viewport_size().width) / 2.
             + if cfg!(target_os = "macos") {
-                197.
+                181.
             } else {
                 159.
             }
@@ -226,6 +231,39 @@ pub fn exercise(handle: WindowHandle<Editor>, cx: &mut AsyncApp) -> anyhow::Resu
     handle.update(cx, |s, w, _| s.check_rectangle(w, 0x22c55e, 6.))??;
     #[cfg(feature = "visual-test")]
     snapshot(target, cx, "editor-selection.png")?;
+    // Crop: draw a frame over the whole photo (scale 0.5), apply it, undo, redo.
+    key("c", cx)?;
+    handle.read_with(cx, |s, _| s.check_crop(None, true))??;
+    drag(target, cx, (200., 148.), (600., 398.))?;
+    redraw(target, cx)?;
+    #[cfg(feature = "visual-test")]
+    snapshot(target, cx, "editor-crop.png")?;
+    key("enter", cx)?;
+    handle.read_with(cx, |s, _| s.check_crop(Some((800., 500.)), false))??;
+    key(undo, cx)?;
+    handle.read_with(cx, |s, _| s.check_crop(None, false))??;
+    key(redo, cx)?;
+    handle.read_with(cx, |s, _| s.check_crop(Some((800., 500.)), false))??;
+    redraw(target, cx)?;
+    // Backdrop: open its menu next to the style button and pick the widest space.
+    drag(target, cx, (x + 30., 24.), (x + 30., 24.))?;
+    redraw(target, cx)?;
+    #[cfg(feature = "visual-test")]
+    snapshot(target, cx, "editor-backdrop-menu.png")?;
+    drag(target, cx, (x - 52., 210.), (x - 52., 210.))?;
+    redraw(target, cx)?;
+    handle.read_with(cx, |s, _| {
+        s.check_backdrop(Some(crate::drawing::Backdrop {
+            colors: 0,
+            padding: 2,
+        }))
+    })??;
+    #[cfg(feature = "visual-test")]
+    snapshot(target, cx, "editor-backdrop.png")?;
+    key(undo, cx)?;
+    handle.read_with(cx, |s, _| s.check_backdrop(None))??;
+    key(undo, cx)?;
+    handle.read_with(cx, |s, _| s.check_crop(None, false))??;
     key(
         if cfg!(target_os = "macos") {
             "cmd-,"
