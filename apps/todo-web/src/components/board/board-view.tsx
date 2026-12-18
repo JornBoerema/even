@@ -36,6 +36,7 @@ import {
   StatusMenu,
 } from "./board-meta";
 import { IssueDetail } from "./issue-detail";
+import { namePasted } from "./pasted-files";
 import { isShortcut, useShortcutHint } from "@even/ui/lib/shortcuts";
 import { fieldForKey, IssueSpotlight, type IssueField } from "./issue-spotlight";
 
@@ -475,7 +476,14 @@ function NewIssueDialog({ list, statuses, projects, members, run, disabled, canU
       <DialogContent showCloseButton={false}
         className={cn("new-issue-dialog top-[14vh] translate-y-0 gap-0 p-0 sm:max-w-[680px] data-open:zoom-in-[0.98]", expanded && "is-expanded sm:max-w-[920px]")}
         onOpenAutoFocus={(event) => { event.preventDefault(); titleInput.current?.focus(); }}>
-        <form onSubmit={submit} onKeyDown={(event) => { if (isShortcut(event, "general.submit")) submit(event); }}>
+        <form onSubmit={submit} onKeyDown={(event) => { if (isShortcut(event, "general.submit")) submit(event); }}
+          onPaste={(event) => {
+            // A pasted screenshot becomes an attachment, like in an open issue.
+            const pastedFiles = [...event.clipboardData.files];
+            if (!canUpload || !pastedFiles.length) return;
+            event.preventDefault();
+            setFiles((current) => [...current, ...namePasted(pastedFiles, t.attachments.pastedName)]);
+          }}>
           <header className="new-issue-header">
             <span className="new-issue-crumb"><Kanban className="size-3.5" aria-hidden="true" /><span className="truncate">{list.name}</span></span>
             <span className="text-muted-foreground" aria-hidden="true">›</span>
