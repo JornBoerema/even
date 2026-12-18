@@ -36,6 +36,7 @@ import { AccountDot } from "@/components/account-dot"
 import { MailSummaryCard } from "@/components/mail-summary"
 import { ShipmentCard } from "@/components/parcels"
 import { InvoiceCard } from "@/components/invoices"
+import { InviteCard } from "@/components/invite-card"
 import { LinkedTodos, TodoDialog } from "@/components/todo-from-mail"
 import { usePins, useTodos } from "@/lib/preferences"
 import { canPin, usePin, usePinned } from "@/lib/pins"
@@ -574,6 +575,7 @@ export function ConversationPage({
             {messages[0]?.subject || summary.subject}
           </h2>
           <ShipmentCard threadId={id} thread={summary} />
+          <InviteCard threadId={id} messages={messages} account={account} />
           <InvoiceCard threadId={id} thread={summary} messages={messages} />
           <LinkedTodos threadId={id} />
           <MailSummaryCard threadId={id} />

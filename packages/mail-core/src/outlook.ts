@@ -1,7 +1,7 @@
 import { searchOutlook } from "./outlook-search"
 import { deleteOutlookDraft, getOutlookDraft, listOutlookDrafts, saveOutlookDraft, sendOutlookDraft } from "./outlook-drafts"
 import { getJson, requestTokens, sendJson } from "./http"
-import { readOutlookAttachment, readOutlookThread } from "./outlook-read"
+import { readOutlookAttachment, readOutlookInvite, readOutlookThread } from "./outlook-read"
 import { emptyOutlookTrash, applyOutlookThreadAction, forwardOutlook, replyOutlook, sendOutlook } from "./outlook-send"
 import { GRAPH_BASE, graphBox, syncOutlookPage } from "./outlook-sync"
 import { hasCalendarScope, OUTLOOK_CALENDAR_SCOPE } from "./calendar-types"
@@ -152,6 +152,8 @@ export function createOutlookProvider(
     deleteDraft: (accessToken, draftId) => deleteOutlookDraft(accessToken, draftId, box),
 
     getAttachment: (accessToken, input) => readOutlookAttachment(accessToken, input, box),
+
+    getInvite: (accessToken, messageId, timeZone) => readOutlookInvite(accessToken, messageId, timeZone, box),
 
     async watch(accessToken, { webhookUrl, clientState, existingId }) {
       const expiresAt = new Date(Date.now() + WATCH_MS)

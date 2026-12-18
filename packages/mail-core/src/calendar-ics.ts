@@ -161,7 +161,7 @@ const PARTSTAT: Record<Exclude<CalendarResponse, "needsAction">, string> = {
   tentative: "TENTATIVE",
 }
 
-const MEETING_LINK =
+export const MEETING_LINK =
   /https:\/\/(?:teams\.microsoft\.com\/l\/meetup-join\/|teams\.live\.com\/meet\/|meet\.google\.com\/|[\w-]+\.zoom\.us\/j\/|facetime\.apple\.com\/join)[^\s<>"]*/i
 
 function toEvent(vevent: Component, id: string, span: Span, recurring: boolean, context: IcsContext): CalendarEvent {

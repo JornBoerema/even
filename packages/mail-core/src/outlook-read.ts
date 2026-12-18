@@ -3,6 +3,14 @@ import { getJson, SLOW_READ_TIMEOUT_MS } from "./http"
 import { GRAPH_BASE, OWN_BOX, type GraphBox } from "./outlook-sync"
 import { ProviderError } from "./provider"
 import type { MailAddress, MailThreadMessage } from "./types"
+import {
+  inviteFromIcs,
+  inviteFromMeetingMessage,
+  isCalendarFile,
+  isMeetingMessage,
+  type GraphMeetingMessage,
+  type MailInvite,
+} from "./mail-invite"
 
 const SELECT =
   "id,subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,body,isDraft,parentFolderId,internetMessageHeaders"
@@ -16,6 +24,8 @@ type Recipient = { emailAddress?: { name?: string | null; address?: string | nul
 
 type GraphMessage = {
   id: string
+  /** Set for derived types, such as a meeting request ("#microsoft.graph.eventMessageRequest"). */
+  "@odata.type"?: string
   subject?: string | null
   from?: Recipient | null
   replyTo?: Recipient[]
@@ -62,6 +72,9 @@ function toMessage(message: GraphMessage): MailThreadMessage {
     cc: toAddresses(message.ccRecipients),
     receivedAt: new Date(message.receivedDateTime as string).toISOString(),
     unsubscribe: parseListUnsubscribe(header(message, "list-unsubscribe"), header(message, "list-unsubscribe-post")),
+    invite:
+      isMeetingMessage(message) ||
+      (message.attachments ?? []).some((attachment) => isCalendarFile(attachment.contentType, attachment.name)),
     html: isHtml ? content : null,
     text: isHtml ? null : content,
     attachments: (message.attachments ?? [])
@@ -138,4 +151,26 @@ export async function readOutlookAttachment(
   // Attached emails and calendar items have no file content to hand over.
   if (!attachment.contentBytes) throw new ProviderError("Graph attachment has no file content")
   return new Uint8Array(Buffer.from(attachment.contentBytes, "base64"))
+}
+
+/**
+ * Exchange turns an invitation into a meeting request, whose own fields say when
+ * and where; one it left as mail still has its .ics file.
+ */
+export async function readOutlookInvite(
+  accessToken: string,
+  messageId: string,
+  timeZone: string,
+  box: GraphBox = OWN_BOX
+): Promise<MailInvite | null> {
+  const message = await getJson<GraphMeetingMessage & Pick<GraphMessage, "attachments">>(
+    `${box.root}/messages/${encodeURIComponent(messageId)}?$expand=${encodeURIComponent(EXPAND)}`,
+    accessToken,
+    { Prefer: 'IdType="ImmutableId", outlook.body-content-type="text"' }
+  )
+  if (isMeetingMessage(message) || message.meetingMessageType) return inviteFromMeetingMessage(message, timeZone)
+  const file = (message.attachments ?? []).find((attachment) => isCalendarFile(attachment.contentType, attachment.name))
+  if (!file) return null
+  const bytes = await readOutlookAttachment(accessToken, { messageId, attachmentId: file.id }, box)
+  return inviteFromIcs(new TextDecoder().decode(bytes), timeZone)
 }

@@ -24,7 +24,7 @@ type GraphAttendee = GraphAddress & {
   status?: { response?: GraphResponse }
 }
 type GraphResponse = "none" | "organizer" | "tentativelyAccepted" | "accepted" | "declined" | "notResponded"
-type GraphTime = { dateTime?: string; timeZone?: string }
+export type GraphTime = { dateTime?: string; timeZone?: string }
 type GraphEvent = {
   id: string
   subject?: string
@@ -87,7 +87,7 @@ const RESPONSES: Record<GraphResponse, CalendarResponse | null> = {
 }
 
 /** Graph answers in the zone it was asked for, or says which one it used. */
-function instant(time: GraphTime, asked: string) {
+export function instant(time: GraphTime, asked: string) {
   const wall = time.dateTime!.slice(0, 19)
   const zone = time.timeZone ?? asked
   if (/^(utc|etc\/utc|gmt)$/i.test(zone)) return new Date(`${wall}Z`).toISOString()

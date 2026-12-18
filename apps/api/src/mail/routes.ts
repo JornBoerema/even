@@ -115,6 +115,8 @@ import {
   UploadTooLargeError,
 } from "./uploads-server"
 import { dropIncompleteAttachments } from "../todo/attachments-server"
+import { readInvite } from "./invite-server"
+import { isTimeZone } from "@even/mail-core/calendar-time"
 import {
   authorizeCron,
   authorizeGmailWebhook,
@@ -235,6 +237,10 @@ const forwardBody = z.object({
   html,
   inline,
 }).refine(fitsUpload)
+const inviteBody = z.object({
+  messageId: z.string().min(1).max(1000),
+  timeZone: z.string().max(100).refine(isTimeZone),
+})
 const attachmentBody = z.object({
   messageId: z.string().min(1).max(1000),
   attachmentId: z.string().min(1).max(4000),
@@ -1110,6 +1116,19 @@ mailRoutes.post("/threads/:id/attachment", requireTrustedOrigin, requireSession,
   }
 })
 
+// The calendar invitation in a message of the conversation. POST because provider ids can outgrow a URL.
+mailRoutes.post("/threads/:id/invite", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, inviteBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const viewer = await viewerOf(c)
+    const conversation = await ownedMessage(viewer, c.req.param("id"))
+    return c.json(await readInvite(viewer, conversation, body.messageId, body.timeZone), 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
 mailRoutes.post("/accounts/:id/send", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, sendBody)
   if (!body || body.to.length + body.cc.length + body.bcc.length === 0)
@@ -1336,6 +1355,17 @@ mailRoutes.post("/accounts/:id/conversation/forward", requireTrustedOrigin, requ
 })
 
 // Same as the thread attachment route: always a download, never rendered.
+mailRoutes.post("/accounts/:id/conversation/invite", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, inviteBody)
+  try {
+    const conversation = await conversationOf(c)
+    if (!body || !conversation) return c.json({ error: msg(c, "invalidRequest") }, 400)
+    return c.json(await readInvite(await viewerOf(c), conversation, body.messageId, body.timeZone), 200, noStore)
+  } catch (error) {
+    return failure(c, error)
+  }
+})
+
 mailRoutes.post("/accounts/:id/conversation/attachment", requireTrustedOrigin, requireSession, async (c) => {
   const body = await readBody(c, attachmentBody)
   try {

@@ -1,6 +1,6 @@
 import { searchGmail } from "./gmail-search"
 import { deleteGmailDraft, getGmailDraft, listGmailDrafts, saveGmailDraft, sendGmailDraft } from "./gmail-drafts"
-import { readGmailAttachment, readGmailThread } from "./gmail-read"
+import { readGmailAttachment, readGmailInvite, readGmailThread } from "./gmail-read"
 import { applyGmailThreadAction, forwardGmail, replyGmail, sendGmail } from "./gmail-send"
 import { GMAIL_API, syncGmailPage } from "./gmail-sync"
 import { GOOGLE_CALENDAR_SCOPES } from "./calendar-types"
@@ -110,6 +110,8 @@ export function createGmailProvider({ clientId, clientSecret }: ProviderCredenti
     deleteDraft: deleteGmailDraft,
 
     getAttachment: readGmailAttachment,
+
+    getInvite: readGmailInvite,
 
     async watch(accessToken, { gmailTopic }) {
       if (!gmailTopic) throw new ProviderError("No Gmail Pub/Sub topic configured")

@@ -1,3 +1,4 @@
+import type { MailInvite } from "./mail-invite"
 import type {
   InboxSummary,
   MailAddress,
@@ -157,6 +158,8 @@ export interface MailProvider {
     accessToken: string,
     input: { messageId: string; attachmentId: string }
   ): Promise<Uint8Array>
+  /** The calendar invitation in a message, with times read in `timeZone`; null when it holds none. */
+  getInvite(accessToken: string, messageId: string, timeZone: string): Promise<MailInvite | null>
   /** Deletes everything in the trash for good, a page at a time. Outlook only. */
   emptyTrash?(accessToken: string): Promise<{ deleted: number; done: boolean }>
   /** Starts or renews change notifications for this mailbox. */

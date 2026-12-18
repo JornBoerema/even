@@ -125,6 +125,8 @@ export type MailThreadMessage = {
   inline: MailInlineImage[]
   /** How to leave the mailing list this came from, when it says. */
   unsubscribe?: MailUnsubscribe | null
+  /** It holds a calendar invitation (or its cancellation), read on its own when shown. */
+  invite?: boolean
 }
 
 export type MailThreadDetail = { messages: MailThreadMessage[] }

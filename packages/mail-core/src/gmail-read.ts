@@ -3,6 +3,7 @@ import { GMAIL_API, parseAddress } from "./gmail-sync"
 import { getJson, SLOW_READ_TIMEOUT_MS } from "./http"
 import { isInlineImage, type GmailPart } from "./gmail-parts"
 import { ProviderError } from "./provider"
+import { inviteFromIcs, isCalendarFile, type MailInvite } from "./mail-invite"
 import type { MailAddress, MailAttachmentInfo, MailInlineImage, MailThreadMessage } from "./types"
 
 const HIDDEN_LABELS = ["DRAFT", "SPAM", "TRASH"]
@@ -109,6 +110,7 @@ export async function readGmailThread(
         cc: toAddresses(headerOf(headers, "cc")),
         receivedAt: new Date(Number(message.internalDate ?? 0)).toISOString(),
         unsubscribe: parseListUnsubscribe(headerOf(headers, "list-unsubscribe"), headerOf(headers, "list-unsubscribe-post")),
+        invite: calendarPart(message.payload) !== null,
         ...content,
       }
     })
@@ -127,4 +129,31 @@ export async function readGmailAttachment(
   )
   if (!attachment.data) throw new ProviderError("Gmail attachment is empty")
   return new Uint8Array(Buffer.from(attachment.data, "base64url"))
+}
+
+/** The invitation's iCalendar part: the inline text/calendar one first, else an .ics file. */
+function calendarPart(part: Part | undefined): Part | null {
+  if (!part) return null
+  const all: Part[] = []
+  const walk = (current: Part) => {
+    if (isCalendarFile(current.mimeType, current.filename)) all.push(current)
+    for (const child of current.parts ?? []) walk(child)
+  }
+  walk(part)
+  return all.find((candidate) => /^text\/calendar/i.test(candidate.mimeType ?? "")) ?? all[0] ?? null
+}
+
+export async function readGmailInvite(accessToken: string, messageId: string, timeZone: string): Promise<MailInvite | null> {
+  const message = await getJson<GmailFullMessage>(
+    `${GMAIL_API}/messages/${encodeURIComponent(messageId)}?format=full`,
+    accessToken
+  )
+  const part = calendarPart(message.payload)
+  if (!part) return null
+  const ics = part.body?.data
+    ? decode(part.body.data)
+    : part.body?.attachmentId
+      ? new TextDecoder().decode(await readGmailAttachment(accessToken, { messageId, attachmentId: part.body.attachmentId }))
+      : null
+  return ics ? inviteFromIcs(ics, timeZone) : null
 }
