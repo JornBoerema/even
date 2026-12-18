@@ -1,14 +1,13 @@
 #!/bin/sh
-# Rebuilds the asset catalog from the shared sources: every Hugeicon the native
-# desktop app carries (apps/even-native/assets/hi) as a template vector named
-# hi-<name>, the brand mark, and the app icon from the web app's icon.
+# Rebuilds the asset catalog: every Hugeicon in assets/hi as a template vector
+# named hi-<name>, the brand mark, and the app icon from the web app's icon.
 set -eu
 cd "$(dirname "$0")/.."
 catalog=EvenMail/Assets.xcassets
 icons=$catalog/Icons
 rm -rf "$icons" && mkdir -p "$icons"
 printf '{"info":{"author":"xcode","version":1},"properties":{"provides-namespace":false}}\n' > "$icons/Contents.json"
-for svg in ../even-native/assets/hi/*.svg; do
+for svg in assets/hi/*.svg; do
   name=hi-$(basename "$svg" .svg)
   set=$icons/$name.imageset
   mkdir -p "$set"

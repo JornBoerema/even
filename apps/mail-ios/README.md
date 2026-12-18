@@ -42,8 +42,8 @@ Signing & Capabilities, and run. The bundle id is `nl.jornboerema.even.mail`.
 | `EvenMail/Views/Sheets.swift` | Picking a moment (snooze, send later). |
 
 The web app is the specification: a screen says in its comment which web file
-it follows. Words go in both languages. Icons and fonts come from
-`apps/even-native/assets`; `scripts/assets.sh` rebuilds the asset catalog
+it follows. Words go in both languages. Icons come from `assets/hi`;
+`scripts/assets.sh` rebuilds the asset catalog
 (needs `rsvg-convert`). Evi's mark (`hi-evi`) has no source there: put it back
 after running the script.
 

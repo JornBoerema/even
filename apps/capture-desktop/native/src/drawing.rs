@@ -443,7 +443,7 @@ fn font() -> &'static Face<'static> {
     static FONT: OnceLock<Face<'static>> = OnceLock::new();
     FONT.get_or_init(|| {
         Face::parse(
-            include_bytes!("../../../even-native/assets/fonts/Inter-Bold.ttf"),
+            include_bytes!("../assets/fonts/Inter-Bold.ttf"),
             0,
         )
         .unwrap()

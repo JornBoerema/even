@@ -28,15 +28,6 @@
         "rule": "side-tab",
         "value": "*",
         "files": [
-          "apps/even-native/assets/editor/editor.css"
-        ],
-        "createdAt": "2026-11-13T14:22:50.825Z",
-        "reason": "agent triage: blockquote quote bars, copied 1:1 from .note-prose and .mail-editor in the web apps' CSS; not card accents"
-      },
-      {
-        "rule": "side-tab",
-        "value": "*",
-        "files": [
           "apps/plan-web/src/plan.css"
         ],
         "createdAt": "2026-11-16T18:23:44.985Z",

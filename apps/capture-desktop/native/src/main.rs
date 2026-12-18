@@ -873,10 +873,10 @@ fn main() {
         .run(move |cx| {
             if let Err(e) = cx.text_system().add_fonts(vec![
                 std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../../even-native/assets/fonts/Inter-Regular.ttf"
+                    "../assets/fonts/Inter-Regular.ttf"
                 )),
                 std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../../even-native/assets/fonts/Inter-Bold.ttf"
+                    "../assets/fonts/Inter-Bold.ttf"
                 )),
             ]) {
                 eprintln!("Inter laden mislukt: {e}");
