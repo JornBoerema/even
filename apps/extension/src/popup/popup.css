@@ -14,12 +14,12 @@
 
 /*
  * The browser draws the popup's window and keeps its corners square, whatever the
- * page does. So the popup is a rounded panel floating in it, as the app's sidebar is.
+ * page does. So the popup is one plain surface up to that edge: no frame of its own.
  */
 html,
 body {
-  width: 384px;
-  background: var(--background);
+  width: 372px;
+  background: var(--panel);
   color: var(--foreground);
   font-size: 14px;
 }
@@ -27,13 +27,6 @@ body {
   display: flex;
   flex-direction: column;
   max-height: 592px;
-  padding: 8px;
-}
-#root > * {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--panel);
-  overflow: hidden;
 }
 ::selection {
   background: color-mix(in oklch, var(--mark) 35%, transparent);
@@ -128,7 +121,7 @@ body {
   flex-direction: column;
   /* One height at least for every view: the window doesn't jump from one to the next. */
   min-height: 420px;
-  max-height: 576px;
+  max-height: 592px;
 }
 .ext-head {
   display: flex;
