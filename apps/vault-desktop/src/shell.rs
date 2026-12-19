@@ -615,7 +615,7 @@ fn page(content: impl IntoElement) -> Div {
                 .pt(px(44.))
                 .pb(px(28.))
                 .px(px(36.))
-                .child(ui::brand("square-lock-02", "Even inloggen")),
+                .child(ui::brand("Even inloggen")),
         )
         .child(
             div()

@@ -105,9 +105,26 @@ EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh 
 
 `EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. De demo zit alleen in de ontwikkelversie.
 
-## Iconen
+## Iconen en het merkteken
 
 De iconen in `assets/hi/` komen uit Hugeicons. Voeg een naam toe aan de lijst in `scripts/icons.mjs` en voer `node apps/vault-desktop/scripts/icons.mjs` uit in de hoofdmap.
+
+Het merkteken is de tegel van Even met een sterretje voor de punt: `*.`, het teken van een verborgen wachtwoord. Er zijn drie tekeningen:
+
+| Bestand | Gebruik |
+| --- | --- |
+| `assets/brand/inloggen.svg` | De tegel in kleur. De app toont de afbeelding `inloggen.png` ervan |
+| `assets/brand/mark.svg` | Het teken zonder tegel, in één kleur (de lege staat naast de lijst) |
+| `assets/app/icon.svg` | Het app-icoon; `scripts/bundle.sh` maakt er `Inloggen.icns` van |
+
+Na een wijziging aan de tegel:
+
+```sh
+cd apps/vault-desktop
+rsvg-convert -w 192 -h 192 assets/brand/inloggen.svg -o assets/brand/inloggen.png
+```
+
+Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de titel (`theme::tile_for`), dus hetzelfde item heeft op elk apparaat dezelfde kleur. Notities en kaarten hebben de kleur van hun soort.
 
 ## Nog niet gebouwd
 

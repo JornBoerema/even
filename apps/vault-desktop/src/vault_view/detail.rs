@@ -135,35 +135,50 @@ pub fn kind_name(kind: Kind) -> &'static str {
     }
 }
 
-/// The square before an item: a login's first letter, a sign for the rest.
+/// The two letters that stand for a title: "GitHub" is "Gi", "1Password" is "1p".
+fn initials(title: &str) -> Option<String> {
+    let mut letters = title.trim().chars().filter(|letter| letter.is_alphanumeric());
+    let first = letters.next()?;
+    let second = letters.next().map(|letter| letter.to_lowercase().to_string());
+    Some(format!("{}{}", first.to_uppercase(), second.unwrap_or_default()))
+}
+
+/// The square before an item, in a colour of its own: a login's two letters
+/// in the colour its title gives it, a sign in the colour of its kind for the rest.
 pub fn avatar(item: Option<&VaultItem>, size: f32) -> Div {
-    let square = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(size))
-        .rounded(px(size / 4.))
-        .bg(theme::mix(theme::primary_mark(), 12.))
-        .text_color(theme::primary_mark())
-        .text_size(px(size * 0.44))
-        .font_weight(FontWeight::SEMIBOLD);
-    let letter = item
-        .filter(|item| item.kind() == Kind::Login)
-        .and_then(|item| item.title().trim().chars().next())
-        .filter(|letter| letter.is_alphanumeric());
-    match (item, letter) {
-        (_, Some(letter)) => square.child(letter.to_uppercase().to_string()),
-        (Some(item), None) => square.child(
-            theme::hi(kind_icon(item.kind()))
-                .size(px(size * 0.5))
-                .text_color(theme::primary_mark()),
-        ),
-        (None, None) => square.bg(theme::muted_bg()).child(
+    let square = || {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(size))
+            .rounded(px(size * 0.26))
+            .text_size(px(size * 0.4))
+            .font_weight(FontWeight::SEMIBOLD)
+    };
+    let Some(item) = item else {
+        return square().bg(theme::muted_bg()).child(
             theme::hi("square-lock-02")
                 .size(px(size * 0.5))
                 .text_color(theme::muted()),
-        ),
+        );
+    };
+    let sign = |(fill, letter): (Rgba, Rgba)| {
+        square().bg(fill).child(
+            theme::hi(kind_icon(item.kind()))
+                .size(px(size * 0.5))
+                .text_color(letter),
+        )
+    };
+    match (item.kind(), initials(item.title())) {
+        (Kind::Login, Some(letters)) => {
+            let (fill, letter) = theme::tile_for(item.title());
+            square().bg(fill).text_color(letter).child(letters)
+        }
+        (Kind::Login, None) => sign(theme::tile_for(item.title())),
+        (Kind::Note, _) => sign(theme::tile(theme::TILE_VIOLET)),
+        (Kind::Card, _) => sign(theme::tile(theme::TILE_GREEN)),
     }
 }
 
@@ -399,8 +414,8 @@ impl VaultView {
                 .on_click(cx.listener(move |this, _, window, cx| this.toggle_favorite(&star, window, cx))),
             )
             .child(
-                ui::icon_button("edit", "pencil-edit-02")
-                    .tooltip(ui::tip(t("Edit", "Bewerken")))
+                ui::button_with_icon("edit", "pencil-edit-02", t("Edit", "Bewerken"), Variant::Outline)
+                    .mx(px(4.))
                     .on_click(cx.listener(move |this, _, window, cx| this.edit(&edit, window, cx))),
             )
         })
@@ -425,8 +440,8 @@ impl VaultView {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(14.))
-            .child(avatar(item, 44.))
+            .gap(px(16.))
+            .child(avatar(item, 56.))
             .child(
                 div()
                     .flex()
@@ -435,16 +450,16 @@ impl VaultView {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(20.))
-                            .line_height(px(26.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(24.))
+                            .line_height(px(30.))
+                            .font_weight(FontWeight::BOLD)
                             .truncate()
                             .child(title_of(item)),
                     )
                     .when_some(item, |el, item| {
                         el.child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(px(13.5))
                                 .text_color(theme::muted())
                                 .child(kind_name(item.kind())),
                         )
@@ -454,12 +469,12 @@ impl VaultView {
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(24.))
             .w_full()
-            .max_w(px(560.))
+            .max_w(px(600.))
             .mx_auto()
             .px(px(32.))
-            .pt(px(28.))
+            .pt(px(32.))
             .pb(px(40.))
             .child(header);
         match item {
@@ -520,7 +535,7 @@ impl VaultView {
                 div()
                     .text_size(px(12.5))
                     .text_color(theme::faint())
-                    .child(t(format!("Changed {day}"), format!("Gewijzigd {day}"))),
+                    .child(t(format!("Last changed {day}"), format!("Laatst gewijzigd {day}"))),
             );
         }
         div().id("detail").size_full().overflow_y_scroll().child(body)
@@ -533,15 +548,53 @@ impl VaultView {
         }
         match self.shown() {
             Some(entry) => self.render_entry(entry, cx).into_any_element(),
-            None => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme::muted())
-                .child(t("Choose an item to see it.", "Kies een item om het te bekijken."))
-                .into_any_element(),
+            None => self.render_nothing_shown().into_any_element(),
         }
+    }
+
+    /// Nothing chosen: the app's mark, faint, and what to do next.
+    fn render_nothing_shown(&self) -> Div {
+        let empty = self.vault.entries.iter().all(|entry| entry.deleted_at.is_some());
+        let (title, body) = if empty {
+            (
+                t("Your vault is empty", "Je kluis is nog leeg"),
+                t(
+                    "Add your first login, note or card with",
+                    "Voeg je eerste login, notitie of kaart toe met",
+                ),
+            )
+        } else {
+            (
+                t("Choose an item", "Kies een item"),
+                t("Or make a new one with", "Of maak een nieuwe met"),
+            )
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .pb(px(40.))
+            .child(
+                svg()
+                    .path("brand/mark.svg")
+                    .size(px(136.))
+                    .mb(px(18.))
+                    .text_color(theme::mix(theme::foreground(), if theme::is_dark() { 9. } else { 7. })),
+            )
+            .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(13.5))
+                    .text_color(theme::muted())
+                    .child(body)
+                    .child(ui::kbd("⌘N")),
+            )
     }
 }
 

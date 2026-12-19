@@ -20,8 +20,7 @@
     <rect x="104" y="104" width="816" height="816" rx="182" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="8"/>
   </g>
   <g transform="translate(100 100) scale(25.75)">
-    <path d="M11.5 14.5v-2.75a4.5 4.5 0 0 1 9 0v2.75" fill="none" stroke="#fff4ea" stroke-width="2.2" stroke-linecap="round"/>
-    <rect x="8.75" y="14" width="14.5" height="10.5" rx="3" fill="#fff4ea"/>
-    <circle cx="16" cy="19.25" r="1.7" fill="#c94d12"/>
+    <g stroke="#fff4ea" stroke-width="3.3" stroke-linecap="round"><path d="M14 7.2v12.6M8.54 10.35l10.92 6.3M19.46 10.35L8.54 16.65"/></g>
+  <circle cx="23.5" cy="23.5" r="3" fill="#fff4ea"/>
   </g>
 </svg>

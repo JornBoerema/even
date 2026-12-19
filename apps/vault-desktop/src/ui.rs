@@ -144,19 +144,30 @@ pub fn list_sidebar() -> Div {
 
 /// The web's `.list-link`: a sidebar row with a sign and a label. Add a count
 /// or shortcut with [`list_count`] as a further child.
+/// The sign keeps `color`, chosen or not: each kind of item has its own.
 pub fn list_link(
     id: impl Into<ElementId>,
     icon: &str,
+    color: Rgba,
     label: impl Into<SharedString>,
     selected: bool,
 ) -> Stateful<Div> {
     list_row(id, selected)
-        .child(theme::hi(icon).text_color(if selected {
-            theme::primary_mark()
-        } else {
-            theme::muted()
-        }))
+        .child(theme::hi(icon).size(px(17.)).text_color(color))
         .child(div().flex_1().min_w_0().truncate().child(label.into()))
+}
+
+/// The small word above a group of rows, in the sidebar and in the list.
+pub fn section_label(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .px(px(10.))
+        .pt(px(14.))
+        .pb(px(4.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::faint())
+        .child(text.into())
 }
 
 /// A `.list-link` without the sign, for rows that draw their own start.
@@ -378,14 +389,37 @@ pub fn select(
 }
 
 /// The web's `.brand`: the sign, the name and the dot.
-pub fn brand(icon: &str, name: impl Into<SharedString>) -> Div {
+/// The app's mark in its tile, `size` points wide. A picture of
+/// assets/brand/inloggen.svg, which has colours a one-colour sign can't carry:
+///   rsvg-convert -w 192 -h 192 assets/brand/inloggen.svg -o assets/brand/inloggen.png
+pub fn brand_mark(size: f32) -> Img {
+    static MARK: std::sync::OnceLock<std::sync::Arc<RenderImage>> = std::sync::OnceLock::new();
+    let mark = MARK.get_or_init(|| {
+        let bytes = crate::assets::Assets
+            .load("brand/inloggen.png")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let mut picture = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .map(|picture| picture.into_rgba8())
+            .unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+        // GPUI draws blue first.
+        for pixel in picture.pixels_mut() {
+            pixel.0.swap(0, 2);
+        }
+        std::sync::Arc::new(RenderImage::new([image::Frame::new(picture)]))
+    });
+    img(mark.clone()).size(px(size)).flex_none()
+}
+
+pub fn brand(name: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .items_center()
         .gap(px(10.))
-        .text_size(px(20.))
+        .text_size(px(17.))
         .font_weight(FontWeight(650.))
-        .child(theme::hi(icon).size(px(20.)).text_color(theme::primary_mark()))
+        .child(brand_mark(26.))
         .child(
             div()
                 .flex()
@@ -618,6 +652,10 @@ pub fn link(id: impl Into<ElementId>, icon: Option<&str>, label: impl Into<Share
 
 /// `.vault-gate-mark`: the sign above a closed vault's screen.
 pub fn gate_mark(icon: &str) -> Div {
+    // The closed vault itself wears the app's mark; a step on the way (a key, a sheet) its own sign.
+    if icon == "square-lock-02" {
+        return div().flex().flex_none().mb(px(20.)).child(brand_mark(48.));
+    }
     div()
         .flex()
         .flex_none()

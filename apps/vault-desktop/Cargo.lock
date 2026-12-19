@@ -1662,6 +1662,7 @@ dependencies = [
  "even-vault-core",
  "getrandom 0.4.4",
  "gpui-kit",
+ "image",
  "objc2 0.6.5",
  "open",
  "rust-embed",

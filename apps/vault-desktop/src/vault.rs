@@ -988,7 +988,59 @@ pub fn day_of(iso: &str) -> Option<String> {
     Some(i18n::long_date(moment.day(), moment.month(), moment.year()))
 }
 
+/// The month of a moment the API gave, in this computer's time zone: "December 2026".
+pub fn month_of(iso: &str) -> Option<String> {
+    let moment = chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()?
+        .with_timezone(&chrono::Local);
+    Some(i18n::month_of_year(moment.month(), moment.year()))
+}
+
 // ─── What the list shows ────────────────────────────────────────────────────
+
+/// How the list is ordered, and what its groups are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    /// Last changed first, a group per month.
+    Recent,
+    /// By title, a group per first letter.
+    Name,
+}
+
+const SORT: &str = "sort";
+
+pub fn sort() -> Sort {
+    match crate::prefs::get(SORT).as_deref() {
+        Some("name") => Sort::Name,
+        _ => Sort::Recent,
+    }
+}
+
+pub fn set_sort(sort: Sort) {
+    match sort {
+        Sort::Recent => crate::prefs::remove(SORT),
+        Sort::Name => crate::prefs::set(SORT, "name"),
+    }
+}
+
+/// The group an entry is listed under, for the chosen order.
+pub fn group_of(entry: &Entry, sort: Sort) -> String {
+    match sort {
+        Sort::Recent => month_of(&entry.updated_at).unwrap_or_default().to_uppercase(),
+        Sort::Name => entry
+            .item
+            .as_ref()
+            .and_then(|item| item.title().trim().chars().next())
+            .map(|letter| {
+                if letter.is_alphabetic() {
+                    letter.to_uppercase().to_string()
+                } else {
+                    "#".to_string()
+                }
+            })
+            .unwrap_or_default(),
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {

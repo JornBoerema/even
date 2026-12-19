@@ -233,6 +233,46 @@ pub fn ring() -> Rgba {
 pub fn sidebar() -> Rgba {
     pick(0xfafafaff, 0x171717ff)
 }
+/// The colours an item's square can have: a soft fill and a dark letter on it,
+/// the same in the light and in the dark. One per item, picked from its title,
+/// so a vault is told apart at a glance and an item keeps its colour.
+const TILES: [(u32, u32); 8] = [
+    (0xffd9b8ff, 0x8a3a00ff),
+    (0xfde9a8ff, 0x735000ff),
+    (0xcdeccbff, 0x1f5f2aff),
+    (0xbfe9e4ff, 0x0f5d59ff),
+    (0xc9defcff, 0x1f4d99ff),
+    (0xdcd5fbff, 0x4a379eff),
+    (0xf9cfe0ff, 0x94285aff),
+    (0xd9dde3ff, 0x3d4756ff),
+];
+pub const TILE_GREEN: usize = 2;
+pub const TILE_VIOLET: usize = 5;
+
+/// A tile colour by its place: (fill, letter).
+pub fn tile(index: usize) -> (Rgba, Rgba) {
+    let (fill, letter) = TILES[index % TILES.len()];
+    (rgba(fill), rgba(letter))
+}
+
+/// The tile colour that belongs to a name: the same name, the same colour, on every device.
+pub fn tile_for(name: &str) -> (Rgba, Rgba) {
+    // FNV-1a over the name as it is read, so "GitHub" and "github " agree.
+    let hash = name.trim().to_lowercase().bytes().fold(0x811c9dc5u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x01000193)
+    });
+    // Stirred once more: names that start alike should not end up alike.
+    let hash = (hash ^ (hash >> 15)).wrapping_mul(0x2c1b3c6d);
+    tile((hash ^ (hash >> 12)) as usize)
+}
+
+/// The colours of the signs in the sidebar, one per kind of item.
+pub fn blue() -> Rgba {
+    pick(0x2563ebff, 0x6ea8ffff)
+}
+pub fn violet() -> Rgba {
+    pick(0x7c3aedff, 0xa78bfaff)
+}
 pub fn starred() -> Rgba {
     pick(0xd08700ff, 0xeba002ff)
 }

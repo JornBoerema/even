@@ -29,7 +29,7 @@ use crate::gate::Sheet;
 use crate::i18n::t;
 use crate::shell::Session;
 use crate::ui::{self, Variant};
-use crate::vault::{self, Entry, Vault, View};
+use crate::vault::{self, Entry, Sort, Vault, View};
 use crate::{api, clipboard, theme};
 
 pub enum VaultEvent {
@@ -47,6 +47,8 @@ pub struct VaultView {
     session: Session,
     vault: Vault,
     view: View,
+    /// How the list is ordered and grouped.
+    sort: Sort,
     /// The item shown beside the list.
     selected: Option<String>,
     search: Entity<InputState>,
@@ -69,7 +71,7 @@ pub struct VaultView {
 
 impl VaultView {
     pub fn new(session: Session, vault: Vault, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search vault", "Zoek in kluis")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search your vault", "Zoek in je kluis")));
         let subscriptions = vec![
             cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -100,6 +102,7 @@ impl VaultView {
             session,
             vault,
             view: View::All,
+            sort: vault::sort(),
             selected: None,
             search,
             editor: None,
@@ -255,7 +258,7 @@ impl VaultView {
         self.search.read(cx).value().to_string()
     }
 
-    /// The entries of the chosen view that answer the search, by title.
+    /// The entries of the chosen view that answer the search, in the chosen order.
     fn visible(&self, cx: &App) -> Vec<&Entry> {
         let query = self.query(cx);
         let mut entries: Vec<&Entry> = self
@@ -271,7 +274,20 @@ impl VaultView {
                 entry.id.clone(),
             )
         });
+        if self.sort == Sort::Recent {
+            // Stable: items changed at the same moment stay by title.
+            entries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        }
         entries
+    }
+
+    fn toggle_sort(&mut self, cx: &mut Context<Self>) {
+        self.sort = match self.sort {
+            Sort::Recent => Sort::Name,
+            Sort::Name => Sort::Recent,
+        };
+        vault::set_sort(self.sort);
+        cx.notify();
     }
 
     fn count(&self, view: View) -> usize {
@@ -505,53 +521,31 @@ impl VaultView {
     // The sidebar.
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
-        let view = cx.entity().downgrade();
-        let new_item = Button::new("new-item")
-            .primary()
-            .icon(Icon::default().path("hi/add-01.svg"))
-            .label(t("New item", "Nieuw item"))
-            .w_full()
-            .dropdown_menu(move |mut menu, _, _| {
-                for kind in [Kind::Login, Kind::Note, Kind::Card] {
-                    let view = view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(detail::kind_name(kind))
-                            .icon(Icon::default().path(format!("hi/{}.svg", detail::kind_icon(kind))))
-                            .on_click(move |_, window, cx| {
-                                let _ = view.update(cx, |view, cx| view.new_item(kind, window, cx));
-                            }),
-                    );
-                }
-                menu.min_w(px(200.))
-            });
-        let link = |id: &'static str, icon: &str, label: &'static str, view: View, cx: &mut Context<Self>| {
-            let row = ui::list_link(id, icon, label, self.view == view && self.sheet.is_none());
-            let row = if view == View::Security {
-                row
-            } else {
-                row.child(ui::list_count(self.count(view).to_string()))
+        let link =
+            |id: &'static str, icon: &str, color: Rgba, label: &'static str, view: View, cx: &mut Context<Self>| {
+                let row = ui::list_link(id, icon, color, label, self.view == view && self.sheet.is_none());
+                let row = if view == View::Security {
+                    row
+                } else {
+                    row.child(ui::list_count(self.count(view).to_string()))
+                };
+                row.on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
             };
-            row.on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
-        };
+        let group = || div().flex().flex_col().gap(px(2.));
         div().flex_none().h_full().p(px(8.)).child(
             ui::list_sidebar()
                 .h_full()
-                .pt(px(46.))
+                .gap(px(0.))
+                .pt(px(48.))
+                .px(px(10.))
+                .pb(px(10.))
+                .child(div().px(px(8.)).pb(px(14.)).child(ui::brand("Even inloggen")))
                 .child(
-                    div()
-                        .px(px(6.))
-                        .pb(px(10.))
-                        .child(ui::brand("square-lock-02", "Even inloggen")),
-                )
-                .child(div().pb(px(8.)).child(new_item))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
+                    group()
                         .child(link(
                             "view-all",
                             "grid-view",
+                            theme::primary_mark(),
                             t("All items", "Alle items"),
                             View::All,
                             cx,
@@ -559,13 +553,19 @@ impl VaultView {
                         .child(link(
                             "view-favorites",
                             "star",
+                            theme::starred(),
                             t("Favorites", "Favorieten"),
                             View::Favorites,
                             cx,
-                        ))
+                        )),
+                )
+                .child(ui::section_label(t("CATEGORIES", "CATEGORIEËN")))
+                .child(
+                    group()
                         .child(link(
                             "view-logins",
                             "login-03",
+                            theme::blue(),
                             t("Logins", "Logins"),
                             View::Kind(Kind::Login),
                             cx,
@@ -573,6 +573,7 @@ impl VaultView {
                         .child(link(
                             "view-notes",
                             "note-01",
+                            theme::violet(),
                             t("Secure notes", "Veilige notities"),
                             View::Kind(Kind::Note),
                             cx,
@@ -580,29 +581,41 @@ impl VaultView {
                         .child(link(
                             "view-cards",
                             "credit-card",
+                            theme::success(),
                             t("Cards", "Kaarten"),
                             View::Kind(Kind::Card),
                             cx,
-                        ))
-                        .child(link("view-bin", "delete-02", t("Bin", "Prullenbak"), View::Bin, cx)),
+                        )),
                 )
                 .child(div().flex_1())
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
+                    group()
+                        .child(link(
+                            "view-bin",
+                            "delete-02",
+                            theme::muted(),
+                            t("Bin", "Prullenbak"),
+                            View::Bin,
+                            cx,
+                        ))
                         .child(link(
                             "view-security",
                             "security-check",
+                            theme::muted(),
                             t("Security", "Beveiliging"),
                             View::Security,
                             cx,
                         ))
                         .child(
-                            ui::list_link("lock", "square-lock-02", t("Lock vault", "Kluis vergrendelen"), false)
-                                .child(ui::kbd("⌘L"))
-                                .on_click(cx.listener(|this, _, _, cx| this.lock(cx))),
+                            ui::list_link(
+                                "lock",
+                                "square-lock-02",
+                                theme::muted(),
+                                t("Lock vault", "Kluis vergrendelen"),
+                                false,
+                            )
+                            .child(ui::kbd("⌘L"))
+                            .on_click(cx.listener(|this, _, _, cx| this.lock(cx))),
                         ),
                 )
                 .child(
@@ -610,6 +623,7 @@ impl VaultView {
                         .flex()
                         .items_center()
                         .gap(px(6.))
+                        .mt(px(8.))
                         .pt(px(8.))
                         .pl(px(10.))
                         .border_t_1()
@@ -632,6 +646,52 @@ impl VaultView {
         )
     }
 
+    // The bar above the list and the item: looking for one, and making one.
+
+    fn render_top_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let view = cx.entity().downgrade();
+        let new_item = Button::new("new-item")
+            .primary()
+            .icon(Icon::default().path("hi/add-01.svg"))
+            .label(t("New item", "Nieuw item"))
+            .dropdown_menu(move |mut menu, _, _| {
+                for kind in [Kind::Login, Kind::Note, Kind::Card] {
+                    let view = view.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new(detail::kind_name(kind))
+                            .icon(Icon::default().path(format!("hi/{}.svg", detail::kind_icon(kind))))
+                            .on_click(move |_, window, cx| {
+                                let _ = view.update(cx, |view, cx| view.new_item(kind, window, cx));
+                            }),
+                    );
+                }
+                menu.min_w(px(200.))
+            });
+        let focused = self.search.read(cx).focus_handle(cx).is_focused(window);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(12.))
+            .h(px(56.))
+            .pl(px(8.))
+            .pr(px(16.))
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                div().flex_1().min_w_0().max_w(px(520.)).child(
+                    ui::field_shell(focused).h(px(34.)).child(
+                        Input::new(&self.search)
+                            .appearance(false)
+                            .cleanable(true)
+                            .prefix(theme::hi("search-01").text_color(theme::muted())),
+                    ),
+                ),
+            )
+            .child(div().flex_1())
+            .child(new_item)
+    }
+
     // The list.
 
     fn view_name(&self) -> &'static str {
@@ -646,48 +706,83 @@ impl VaultView {
         }
     }
 
-    fn render_list(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn render_list(&self, cx: &mut Context<Self>) -> Div {
         let entries = self.visible(cx);
         let searching = !self.query(cx).trim().is_empty();
-        let focused = self.search.read(cx).focus_handle(cx).is_focused(window);
-        let rows: Vec<AnyElement> = entries
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
-                let item = entry.item.as_ref();
-                let id = entry.id.clone();
-                let selected = self.selected.as_deref() == Some(entry.id.as_str()) && self.editor.is_none();
-                let subtitle = item.map(vault::subtitle).unwrap_or_default();
-                ui::list_row(("item", index), selected)
-                    .min_h(px(52.))
+        let count = entries.len();
+        let mut rows: Vec<AnyElement> = Vec::with_capacity(count * 2);
+        let mut group = None;
+        for (index, entry) in entries.iter().enumerate() {
+            // A word above each month, or each letter: where one group ends and the next starts.
+            let name = vault::group_of(entry, self.sort);
+            if group.as_ref() != Some(&name) {
+                if !name.is_empty() {
+                    rows.push(ui::section_label(name.clone()).into_any_element());
+                }
+                group = Some(name);
+            }
+            let item = entry.item.as_ref();
+            let id = entry.id.clone();
+            let selected = self.selected.as_deref() == Some(entry.id.as_str()) && self.editor.is_none();
+            let subtitle = item.map(vault::subtitle).unwrap_or_default();
+            rows.push(
+                div()
+                    .id(("item", index))
+                    .flex()
+                    .flex_none()
+                    .items_center()
                     .gap(px(12.))
-                    .child(detail::avatar(item, 32.))
+                    .w_full()
+                    .min_h(px(56.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(theme::RADIUS)
+                    .cursor_pointer()
+                    // The chosen item is the one filled row on the screen.
+                    .when(selected, |el| {
+                        el.bg(theme::primary()).text_color(theme::primary_foreground())
+                    })
+                    .when(!selected, |el| el.hover(|el| el.bg(theme::muted_bg())))
+                    .child(detail::avatar(item, 36.))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().child(detail::title_of(item)))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(detail::title_of(item)),
+                            )
                             .when(!subtitle.is_empty(), |el| {
                                 el.child(
                                     div()
                                         .truncate()
                                         .text_size(px(12.5))
-                                        .font_weight(FontWeight::NORMAL)
-                                        .text_color(theme::muted())
+                                        .text_color(if selected {
+                                            theme::with_alpha(theme::primary_foreground(), 0.8)
+                                        } else {
+                                            theme::muted()
+                                        })
                                         .child(subtitle),
                                 )
                             }),
                     )
                     .when(item.is_some_and(VaultItem::favorite), |el| {
-                        el.child(theme::hi("star").size(px(14.)).text_color(theme::starred()))
+                        el.child(theme::hi("star").size(px(14.)).text_color(if selected {
+                            theme::primary_foreground()
+                        } else {
+                            theme::starred()
+                        }))
                     })
                     .on_click(cx.listener(move |this, _, _, cx| this.select(&id, cx)))
-                    .into_any_element()
-            })
-            .collect();
-        let empty = rows.is_empty().then(|| {
+                    .into_any_element(),
+            );
+        }
+        let empty = (count == 0).then(|| {
             let (title, body) = if searching {
                 (t("Nothing found", "Niets gevonden"), "")
             } else if self.view == View::Bin {
@@ -720,22 +815,40 @@ impl VaultView {
                     el.child(div().text_size(px(13.)).text_color(theme::muted()).child(body))
                 })
         });
+        let (sort_icon, sort_tip) = match self.sort {
+            Sort::Recent => (
+                "clock-01",
+                t(
+                    "Last changed first. Click to sort by name.",
+                    "Laatst gewijzigd eerst. Klik om op naam te sorteren.",
+                ),
+            ),
+            Sort::Name => (
+                "sorting-az-01",
+                t(
+                    "By name. Click to sort by last changed.",
+                    "Op naam. Klik om op laatst gewijzigd te sorteren.",
+                ),
+            ),
+        };
         div()
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(320.))
+            .w(px(332.))
             .h_full()
             .border_r_1()
             .border_color(theme::border())
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .px(px(16.))
-                    .pt(px(20.))
-                    .pb(px(10.))
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .pl(px(18.))
+                    .pr(px(10.))
+                    .pt(px(14.))
+                    .pb(px(2.))
                     .child(
                         div()
                             .text_size(px(16.))
@@ -743,12 +856,16 @@ impl VaultView {
                             .child(self.view_name()),
                     )
                     .child(
-                        ui::field_shell(focused).child(
-                            Input::new(&self.search)
-                                .appearance(false)
-                                .cleanable(true)
-                                .prefix(theme::hi("search-01").text_color(theme::muted())),
-                        ),
+                        div()
+                            .flex_1()
+                            .text_size(px(13.))
+                            .text_color(theme::faint())
+                            .child(count.to_string()),
+                    )
+                    .child(
+                        ui::icon_button("sort", sort_icon)
+                            .tooltip(ui::tip(sort_tip))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_sort(cx))),
                     ),
             )
             .child(
@@ -836,11 +953,19 @@ impl Render for VaultView {
             View::Security => self.render_security(window, cx).into_any_element(),
             _ => div()
                 .flex()
+                .flex_col()
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .child(self.render_list(window, cx))
-                .child(div().flex_1().min_w_0().h_full().child(self.render_detail(cx)))
+                .child(self.render_top_bar(window, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .child(self.render_list(cx))
+                        .child(div().flex_1().min_w_0().h_full().child(self.render_detail(cx))),
+                )
                 .into_any_element(),
         };
         root.child(self.render_sidebar(cx))

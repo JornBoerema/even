@@ -30,6 +30,8 @@ zeroize = "1"
 dirs = "6"
 # The icons and fonts under assets/, built into the binary.
 rust-embed = { version = "8", features = ["include-exclude"] }
+# Reads the brand mark's picture (assets/brand/inloggen.png); GPUI draws it.
+image = { version = "0.25", default-features = false, features = ["png"] }
 # The computer's language, until the person picks one.
 sys-locale = "0.3"
 

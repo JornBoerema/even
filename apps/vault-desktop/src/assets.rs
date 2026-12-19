@@ -11,6 +11,7 @@ use rust_embed::RustEmbed;
 #[folder = "assets"]
 #[include = "hi/*.svg"]
 #[include = "brand/*.svg"]
+#[include = "brand/*.png"]
 #[include = "fonts/*.ttf"]
 struct Files;
 
