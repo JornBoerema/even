@@ -60,6 +60,8 @@ struct State {
     even_unlocked: bool,
     /// Whether the Even session is still there: signing out ends it.
     even_gone: bool,
+    /// An API from before the vault's own lock: no door, and a lock's new parts are dropped unseen.
+    older: bool,
     /// The vault sessions: token, and whether it proved the master password.
     sessions: BTreeMap<String, bool>,
     items: BTreeMap<String, Value>,
@@ -441,7 +443,7 @@ impl State {
             return missing();
         };
         let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
-        if method == "POST" {
+        if method == "POST" && !self.older {
             if let Some(answer) = self.door(&parts, &body) {
                 return answer;
             }
@@ -548,6 +550,21 @@ impl FakeApi {
     /// Ends every vault session, as a device left unused for months finds.
     pub fn expire_sessions(&self) {
         self.state.lock().expect("the state").sessions.clear();
+    }
+
+    /// Every request that came in, as "METHOD path".
+    pub fn asked(&self) -> Vec<String> {
+        let state = self.state.lock().expect("the state");
+        state
+            .seen
+            .iter()
+            .map(|(method, path, _)| format!("{method} {path}"))
+            .collect()
+    }
+
+    /// Makes this the API from before the vault's own lock, as a release behind the app is.
+    pub fn be_older(&self) {
+        self.state.lock().expect("the state").older = true;
     }
 
     /// Signs in to Even once more, after the app ended its own session there.
@@ -911,6 +928,43 @@ mod tests {
         // A new device signs in at the door; the same master password as before.
         let there = vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false).unwrap();
         assert_eq!(title_of(&there.vault, &id), "GitHub");
+    }
+
+    /// An older API would keep the new lock without its secret key, and nothing would open
+    /// the vault again: the app has to stop before it sends one.
+    #[test]
+    fn changes_nothing_when_the_api_is_from_before_the_own_lock() {
+        let api = FakeApi::start();
+        api.be_older();
+        let door = door(&api);
+        let kept = RefCell::new(false);
+        let keep = |_: &SecretKey| *kept.borrow_mut() = true;
+
+        // No vault yet: none is made.
+        assert!(matches!(
+            vault::setup(&even(&api), &door, &user(), PASSWORD, false, keep),
+            Err(Error::NotReady)
+        ));
+        assert!(vault::account(&even(&api)).unwrap().kdf.is_none());
+
+        // An older vault: its lock stays as it was, with the right master password and with the recovery key.
+        let recovery_key = older_vault(&api);
+        let kdf = vault::account(&even(&api)).unwrap().kdf.unwrap();
+        assert!(matches!(
+            vault::move_in(&even(&api), &door, &user(), &kdf, PASSWORD, false, keep),
+            Err(Error::NotReady)
+        ));
+        assert!(matches!(
+            vault::recover_in(&even(&api), &door, &user(), &recovery_key, NEXT_PASSWORD, false, keep),
+            Err(Error::NotReady)
+        ));
+        assert!(!*kept.borrow());
+        assert!(!api.even_session_ended());
+        // Only questions went out: who the vault is of, and whether the API has a door.
+        let asked = api.asked();
+        assert!(asked
+            .iter()
+            .all(|request| { request == "GET /api/vault/account" || request == "POST /api/vault/sign-in/start" }));
     }
 
     #[test]

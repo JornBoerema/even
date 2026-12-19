@@ -37,6 +37,8 @@ pub enum Error {
     WrongKey,
     /// This vault has its own lock already: it opens with its secret key, not through Even.
     Moved,
+    /// The API is older than this app: it knows nothing of a vault's own lock yet.
+    NotReady,
     /// Another device changed this item first; the newer one is shown now.
     Conflict,
     /// The API wants the master password proven again.
@@ -68,6 +70,10 @@ impl std::fmt::Display for Error {
             Error::Moved => f.write_str(t(
                 "This vault has its own lock already. Sign in with your e-mail address, your secret key and your master password.",
                 "Deze kluis heeft al een eigen slot. Log in met je e-mailadres, je geheime sleutel en je hoofdwachtwoord.",
+            )),
+            Error::NotReady => f.write_str(t(
+                "Even's servers don't know this version of Even inloggen yet, so nothing was changed. Try again after the next update of Even.",
+                "De servers van Even kennen deze versie van Even inloggen nog niet, dus er is niets gewijzigd. Probeer het opnieuw na de volgende update van Even.",
             )),
             Error::Locked => f.write_str(t("Your vault is locked.", "Je kluis is op slot.")),
             Error::TooLong => f.write_str(t("There is too much in this item to save it.", "Er staat te veel in dit item om het op te slaan.")),
@@ -279,6 +285,20 @@ fn start(door: &Client, email: &str) -> Result<KdfParams, Error> {
     Ok(start.kdf)
 }
 
+/// Whether the API knows a vault's own lock. Asked before a lock is made or
+/// replaced: an API from before it would take the new lock in, drop the parts it
+/// does not know (the secret key, and that the lock needs one) and keep a lock
+/// that nothing opens any more. An older API has no door, so it asks who is there.
+fn ready(door: &Client, email: &str) -> Result<(), Error> {
+    match start(door, &tidy(email)) {
+        Ok(_) => Ok(()),
+        Err(Error::Damaged) => Err(Error::NotReady),
+        Err(Error::Api(api::Error::SignedOut)) => Err(Error::NotReady),
+        Err(Error::Api(error)) if matches!(error.status(), Some(403..=405)) => Err(Error::NotReady),
+        Err(error) => Err(error),
+    }
+}
+
 /// Proves the lock at the door: the answer is a vault session for this device.
 fn prove(door: &Client, email: &str, auth_key: &str) -> Result<SignedIn, Error> {
     Ok(api::parse(
@@ -475,6 +495,7 @@ pub fn setup(
     keep_proof: bool,
     keep: impl Fn(&SecretKey),
 ) -> Result<(Opened, Zeroizing<String>), Error> {
+    ready(door, &user.email)?;
     let secret_key = new_secret_key();
     let account = keys::create_account(&user.id, password, Some(&secret_key)).map_err(|_| Error::Damaged)?;
     let vault_id = uuid::Uuid::new_v4().to_string();
@@ -520,6 +541,7 @@ pub fn move_in(
     if kdf.own_lock() {
         return Err(Error::Moved);
     }
+    ready(door, &user.email)?;
     let derived = keys::derive_from_password(password, kdf, None).map_err(|_| Error::Damaged)?;
     let proof = Proof {
         by: "password",
@@ -566,6 +588,7 @@ pub fn recover_in(
     keep_proof: bool,
     keep: impl Fn(&SecretKey),
 ) -> Result<(Opened, Zeroizing<String>), Error> {
+    ready(door, &user.email)?;
     let secret = parse_recovery_key(recovery_key).ok_or(Error::WrongKey)?;
     let derived = keys::derive_from_recovery(&secret);
     let proof = Proof {
