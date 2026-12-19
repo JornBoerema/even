@@ -58,6 +58,10 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 - Heeft de extensie net op verzoek het wachtwoord ingevuld, dan vult ze de code op de volgende stap vanzelf in: één keer, binnen drie minuten, in hetzelfde tabblad en alleen op de site van die login.
 - Een pagina krijgt alleen de code, nooit het geheim.
 
+## Installatiescherm
+
+`scripts/disk-image.mjs` maakt de dmg met de achtergrond en indeling uit `assets/dmg`. Wijzig je `background.svg` of `scripts/dmg-look.py`, draai dan `sh scripts/dmg-look.sh` en commit wat dat maakt. De app moet `Even inloggen.app` blijven heten: de indeling kijkt naar die naam.
+
 ## Soorten items
 
 Login, wachtwoord, veilige notitie, kaart, API-gegevens en database. De soorten staan in `core/src/items.rs` en `packages/vault-core/src/items.ts` en moeten gelijk blijven. Wachtwoord, API-gegevens en database komen in de zijbalk zodra er een is. De extensie toont en kopieert ze. Invullen doet ze alleen logins.

@@ -10,10 +10,11 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { makeDiskImage } from "./disk-image.mjs"
 import { signUpdate, version } from "./release-files.mjs"
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)))
@@ -86,12 +87,8 @@ try {
   if (!trial) notarize()
 
   // What a person installs from: the app, and where to drag it.
-  const disk = join(temporary, "disk")
-  mkdirSync(disk)
-  run("ditto", [app, join(disk, APP)])
-  symlinkSync("/Applications", join(disk, "Applications"))
   const image = join(out, `${name}.dmg`)
-  run("hdiutil", ["create", "-quiet", "-ov", "-volname", "Even inloggen", "-srcfolder", disk, "-format", "UDZO", image])
+  makeDiskImage(app, image)
   if (!trial) run("codesign", ["--timestamp", "-s", identity, image])
 
   // What a running app takes: only files and folders, without the Mac's own "._" ones.

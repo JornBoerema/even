@@ -1,0 +1,11 @@
+<!-- What the installer's window shows behind the app and the Applications folder, 660 by 400.
+     scripts/dmg-look.sh turns it into background.tiff, with a sharp one for Retina. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 400" width="660" height="400">
+  <rect width="660" height="400" fill="#fffdf8"/>
+  <rect width="660" height="6" fill="#f07a2b"/>
+  <text x="330" y="66" text-anchor="middle" font-family="Inter" font-size="26" font-weight="700" letter-spacing="-0.6" fill="#17140f">Even inloggen<tspan fill="#f07a2b">.</tspan></text>
+  <g fill="none" stroke="#f07a2b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M286 200H372"/>
+    <path d="M350 178L372 200L350 222"/>
+  </g>
+</svg>
