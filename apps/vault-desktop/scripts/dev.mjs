@@ -6,6 +6,8 @@
 // With --watch every saved change is built, and the app starts again once that
 // build is good; until then the one that runs stays open. Quitting the app
 // stops everything.
+//   node apps/vault-desktop/scripts/dev.mjs --demo [screen]
+// The same as --watch, with made-up content: no API, no web app, no password.
 // With EVEN_API_URL set the app talks there and nothing is started.
 import { spawn } from "node:child_process"
 import { watch } from "node:fs"
@@ -135,15 +137,28 @@ async function watching(args) {
 }
 
 const args = process.argv.slice(2)
-const watches = args[0] === "--watch"
+const demo = args[0] === "--demo"
+const watches = demo || args[0] === "--watch"
 if (watches) args.shift()
+if (demo) {
+  // The names src/shell.rs (before the vault is open) and src/vault_view/mod.rs (in it) know.
+  const gates = "signin browser waiting loading failed setup move startover unlock recover sheet forget".split(" ")
+  const views = "item edit new add generator bin delete settings appearance security renew key lock".split(" ")
+  const screen = args.shift() ?? "item"
+  if (!gates.includes(screen) && !views.includes(screen)) {
+    console.error(`No demo screen "${screen}". In the vault: ${views.join(", ")}. Before it: ${gates.join(", ")}.`)
+    process.exit(1)
+  }
+  process.env.EVEN_DEMO = gates.includes(screen) ? screen : "open"
+  process.env.EVEN_DEMO_VIEW = screen
+}
 
 let code = 1
 // Until the app has the signals, stopping takes along what was started.
 const early = () => (stop(), process.exit(1))
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, early)
 try {
-  if (!process.env.EVEN_API_URL) {
+  if (!demo && !process.env.EVEN_API_URL) {
     await start("API", "@even/api", 4000)
     await start("Web app", "@even/app-web", 3007)
   }

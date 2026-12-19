@@ -62,6 +62,7 @@ Voer deze commando's uit in de hoofdmap van de repository. Rust en, op macOS, de
 | --- | --- |
 | `pnpm dev:inloggen` | De ontwikkelversie starten, met de lokale API en webapp erbij als die nog niet draaien |
 | `pnpm dev:inloggen:watch` | Hetzelfde, maar na elke opgeslagen wijziging bouwt en herstart de app vanzelf. Mislukt de build, dan blijft de draaiende app open. Na een herstart is de kluis op slot |
+| `pnpm demo:inloggen [scherm]` | Als `dev:inloggen:watch`, maar met verzonnen inhoud: zonder API, webapp of wachtwoord. Zonder naam opent het eerste item; een onbekende naam toont de lijst met schermen |
 | `pnpm test:inloggen` | Alle tests van de app en van `core/` draaien |
 | `pnpm test:inloggen:api` | De app tegen de echte API testen, met een wegwerpdatabase (Docker of een lokale Postgres met pgvector) |
 | `pnpm bundle:inloggen` | Een lokaal ondertekende Mac-app maken in `apps/vault-desktop/target/bundle/Even inloggen.app` |
