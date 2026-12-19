@@ -398,34 +398,35 @@ impl VaultView {
         let favorite = entry.item.as_ref().is_some_and(VaultItem::favorite);
         let readable = entry.item.is_some();
         let (star, edit, trash) = (id.clone(), id.clone(), id);
-        row.when(readable, |el| {
-            el.child(
-                ui::icon_button_outline(
-                    "favorite",
-                    "star",
-                    if favorite {
-                        theme::starred()
+        // The same quiet signs as on the lines of the card below, in the same columns:
+        // in by the card's edge and padding.
+        row.gap(px(2.))
+            .mr(px(17.))
+            .when(readable, |el| {
+                el.child(
+                    ui::icon_button_in(
+                        "favorite",
+                        "star",
+                        if favorite { theme::starred() } else { theme::muted() },
+                    )
+                    .tooltip(ui::tip(if favorite {
+                        t("Remove from favorites", "Uit favorieten halen")
                     } else {
-                        theme::foreground()
-                    },
+                        t("Add to favorites", "Aan favorieten toevoegen")
+                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.toggle_favorite(&star, window, cx))),
                 )
-                .tooltip(ui::tip(if favorite {
-                    t("Remove from favorites", "Uit favorieten halen")
-                } else {
-                    t("Add to favorites", "Aan favorieten toevoegen")
-                }))
-                .on_click(cx.listener(move |this, _, window, cx| this.toggle_favorite(&star, window, cx))),
-            )
+                .child(
+                    ui::icon_button("edit", "pencil-edit-02")
+                        .tooltip(ui::tip(t("Edit", "Bewerken")))
+                        .on_click(cx.listener(move |this, _, window, cx| this.edit(&edit, window, cx))),
+                )
+            })
             .child(
-                ui::button_with_icon("edit", "pencil-edit-02", t("Edit", "Bewerken"), Variant::Outline)
-                    .on_click(cx.listener(move |this, _, window, cx| this.edit(&edit, window, cx))),
+                ui::icon_button("trash", "delete-02")
+                    .tooltip(ui::tip(t("Move to bin", "Naar prullenbak")))
+                    .on_click(cx.listener(move |this, _, window, cx| this.trash(&trash, window, cx))),
             )
-        })
-        .child(
-            ui::icon_button_outline("trash", "delete-02", theme::foreground())
-                .tooltip(ui::tip(t("Move to bin", "Naar prullenbak")))
-                .on_click(cx.listener(move |this, _, window, cx| this.trash(&trash, window, cx))),
-        )
     }
 
     fn render_entry(&self, entry: &Entry, cx: &mut Context<Self>) -> Stateful<Div> {

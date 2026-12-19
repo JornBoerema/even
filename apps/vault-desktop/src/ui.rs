@@ -62,11 +62,10 @@ pub fn icon_button(id: impl Into<ElementId>, icon: &str) -> Stateful<Div> {
         .child(theme::hi(icon).text_color(theme::muted()))
 }
 
-/// A square button with only a sign, to stand in one row with [`button`]s: as
-/// tall, with the same edge. `color` is the sign's (a starred favourite).
-pub fn icon_button_outline(id: impl Into<ElementId>, icon: &str, color: Rgba) -> Stateful<Div> {
-    button_base(id, Variant::Outline)
-        .size(px(32.))
+/// As [`icon_button`], with the sign in a colour of its own (a starred favourite).
+pub fn icon_button_in(id: impl Into<ElementId>, icon: &str, color: Rgba) -> Stateful<Div> {
+    button_base(id, Variant::Ghost)
+        .size(px(28.))
         .child(theme::hi(icon).text_color(color))
 }
 
