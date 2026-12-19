@@ -73,7 +73,7 @@ fn branch_of(version: u8, key: &[u8], purpose: &str) -> Key {
     out
 }
 
-fn branch(key: &[u8], purpose: &str) -> Key {
+pub(crate) fn branch(key: &[u8], purpose: &str) -> Key {
     branch_of(1, key, purpose)
 }
 

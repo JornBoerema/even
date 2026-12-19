@@ -82,6 +82,24 @@ export const saveItemSchema = z.object({
   data: sealed(MAX_ITEM_LENGTH),
 })
 
+/** How long a share link works, in hours: an hour, a day or a week. */
+export const SHARE_HOURS = [1, 24, 168] as const
+
+/** A login shared by a link (share.ts). The link's secret is not in here, only what is made from it. */
+export const createShareSchema = z.object({
+  id,
+  vaultId: id,
+  /** Proves that someone has the whole link. */
+  authKey: key,
+  /** The copy that is shared, sealed under the link's key. */
+  data: sealed(MAX_ITEM_LENGTH),
+  /** Which item it is a copy of, sealed under the vault's key: for the list of links of who shared it. */
+  about: sealed(2000),
+  hours: z.literal(SHARE_HOURS),
+  once: z.boolean(),
+})
+export const openShareSchema = z.object({ authKey: key })
+
 export type Setup = z.infer<typeof setupSchema>
 
 /** What the API answers. */
@@ -102,6 +120,21 @@ export type SignInStart = { kdf: z.infer<typeof kdfSchema> }
 
 /** Signed in through the vault's own lock: a token for this device, and the open answer. */
 export type SignedIn = Unlocked & { token: string; user: { id: string; email: string } }
+
+/** A share link, as who made it sees it. The link itself can't be shown again. */
+export type SharedLink = {
+  id: string
+  vaultId: string
+  about: string
+  once: boolean
+  opens: number
+  openedAt: string | null
+  createdAt: string
+  expiresAt: string
+}
+
+/** What opening a share link answers. */
+export type OpenedShare = { data: string; once: boolean; expiresAt: string }
 
 export type SealedItem = {
   id: string

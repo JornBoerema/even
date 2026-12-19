@@ -38,6 +38,10 @@ const PUBLIC = /^\/(todo|notes)\/(shared|invite|login|signup)(\/|$)/
 /** A booking link, and an appointment made through one: for whoever was sent the link. */
 const BOOKING = /^\/(book|booking)\/[^/]+\/?$/
 
+/** A login shared from Even inloggen, for whoever has the link. Loaded only there: it takes the link's secret as it loads. */
+const SharePage = lazy(() => import("@even/vault-web/share").then((module) => ({ default: module.SharePage })))
+const SHARE = /^\/share\/[^/]+\/?$/
+
 /** The apps with a session; without one, the account site, which sends people back here. */
 function Gate() {
   const { data, isPending, error } = authClient.useSession()
@@ -123,6 +127,13 @@ export function App() {
     )
   // Signing in and the account have pages of their own, with or without a session.
   if (ACCOUNT_PATHS.test(window.location.pathname)) return <Account />
+  if (SHARE.test(window.location.pathname))
+    return (
+      <Suspense>
+        <SharePage />
+        <HideSplash />
+      </Suspense>
+    )
   if (BOOKING.test(window.location.pathname))
     return (
       <>

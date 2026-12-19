@@ -37,6 +37,7 @@ model User {
   passkeys               Passkey[]
   vaultAccount           VaultAccount?
   vaultSessions          VaultSession[]
+  vaultShares VaultShare[]
   vaultMembers           VaultMember[]
   lists                  List[]
   members                Member[]
@@ -1310,6 +1311,7 @@ model Vault {
   id        String        @id
   members   VaultMember[]
   items     VaultItem[]
+  shares    VaultShare[]
   createdAt DateTime      @default(now()) @map("created_at")
 
   @@map("vault")
@@ -1347,6 +1349,31 @@ model VaultItem {
 
   @@index([vaultId], map: "vault_item_vault_idx")
   @@map("vault_item")
+}
+
+/// A login shared by a link: a sealed copy for whoever has the whole link. The key is in the link, after the #, and never comes here.
+model VaultShare {
+  id        String    @id
+  /// Who shared it.
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vaultId   String    @map("vault_id")
+  vault     Vault     @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the auth key, which proves that someone has the whole link.
+  authHash  String    @map("auth_hash")
+  /// The shared copy, sealed; emptied once a link that works once was opened.
+  data      String
+  /// Which item it is a copy of, sealed under the vault's key.
+  about     String
+  once      Boolean
+  opens     Int       @default(0)
+  openedAt  DateTime? @map("opened_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  expiresAt DateTime  @map("expires_at")
+
+  @@index([userId], map: "vault_share_user_idx")
+  @@index([expiresAt], map: "vault_share_expires_idx")
+  @@map("vault_share")
 }
 
 /// A device signed in to a vault's own lock: e-mail address, master password and secret key,

@@ -65,6 +65,7 @@ struct State {
     /// The vault sessions: token, and whether it proved the master password.
     sessions: BTreeMap<String, bool>,
     items: BTreeMap<String, Value>,
+    shares: BTreeMap<String, Value>,
     /// Counts changes, so every item gets a time of its own.
     clock: u32,
     /// Every request that came in: the method, the path and the body as it was sent.
@@ -435,6 +436,28 @@ impl State {
                     missing()
                 }
             }
+            ("GET", ["shares"]) => (200, json!({ "shares": self.shares.values().collect::<Vec<_>>() })),
+            ("POST", ["shares"]) => {
+                let (Some(id), Some(vault_id), Some(about), Some(_), Some(_)) = (
+                    text(&body, &["id"]),
+                    text(&body, &["vaultId"]),
+                    text(&body, &["about"]),
+                    text(&body, &["data"]),
+                    text(&body, &["authKey"]),
+                ) else {
+                    return invalid();
+                };
+                let share = json!({
+                    "id": id, "vaultId": vault_id, "about": about, "once": body["once"], "opens": 0,
+                    "openedAt": null, "createdAt": self.now(), "expiresAt": "2126-12-20T10:00:00.000Z",
+                });
+                self.shares.insert(id, share.clone());
+                (201, json!({ "share": share }))
+            }
+            ("DELETE", ["shares", id]) => match self.shares.remove(*id) {
+                Some(_) => (200, json!({ "ok": true })),
+                None => missing(),
+            },
             _ => missing(),
         }
     }
@@ -621,15 +644,17 @@ impl FakeApi {
 mod tests {
     use std::cell::RefCell;
 
-    use even_vault_core::bytes::to_base64;
+    use even_vault_core::bytes::{to_base64, to_base64url};
     use even_vault_core::items::{Login, VaultItem};
     use even_vault_core::keys;
     use even_vault_core::recovery::parse_recovery_key;
     use even_vault_core::secret::{format_secret_key, new_secret_key, parse_secret_key, SecretKey};
+    use even_vault_core::share::{read_share_link, Along};
 
     use super::{FakeApi, EMAIL, EVEN_TOKEN, USER};
     use crate::api::{self, Client, User};
     use crate::link::Link;
+    use crate::share::{self, Choices};
     use crate::vault::{self, Error, Opened, Remote, Vault};
 
     const PASSWORD: &str = "correct horse battery staple";
@@ -856,14 +881,39 @@ mod tests {
         // A device that signs out is forgotten by the API; with its secret key it can sign in again.
         vault::sign_out(&there);
         assert!(matches!(vault::items(&there), Err(Error::Api(api::Error::SignedOut))));
-        assert_eq!(
-            vault::sign_in(&door, EMAIL, &secret_key, LAST_PASSWORD, false)
-                .unwrap()
-                .vault
-                .entries
-                .len(),
-            1
-        );
+        let Opened {
+            remote: sharer,
+            vault: shared,
+            ..
+        } = vault::sign_in(&door, EMAIL, &secret_key, LAST_PASSWORD, false).unwrap();
+        assert_eq!(shared.entries.len(), 1);
+        let id = shared.entries[0].id.clone();
+
+        // A login shared by a link: whoever has the link opens the copy, the API can't.
+        let entry = shared.entry(&id).unwrap().clone();
+        let mut with_code = Login::default();
+        with_code.title = "GitHub".into();
+        with_code.password = SECRET.into();
+        with_code.totp = "JBSWY3DPEHPK3PXP".into();
+        let choices = Choices {
+            hours: 24,
+            once: true,
+            along: Along::default(),
+        };
+        let (pending, url) = shared
+            .prepare_share(&entry, &with_code, &choices, "https://example.nl")
+            .unwrap();
+        let made = share::send(&sharer, &pending).unwrap();
+        let (share_id, secret) = read_share_link(&url).unwrap();
+        assert_eq!(made.id, share_id);
+        let links = share::list(&sharer).unwrap();
+        assert_eq!(shared.shares_of(&id, links.clone()).len(), 1);
+        assert!(shared.shares_of("another item", links).is_empty());
+        share::stop(&sharer, &share_id).unwrap();
+        // Stopped already, here or elsewhere: no error.
+        share::stop(&sharer, &share_id).unwrap();
+        assert!(share::list(&sharer).unwrap().is_empty());
+        let url_secret = to_base64url(secret.as_slice());
 
         // Nothing readable ever left this device: not a password, a title, a user name or a key.
         let sent = api.everything_sent();
@@ -880,6 +930,8 @@ mod tests {
             newest.as_str(),
             secret_key_text.as_str(),
             &to_base64(secret_key.as_slice()),
+            url_secret.as_str(),
+            &to_base64(secret.as_slice()),
         ] {
             assert!(!sent.contains(secret), "{secret:?} was sent to the API");
         }

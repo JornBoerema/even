@@ -21,6 +21,9 @@ use even_vault_core::keys::{
 };
 use even_vault_core::recovery::parse_recovery_key;
 use even_vault_core::secret::{format_secret_key, new_secret_key, parse_secret_key};
+use even_vault_core::share::{
+    derive_from_share, new_share_secret, open_share, read_share_link, seal_share, share_link,
+};
 use even_vault_core::wire::KdfParams;
 use serde_json::{json, Value};
 
@@ -136,6 +139,13 @@ fn opens_a_vault_the_web_made() {
         // Everything the web wrote is read, and written again the same.
         assert_eq!(serde_json::to_value(&item).unwrap(), entry["item"]);
     }
+
+    // A login shared by a link.
+    let (id, secret) = read_share_link(text(&made, &["share", "link"])).unwrap();
+    let keys = derive_from_share(&secret);
+    assert_eq!(to_base64(keys.auth_key.as_slice()), text(&made, &["share", "authKey"]));
+    let item = open_share(&keys.key, &id, text(&made, &["share", "sealed"])).unwrap();
+    assert_eq!(serde_json::to_value(&item).unwrap(), items[0]["item"]);
 }
 
 fn items() -> Vec<VaultItem> {
@@ -209,6 +219,14 @@ fn writes_a_vault_for_the_web_tests_to_open() {
             })
         })
         .collect();
+    let share_id = "3d3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4";
+    let secret = new_share_secret();
+    let keys = derive_from_share(&secret);
+    let share = json!({
+        "link": share_link("https://example.nl", share_id, &secret).as_str(),
+        "authKey": to_base64(keys.auth_key.as_slice()),
+        "sealed": seal_share(&keys.key, share_id, &self::items()[0]).unwrap(),
+    });
     let fixture_json = json!({
         "userId": user,
         "password": password,
@@ -223,6 +241,7 @@ fn writes_a_vault_for_the_web_tests_to_open() {
         "wrappedVaultKey": made.wrapped_key,
         "vaultKey": to_base64(made.vault_key.as_slice()),
         "items": items,
+        "share": share,
     });
     let mut text = serde_json::to_string_pretty(&fixture_json).unwrap();
     text.push('\n');

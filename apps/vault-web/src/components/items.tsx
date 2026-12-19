@@ -1,9 +1,8 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { useId, useState, type FormEvent, type ReactNode } from "react"
 import {
   Add01Icon,
   ArrowTurnBackwardIcon,
   Cancel01Icon,
-  Copy01Icon,
   Delete02Icon,
   LinkSquare02Icon,
   PencilEdit02Icon,
@@ -31,12 +30,12 @@ import { Spinner } from "@even/ui/components/spinner"
 import { Textarea } from "@even/ui/components/textarea"
 import { cn } from "@even/ui/lib/utils"
 import type { VaultItem } from "@even/vault-core/items"
-import { parseTotp, totpCode } from "@even/vault-core/totp"
+import { parseTotp } from "@even/vault-core/totp"
 import { useI18n } from "@/i18n"
 import { errorText } from "@/lib/api"
-import { copySecret } from "@/lib/clipboard"
 import { ConflictError, remove, restore, save, trash, type Entry } from "@/lib/store"
 import { GeneratorButton } from "./generator"
+import { hostOf, Line, linkOf, TotpLine } from "./lines"
 import { TYPE_ICONS } from "./sidebar"
 
 /** An empty item of a kind, to fill in. */
@@ -53,19 +52,6 @@ function subtitle(item: VaultItem) {
   if (item.type === "card") return item.number ? `•••• ${item.number.replace(/\s/g, "").slice(-4)}` : item.holder
   return item.notes.split("\n")[0] ?? ""
 }
-
-/** A web address to open, or null: only http(s), so a stored "javascript:" does nothing. */
-function linkOf(value: string) {
-  const text = value.trim()
-  if (!text) return null
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`)
-    return url.protocol === "https:" || url.protocol === "http:" ? url : null
-  } catch {
-    return null
-  }
-}
-const hostOf = (value: string) => linkOf(value)?.hostname.replace(/^www\./, "") ?? value
 
 const matches = (item: VaultItem | null, query: string) => {
   if (!query) return true
@@ -140,85 +126,6 @@ export function ItemList({
           ))}
         </ul>
       )}
-    </div>
-  )
-}
-
-function useCopy() {
-  const { t } = useI18n()
-  return (what: string, value: string) =>
-    copySecret(value).then(
-      () => toast.success(t.item.copied(what)),
-      () => toast.error(t.item.copyFailed)
-    )
-}
-
-/** One line of an item: its name, its value (dots when secret), and what can be done with it. */
-function Line({
-  label,
-  value,
-  secret,
-  mono,
-  children,
-}: {
-  label: string
-  value: string
-  secret?: boolean
-  mono?: boolean
-  children?: ReactNode
-}) {
-  const { t } = useI18n()
-  const copy = useCopy()
-  const [shown, setShown] = useState(false)
-  if (!value) return null
-  return (
-    <div className="vault-line">
-      <span className="vault-line-label">{label}</span>
-      <span className={cn("vault-line-value", (mono || secret) && "font-mono")} translate="no">
-        {secret && !shown ? "••••••••••••" : value}
-      </span>
-      <span className="vault-line-actions">
-        {children}
-        {secret && (
-          <Button variant="ghost" size="icon-sm" aria-label={shown ? t.item.hide : t.item.show} aria-pressed={shown} onClick={() => setShown(!shown)}>
-            <HugeiconsIcon icon={shown ? ViewOffIcon : ViewIcon} strokeWidth={2} aria-hidden="true" />
-          </Button>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${label}`} onClick={() => copy(label, value)}>
-          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-        </Button>
-      </span>
-    </div>
-  )
-}
-
-/** The two-factor code of right now, counting down to the next. */
-function TotpLine({ secret }: { secret: string }) {
-  const { t } = useI18n()
-  const copy = useCopy()
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const config = parseTotp(secret)
-  if (!config) return null
-  const { code, secondsLeft } = totpCode(config, now)
-  const half = Math.ceil(code.length / 2)
-  return (
-    <div className="vault-line">
-      <span className="vault-line-label">{t.item.totp}</span>
-      <span className="vault-line-value vault-totp font-mono" translate="no">
-        {code.slice(0, half)} {code.slice(half)}
-      </span>
-      <span className="vault-line-actions">
-        <span className={cn("vault-totp-left", secondsLeft <= 5 && "is-ending")} aria-hidden="true">
-          {secondsLeft}
-        </span>
-        <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${t.item.totp}`} onClick={() => copy(t.item.totp, code)}>
-          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-        </Button>
-      </span>
     </div>
   )
 }

@@ -12,6 +12,7 @@ mod detail;
 mod editor;
 mod groups;
 mod settings;
+mod share;
 
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -27,6 +28,7 @@ use gpui_kit::*;
 use self::editor::{EditorEvent, ItemEditor};
 use self::groups::{Dragged, Naming};
 use self::settings::Settings;
+use self::share::Sharing;
 use crate::gate::Sheet;
 use crate::i18n::t;
 use crate::shell::Session;
@@ -73,6 +75,8 @@ pub struct VaultView {
     adding_focus: FocusHandle,
     /// Giving a vault its name, until that is saved or let go.
     naming: Option<Naming>,
+    /// Sharing a login by a link, until that is closed.
+    sharing: Option<Sharing>,
     settings: Settings,
     /// The emergency sheet, shown over everything until it is read.
     sheet: Option<Entity<Sheet>>,
@@ -128,6 +132,7 @@ impl VaultView {
             adding_going: false,
             adding_focus: cx.focus_handle(),
             naming: None,
+            sharing: None,
             settings,
             sheet: None,
             last_used: SystemTime::now(),
@@ -137,7 +142,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -193,6 +198,12 @@ impl VaultView {
                 }
             }
             Ok("item") => self.selected = first,
+            Ok(screen @ ("share" | "shared")) => {
+                self.selected = first.clone();
+                if let Some(id) = first {
+                    self.demo_share(&id, screen == "shared", cx);
+                }
+            }
             _ => {}
         }
     }
@@ -385,7 +396,12 @@ impl VaultView {
 
     /// Asks what the new item will be: a login, a note or a card.
     pub fn choose_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sheet.is_some() || self.deleting.is_some() || self.naming.is_some() || self.settings.is_renewing() {
+        if self.sheet.is_some()
+            || self.deleting.is_some()
+            || self.naming.is_some()
+            || self.sharing.is_some()
+            || self.settings.is_renewing()
+        {
             return;
         }
         self.close_settings(window, cx);
@@ -1129,6 +1145,9 @@ impl VaultView {
             cx.notify();
             return true;
         }
+        if self.close_share(cx) {
+            return true;
+        }
         if self.close_naming(cx) {
             return true;
         }
@@ -1187,6 +1206,7 @@ impl Render for VaultView {
             .child(body)
             .children(self.render_delete(window, cx))
             .children(self.render_naming(window, cx))
+            .children(self.render_share(window, cx))
             .children(self.render_settings(window, cx))
             .children(self.render_renew(window, cx))
             .children(self.render_adding(window, cx))

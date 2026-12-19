@@ -5,7 +5,8 @@
   "private": true,
   "description": "Even inloggen: the password manager, one of the apps in the Even shell (app.jornboerema.nl and the desktop app). Everything is sealed on the device (packages/vault-core); the API holds ciphertext only. It has no site of its own; ./embed is what the shell mounts.",
   "exports": {
-    "./embed": "./src/embed.tsx"
+    "./embed": "./src/embed.tsx",
+    "./share": "./src/share.tsx"
   },
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.app.json",

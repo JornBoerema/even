@@ -154,5 +154,33 @@ pub struct SaveItem {
     pub data: String,
 }
 
+/// A login shared by a link (src/share.rs): `POST /shares`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateShare {
+    pub id: String,
+    pub vault_id: String,
+    /// Proves that someone has the whole link.
+    pub auth_key: String,
+    /// The copy, sealed under the link's key.
+    pub data: String,
+    /// Which item it is a copy of, sealed under the vault's key.
+    pub about: String,
+    pub hours: u32,
+    pub once: bool,
+}
+
+/// `GET /shares`: a link as who made it sees it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedLink {
+    pub id: String,
+    pub vault_id: String,
+    pub about: String,
+    pub once: bool,
+    pub opened_at: Option<String>,
+    pub expires_at: String,
+}
+
 /// An item with everything a person can put in it stays well under this.
 pub const MAX_ITEM_LENGTH: usize = 400_000;

@@ -82,6 +82,16 @@ Een kluis is een groep items in de zijbalk. Alle kluizen gaan samen open met het
 - Een kluis verwijderen gooit geen items weg. Ze staan daarna in geen kluis, en komen terug als je het verwijderen ongedaan maakt.
 - Wat de extensie bewaart, komt in geen kluis. De extensie kan een item ook niet verplaatsen.
 
+## Delen met een link
+
+Een login delen maakt een kopie, versleuteld met een sleutel die alleen in de link staat: `https://app.jornboerema.nl/share/<id>#<geheim>`. Wat achter de `#` staat stuurt een browser nooit mee, dus de server kan de kopie niet openen (`core/src/share.rs`, `packages/vault-core/src/share.ts`).
+
+- Wie de hele link heeft, kan de login lezen, zonder account. Daarom stopt een link na een uur, een dag of een week, en standaard ook zodra hij één keer geopend is.
+- De pagina (`apps/vault-web/src/share.tsx`) haalt het geheim meteen uit de adresbalk en opent pas na een druk op de knop. Een app die links vooraf ophaalt, verbruikt hem dus niet. Het id alleen, zoals het in een log kan staan, opent en verbruikt ook niets.
+- Tweestapscodes en notities gaan alleen mee als je dat aanzet. Passkeys, eerdere wachtwoorden en de kluis waar de login in staat nooit.
+- De link is één keer te zien en wordt nergens bewaard. In hetzelfde venster zie je welke links er zijn en of ze geopend zijn, en kun je ze stoppen. Een login verwijderen stopt zijn links niet.
+- Wat de ander eenmaal zag, haal je niet terug. Wijzig daarvoor het wachtwoord zelf.
+
 ## Inloggen en herstellen
 
 | Situatie | Nodig |
@@ -130,6 +140,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/shell.rs` | Het venster: welk scherm bij de start, daarna de kluis |
 | `src/gate.rs` | Inloggen, ontgrendelen, kluis instellen, verhuizen, herstellen en het noodblad |
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
+| `src/share.rs` | Een login delen met een link: de kopie versleutelen, versturen en stoppen |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
 | `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
 | `src/vault_view/` | Zijbalk, kluizen, lijst, item, bewerken, generator en instellingen |
@@ -167,7 +178,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `renew`, `key`, `lock`, `vault` en `name`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `renew`, `key`, `lock`, `vault`, `name`, `share` en `shared`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 
@@ -198,6 +209,7 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - Windows en Linux (de code is er niet op getest)
 - Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)
 - Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
+- Notities en kaarten delen met een link
 - Een kluis delen, en een kluis kiezen in de extensie
 - Codevelden in een frame van een andere site invullen
 - Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken

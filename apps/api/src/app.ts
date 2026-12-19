@@ -21,6 +21,7 @@ import { searchRoutes } from "./search/routes"
 import { statsRoutes } from "./stats/routes"
 import { todoRoutes } from "./todo/routes"
 import { vaultRoutes } from "./vault/routes"
+import { shareRoutes } from "./vault/share-routes"
 import { CLIENT_HEADER, requireCurrentClient } from "./lib/clients"
 import { ORGANIZATION_HEADER } from "./lib/organization"
 
@@ -71,4 +72,6 @@ app.route("/api/preferences", preferencesRoutes)
 app.route("/api/admin", adminRoutes)
 app.route("/api/stats", statsRoutes)
 app.route("/api/vault", vaultRoutes)
+// A login shared by a link, for whoever has it: no session.
+app.route("/api/share", shareRoutes)
 app.route("/api", todoRoutes)

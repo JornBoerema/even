@@ -23,8 +23,10 @@ import {
 import { parseRecoveryKey } from "../src/recovery"
 import { open } from "../src/seal"
 import { formatSecretKey, newSecretKey, parseSecretKey } from "../src/secret"
+import { deriveFromShare, formatShareSecret, newShareSecret, openShare, parseShareSecret, sealShare } from "../src/share"
 import {
   changePasswordSchema,
+  createShareSchema,
   passwordLockSchema,
   renewRecoverySchema,
   saveItemSchema,
@@ -63,6 +65,8 @@ type Fixture = {
   wrappedVaultKey: string
   vaultKey: string
   items: { id: string; revision: number; sealed: string; item: VaultItem }[]
+  /** The first item, shared by a link. */
+  share: { link: string; authKey: string; sealed: string }
 }
 
 const ITEMS: VaultItem[] = [
@@ -105,6 +109,9 @@ describe("the Rust app and the web keep one format", () => {
     const ownLock = await changePassword(userId, password, account.accountKey, secretKey)
     const vaultId = crypto.randomUUID()
     const vault = createVaultKey(userId, vaultId, account.accountKey)
+    const shareId = crypto.randomUUID()
+    const shareSecret = newShareSecret()
+    const share = deriveFromShare(shareSecret)
     const fixture: Fixture = {
       userId,
       password,
@@ -123,6 +130,11 @@ describe("the Rust app and the web keep one format", () => {
         const revision = index + 1
         return { id, revision, sealed: sealItem(vault.vaultKey, vaultId, id, revision, item), item: itemSchema.parse(item) }
       }),
+      share: {
+        link: `https://example.nl/share/${shareId}#${formatShareSecret(shareSecret)}`,
+        authKey: toBase64(share.authKey),
+        sealed: sealShare(share.key, shareId, ITEMS[0]),
+      },
     }
     mkdirSync(fixtures, { recursive: true })
     writeFileSync(join(fixtures, "web.json"), `${JSON.stringify(fixture, null, 2)}\n`)
@@ -162,6 +174,14 @@ describe("the Rust app and the web keep one format", () => {
     expect(made.items.length).toBeGreaterThan(0)
     for (const { id, revision, sealed, item } of made.items)
       expect(openItem(vaultKey, made.vaultId, id, revision, sealed)).toEqual(item)
+
+    const link = new URL(made.share.link)
+    const share = deriveFromShare(parseShareSecret(link.hash.slice(1))!)
+    expect(toBase64(share.authKey)).toBe(made.share.authKey)
+    const shareId = link.pathname.split("/").at(-1)!
+    expect(openShare(share.key, shareId, made.share.sealed)).toEqual(made.items[0].item)
+    expect(() => openShare(share.key, crypto.randomUUID(), made.share.sealed)).toThrow()
+    expect(parseShareSecret(link.hash.slice(1, -1))).toBeNull()
   })
 
   it.runIf(existsSync(join(fixtures, "requests.json")))("accepts every request the Rust app sends", () => {
@@ -176,6 +196,7 @@ describe("the Rust app and the web keep one format", () => {
       ["PUT", /^\/api\/vault\/password$/, changePasswordSchema],
       ["PUT", /^\/api\/vault\/recovery$/, renewRecoverySchema],
       ["PUT", /^\/api\/vault\/items\/[0-9a-f-]{36}$/, saveItemSchema],
+      ["POST", /^\/api\/vault\/shares$/, createShareSchema],
     ]
     const judged = new Set<string>()
     for (const { method, path, body } of sent) {

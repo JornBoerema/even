@@ -1,11 +1,11 @@
 {
-  "askerSecret": "oZlD6ASW8Q7BljI6rLcGs1I0TfczYJG72opSOq88Zbo=",
-  "askerPublicKey": "ZPESCnJeSQGX3Q6+37qx3Cq6B6SMbM/A2kFjol9YRG4=",
-  "appPublicKey": "ojvUZHYSo172VVcKFjpCFZ3tTwbmya9eZVIf6V8csgI=",
-  "key": "myfGK9c1UprzbTQ4lk1rwn5eFgHuZDvjefTxMjnyIbE=",
+  "askerSecret": "Qba+NChBJGqpjt9qeKGfi+9nT3+HVmLcczdy4Gu8LNM=",
+  "askerPublicKey": "LR7EEvnX9LyHNpBege56BjT5fxoCWJWr1qGsMNplGHk=",
+  "appPublicKey": "1oFoiI1QQQnHgqD6RETIkkIigEchAcbKTdEDZoXu2yg=",
+  "key": "n2en7mvzP/zY2jugyAdL38jsN7t6qGG3yAk6W2D24as=",
   "ask": {
     "text": "{\"type\":\"save\",\"id\":\"0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81\",\"item\":{\"type\":\"login\",\"title\":\"GitHub 👍\",\"username\":\"sam@example.nl\",\"password\":\"s3cret-påsswörd \\\"quoted\\\" \\\\ end\",\"urls\":[\"https://github.com/login\"],\"totp\":\"\",\"passkeys\":[],\"notes\":\"Line one\\nLine two\",\"fields\":[{\"label\":\"Herstelcode\",\"value\":\"1234-5678\",\"hidden\":true}],\"favorite\":true,\"group\":\"\",\"history\":[{\"password\":\"the one before\",\"until\":\"2026-12-01T10:00:00.000Z\"}]}}",
-    "box": "AWjR0rG7DvZfj24DM7ub0sP181n08aDoVtgcvI1O9UzjH5uTxTH05JPIF07jw9NBy+X5dg5MCIXwm8E2ALyujsviHIk/t7MObbvL2WGwly7an6f+1O5OZrgPnkmE9Jhl3peEEBfzSf6pi7UwZQTDMX2qjWjW5mEuHAVlyr7QN4l3fqymBtKGXudKAnPrdvoNnamSgBmno3f64VWtibQnLgR00dMxBRZTgJabcNSCltL6B4kyPTov3k8GPpRTGtiOVNc4HqPwUyt+1eGgJMW/qxC5flRrEmz3ibPjUgOrLEuuTcNzQpn075ZisqVvHVCSF6VPf5dF8VjNa46PdAEGL2X7F+xXGEMm4e5wgYCI9fpRK91hVqqfRT6oUIlmLPwIeupgX9ONweN/eyv9y4NtbaulHwF3yFi2l7w1fGn9Phf2vign5AOy2eGF3qeYNjtEALLTHdyJt+KDU4IL6+lhn8avIjWTvjqQ+ZtQFl2kA86zlv71QPwC2m6nFZNMZiubL6Gyoc4FCIoXRRR+YgPFpY0uAXrgbML+ZiP2bRn0JHJ4yfwh6z3UwCGcwiPXRHUhli5B6FUt6WEWfPlNTt0bnUTThhqGjtn4bdomT/7Rlp+Uvuyy0b6buKk6oAIBJUW2eJjGJ+s=",
+    "box": "Abtv0AKekj+oUUabT92D7+97OPoDKk0y1HVJ/FZexkpfk8m69pTk3hl0EVM/v0vXynfm8a1lS87b3N/Qg86oCqTo3ZR5PnT5nuOaGZkC6cqEt4HpQjWaz8cchx2Ne6x1rewHvIMfdUqL4MS4p0RDrjioyoiS6rzolNHe9rImi31Hcm5hAlw4rEl3QuhxKdeiU2xFUDQyXWnM7kMCi0VCHtWamiOh7opfWSm49ddKenQjfvIhEz0jqurzfMrSzKTJCzTOw7c1wMf3KZlmwFeWLaLUUBojW84BCh2ipjFdHMA9t7MYTwYRLF/LZqwPyMe/e5/mmPb+Tuw+5QWqGEuT8mk9JZUaq9rk+xb08ryGFh2RXhdZsoVKhVDyWQv9/b8BzaLbCrzr+1xERMSL9B2jh6SP3nblb2XBBtvvwDgD6BOF6jaTROMkFhc0i+o7i5sq+HtqdAef08twKIZ9iLXYAtjAbeQmDVLt6LCPg3jHbTqaNVsaOhEWSHUljiH9YykRnNmlTnLGz5igbSJSyKklaoIULuROaD/XSRtsWypYX1i/pav5POin8sSbK3/J7cElaHGM1o82Ov2MQ0ENMoU16oWQfsjqjZBwogFEY/qAaYG1LitIjxz2Y1+GMj8XOEctqcklP3E=",
     "item": {
       "type": "login",
       "title": "GitHub 👍",
@@ -36,6 +36,6 @@
   },
   "answer": {
     "text": "{\"entries\":[],\"next\":null}",
-    "box": "AXhk8CQDU0VYkRisPczUYwtvmi0nb2n9DR6e9yMEEFA6ABzwiQD88sfq+SOgnY+IJM/P1wq9kFlO6KJGMU3qi+9DGQ=="
+    "box": "AY4DShuJ4rD1N96y2fc30tzZZ1YZZjcvQPU6ccfL5QfdtdJxi5qR7+CR/VxtRuwkfg42q7NghphoJKKhMIPieVidJg=="
   }
 }

@@ -17,6 +17,7 @@ mod prefs;
 mod qr;
 #[cfg(test)]
 mod real_api;
+mod share;
 mod shell;
 mod theme;
 mod toast;

@@ -517,6 +517,38 @@
   font-size: 12.5px;
 }
 
+/* ---------- A login shared by a link (share.tsx) ---------- */
+.vault-share-page {
+  display: flex;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 32px 20px;
+}
+.vault-share {
+  width: min(520px, 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+@media (max-width: 480px) {
+  .vault-share .vault-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding-block: 8px;
+  }
+  .vault-share .vault-line-label {
+    grid-column: 1;
+  }
+  .vault-share .vault-line-value {
+    grid-column: 1;
+  }
+  .vault-share .vault-line-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
 /* ---------- Generator ---------- */
 .vault-generator {
   width: 300px;

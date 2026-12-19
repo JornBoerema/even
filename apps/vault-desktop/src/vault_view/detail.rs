@@ -422,7 +422,8 @@ impl VaultView {
         }
         let favorite = entry.item.as_ref().is_some_and(VaultItem::favorite);
         let readable = entry.item.is_some();
-        let (star, edit, trash) = (id.clone(), id.clone(), id);
+        let login = matches!(entry.item, Some(VaultItem::Login(_)));
+        let (star, share, edit, trash) = (id.clone(), id.clone(), id.clone(), id);
         // The same quiet signs as on the lines of the card below, in the same columns:
         // in by the card's edge and padding.
         row.gap(px(2.))
@@ -441,6 +442,13 @@ impl VaultView {
                     }))
                     .on_click(cx.listener(move |this, _, window, cx| this.toggle_favorite(&star, window, cx))),
                 )
+                .when(login, |el| {
+                    el.child(
+                        ui::icon_button("share", "share-08")
+                            .tooltip(ui::tip(t("Share by link", "Delen met een link")))
+                            .on_click(cx.listener(move |this, _, window, cx| this.open_share(&share, window, cx))),
+                    )
+                })
                 .child(
                     ui::icon_button("edit", "pencil-edit-02")
                         .tooltip(ui::tip(t("Edit", "Bewerken")))

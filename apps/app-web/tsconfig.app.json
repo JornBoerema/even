@@ -23,6 +23,7 @@
       "@even/notes-web/embed": ["../../packages/shell/src/embeds/notes.d.ts"],
       "@even/plan-web/embed": ["../../packages/shell/src/embeds/plan.d.ts"],
       "@even/vault-web/embed": ["../../packages/shell/src/embeds/vault.d.ts"],
+      "@even/vault-web/share": ["../../packages/shell/src/embeds/vault-share.d.ts"],
       "@even/evi-web/embed": ["../../packages/shell/src/embeds/evi.d.ts"],
       "@even/shell/*": ["../../packages/shell/src/*"],
       "@even/ui/*": ["../../packages/ui/src/*"]

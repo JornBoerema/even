@@ -17,6 +17,7 @@ pub mod passphrase;
 pub mod recovery;
 pub mod seal;
 pub mod secret;
+pub mod share;
 pub mod strength;
 pub mod totp;
 pub mod wire;

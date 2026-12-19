@@ -65,7 +65,7 @@ export function validKdf(kdf: KdfParams) {
   )
 }
 
-const branch = (key: Uint8Array, purpose: string, version = 1) =>
+export const branch = (key: Uint8Array, purpose: string, version = 1) =>
   hkdf(sha256, key, undefined, utf8(`even-vault/v${version}/${purpose}`), KEY_LENGTH)
 
 export type DerivedKeys = { wrapKey: Uint8Array; authKey: Uint8Array }

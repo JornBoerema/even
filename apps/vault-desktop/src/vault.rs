@@ -138,7 +138,7 @@ impl Remote {
     }
 
     /// A request of the open vault, asked once more when the API wanted the master password proven again.
-    fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, api::Error> {
+    pub(crate) fn ask(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, api::Error> {
         match self.send(method, path, body.clone()) {
             Err(error) if error.status() == Some(423) && self.reopen() => self.send(method, path, body),
             answer => answer,
@@ -228,7 +228,7 @@ pub fn account(remote: &Remote) -> Result<AccountState, Error> {
     Ok(api::parse(remote.send(Method::Get, "/account", None)?)?)
 }
 
-fn value(body: &impl serde::Serialize) -> Result<Option<Value>, Error> {
+pub(crate) fn value(body: &impl serde::Serialize) -> Result<Option<Value>, Error> {
     serde_json::to_value(body)
         .map(Some)
         .map_err(|_| Error::Api(api::Error::Unexpected))
@@ -763,7 +763,7 @@ pub fn renew_recovery_key(
 }
 
 impl Vault {
-    fn key(&self, vault_id: &str) -> Option<&Key> {
+    pub(crate) fn key(&self, vault_id: &str) -> Option<&Key> {
         self.vault_keys
             .iter()
             .find(|(id, _)| id == vault_id)

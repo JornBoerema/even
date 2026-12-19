@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/(login|signup|forgot-password|reset-password|connect|desktop|account)(.*)",
+      "source": "/(login|signup|forgot-password|reset-password|connect|desktop|account|share)(.*)",
       "headers": [
         {
           "key": "Referrer-Policy",

@@ -8,11 +8,13 @@ use even_vault_core::bytes::to_base64;
 use even_vault_core::items::{Login, VaultItem};
 use even_vault_core::keys;
 use even_vault_core::recovery::parse_recovery_key;
-use even_vault_core::secret::{new_secret_key, parse_secret_key};
+use even_vault_core::secret::{new_secret_key, parse_secret_key, SecretKey};
+use even_vault_core::share::{derive_from_share, new_share_secret, open_share, read_share_link, Along};
 use even_vault_core::wire::{KdfParams, NewVault, Setup};
 use serde_json::{json, Value};
 
 use crate::api::{self, Client, Method};
+use crate::share::{self, Choices};
 use crate::vault::{self, Error, Opened, Remote, Vault};
 
 const PASSWORD: &str = "correct horse battery staple";
@@ -163,10 +165,84 @@ fn real_api_takes_a_new_vault_through_its_whole_life() {
     assert_eq!(*recovered.vault.recovery_key().unwrap(), *newest);
     assert!(vault::unlock(&door, &link, LAST_PASSWORD, false).is_ok());
 
+    share_links(&base, &door, &user.email, &secret_key);
+
     // A device that signs out is forgotten; with the secret key it comes back.
     vault::sign_out(&there);
     assert!(matches!(vault::items(&there), Err(Error::Api(api::Error::SignedOut))));
     assert!(vault::unlock(&door, &link, LAST_PASSWORD, false).is_ok());
+}
+
+/// What the page at /share asks, as whoever has the link.
+fn open_link(door: &Client, url: &str) -> Result<VaultItem, api::Error> {
+    let (id, secret) = read_share_link(url).unwrap();
+    let keys = derive_from_share(&secret);
+    let answer = door.send(
+        Method::Post,
+        &format!("/api/share/{id}/open"),
+        Some(json!({ "authKey": to_base64(keys.auth_key.as_slice()) })),
+    )?;
+    Ok(open_share(&keys.key, &id, answer["data"].as_str().unwrap()).unwrap())
+}
+
+/// Logins shared by a link: opened once, as often as wanted, with the wrong proof, stopped and locked.
+fn share_links(base: &str, door: &Client, email: &str, secret_key: &SecretKey) {
+    let gone = |result: Result<VaultItem, api::Error>| assert_eq!(result.unwrap_err().status(), Some(404));
+    let Opened { remote, vault, .. } = vault::sign_in(door, email, secret_key, LAST_PASSWORD, false).unwrap();
+    let entry = vault.entries.iter().find(|entry| entry.deleted_at.is_none()).unwrap();
+    let Some(VaultItem::Login(login)) = &entry.item else {
+        panic!("a login")
+    };
+    let make = |once: bool| {
+        let choices = Choices {
+            hours: 1,
+            once,
+            along: Along::default(),
+        };
+        let (pending, url) = vault
+            .prepare_share(entry, login, &choices, "https://example.nl")
+            .unwrap();
+        share::send(&remote, &pending).unwrap();
+        url
+    };
+
+    let once = make(true);
+    let (id, _) = read_share_link(&once).unwrap();
+    // Someone who saw the id but not the secret gets nothing, and uses nothing up.
+    let proof = derive_from_share(&new_share_secret());
+    assert!(door
+        .send(
+            Method::Post,
+            &format!("/api/share/{id}/open"),
+            Some(json!({ "authKey": to_base64(proof.auth_key.as_slice()) })),
+        )
+        .is_err());
+    let opened = open_link(door, &once).unwrap();
+    assert_eq!(opened.title(), login.title);
+    gone(open_link(door, &once));
+
+    let often = make(false);
+    assert!(open_link(door, &often).is_ok() && open_link(door, &often).is_ok());
+    let links = vault.shares_of(&entry.id, share::list(&remote).unwrap());
+    assert_eq!(links.len(), 2);
+    let (often_id, _) = read_share_link(&often).unwrap();
+    share::stop(&remote, &often_id).unwrap();
+    gone(open_link(door, &often));
+
+    // Of many who open a link at the same moment, one gets it.
+    let raced = make(true);
+    let winners: usize = std::thread::scope(|scope| {
+        let tries: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| usize::from(open_link(&Client::at(base, ""), &raced).is_ok())))
+            .collect();
+        tries.into_iter().map(|open| open.join().unwrap()).sum()
+    });
+    assert_eq!(winners, 1);
+
+    // Making, seeing and stopping links takes an open vault.
+    vault::lock(&remote);
+    assert!(matches!(share::list(&remote), Err(Error::Locked)));
+    assert!(matches!(share::stop(&remote, &id), Err(Error::Locked)));
 }
 
 /// A vault as the Even app made it: the master password alone, opened by an Even session.

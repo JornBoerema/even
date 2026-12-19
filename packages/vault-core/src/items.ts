@@ -78,12 +78,16 @@ const BLOCK = 256
 const context = (vaultId: string, itemId: string, revision: number) =>
   `item/${vaultId}/${itemId}/${revision}`
 
+/** Trailing spaces up to the next block: hides the exact length, and JSON ignores them. */
+export function padded(json: Uint8Array) {
+  const out = new Uint8Array(Math.ceil((json.length + 1) / BLOCK) * BLOCK).fill(0x20)
+  out.set(json)
+  return out
+}
+
 export function sealItem(vaultKey: Uint8Array, vaultId: string, itemId: string, revision: number, item: VaultItem) {
   const json = utf8(JSON.stringify(itemSchema.parse(item)))
-  // Trailing spaces up to the next block: hides the exact length, and JSON ignores them.
-  const padded = new Uint8Array(Math.ceil((json.length + 1) / BLOCK) * BLOCK).fill(0x20)
-  padded.set(json)
-  return seal(vaultKey, padded, context(vaultId, itemId, revision))
+  return seal(vaultKey, padded(json), context(vaultId, itemId, revision))
 }
 
 export function openItem(vaultKey: Uint8Array, vaultId: string, itemId: string, revision: number, sealed: string) {

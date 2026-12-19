@@ -38,6 +38,7 @@ const ICONS = [
   "RefreshIcon",
   "Search01Icon",
   "SecurityCheckIcon",
+  "Share08Icon",
   "SortingAZ01Icon",
   "Settings01Icon",
   "SquareLock02Icon",

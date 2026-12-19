@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 import { Hono, type Context } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { createMiddleware } from "hono/factory"
@@ -7,6 +7,7 @@ import { getAuth } from "@even/auth/server"
 import { getDb } from "@even/db"
 import {
   changePasswordSchema,
+  createShareSchema,
   KDF_DEFAULTS,
   MAX_ITEMS,
   renewRecoverySchema,
@@ -19,6 +20,7 @@ import {
   unlockSchema,
   type AccountState,
   type SealedItem,
+  type SharedLink,
   type SignedIn,
   type SignInStart,
   type Unlocked,
@@ -26,6 +28,8 @@ import {
 import { msg } from "../i18n"
 import { overLimit } from "../lib/limit"
 import { noStore, requireTrustedOrigin } from "../lib/session"
+import { hashOf, parse, sameHash } from "./proof"
+import { forgetOldShares } from "./share-routes"
 
 /**
  * Even inloggen. The API is a locked cupboard for sealed values: it can't open
@@ -71,15 +75,7 @@ vaultRoutes.use("*", async (c, next) => {
   await next()
 })
 
-/** The auth key is random-looking and long, so one plain hash keeps it safe at rest. */
-const hashOf = (authKey: string) => createHash("sha256").update(Buffer.from(authKey, "base64")).digest("hex")
 const NO_HASH = "0".repeat(64)
-
-function sameHash(a: string, b: string) {
-  const left = Buffer.from(a, "hex")
-  const right = Buffer.from(b, "hex")
-  return left.length === right.length && timingSafeEqual(left, right)
-}
 
 /** A vault session's token: 32 random bytes, so a plain hash keeps it safe at rest too. */
 const TOKEN = /^Bearer (evv_[A-Za-z0-9_-]{43})$/
@@ -88,11 +84,6 @@ const tokenHashOf = (token: string) => createHash("sha256").update(token).digest
 
 const hasOwnLock = (kdf: unknown) => (kdf as { v?: unknown } | null)?.v === 2
 const unlockEnd = () => new Date(Date.now() + UNLOCK_HOURS * 60 * MINUTE)
-
-async function parse<T extends z.ZodType>(c: { req: { json: () => Promise<unknown> } }, schema: T) {
-  const parsed = schema.safeParse(await c.req.json().catch(() => null))
-  return parsed.success ? (parsed.data as z.infer<T>) : null
-}
 
 async function unlockedAnswer(userId: string, wrappedAccountKey: string): Promise<Unlocked> {
   const db = getDb()
@@ -599,5 +590,81 @@ vaultRoutes.delete("/items/:id", requireUnlocked, async (c) => {
     where: { id: id.data, ...mine(c.get("actor").userId), deletedAt: { not: null } },
   })
   if (gone.count === 0) return c.json({ error: msg(c, "vaultMissing") }, 404)
+  return c.json({ ok: true }, 200, noStore)
+})
+
+// ─── Share links: a copy of a login for whoever has the link (vault-core share.ts) ───
+// Opening one is in share-routes.ts: whoever does has no vault here.
+
+/** Links that still work, per person. */
+const MAX_SHARES = 200
+
+const wireShare = (share: {
+  id: string
+  vaultId: string
+  about: string
+  once: boolean
+  opens: number
+  openedAt: Date | null
+  createdAt: Date
+  expiresAt: Date
+}): SharedLink => ({
+  id: share.id,
+  vaultId: share.vaultId,
+  about: share.about,
+  once: share.once,
+  opens: share.opens,
+  openedAt: share.openedAt?.toISOString() ?? null,
+  createdAt: share.createdAt.toISOString(),
+  expiresAt: share.expiresAt.toISOString(),
+})
+
+vaultRoutes.get("/shares", requireUnlocked, async (c) => {
+  await forgetOldShares()
+  const shares = await getDb().vaultShare.findMany({
+    where: { userId: c.get("actor").userId },
+    omit: { data: true, authHash: true },
+    orderBy: { createdAt: "desc" },
+  })
+  return c.json({ shares: shares.map(wireShare) }, 200, noStore)
+})
+
+vaultRoutes.post("/shares", requireUnlocked, async (c) => {
+  const body = await parse(c, createShareSchema)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const userId = c.get("actor").userId
+  if (await overLimit(`vault-share-link:${userId}`, 30, 15 * MINUTE))
+    return c.json({ error: msg(c, "vaultTooManyTries") }, 429, noStore)
+  const db = getDb()
+  const member = await db.vaultMember.findUnique({ where: { vaultId_userId: { vaultId: body.vaultId, userId } } })
+  if (!member) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  await forgetOldShares()
+  if ((await db.vaultShare.count({ where: { userId } })) >= MAX_SHARES)
+    return c.json({ error: msg(c, "shareFull") }, 409, noStore)
+  try {
+    const share = await db.vaultShare.create({
+      data: {
+        id: body.id,
+        userId,
+        vaultId: body.vaultId,
+        authHash: hashOf(body.authKey),
+        data: body.data,
+        about: body.about,
+        once: body.once,
+        expiresAt: new Date(Date.now() + body.hours * 60 * MINUTE),
+      },
+    })
+    return c.json({ share: wireShare(share) }, 201, noStore)
+  } catch {
+    return c.json({ error: msg(c, "saveFailed") }, 409, noStore)
+  }
+})
+
+// Stops a link: the copy is gone at once.
+vaultRoutes.delete("/shares/:id", requireUnlocked, async (c) => {
+  const id = itemId.safeParse(c.req.param("id"))
+  if (!id.success) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const gone = await getDb().vaultShare.deleteMany({ where: { id: id.data, userId: c.get("actor").userId } })
+  if (gone.count === 0) return c.json({ error: msg(c, "shareGone") }, 404)
   return c.json({ ok: true }, 200, noStore)
 })

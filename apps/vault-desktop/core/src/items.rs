@@ -342,12 +342,26 @@ pub fn seal_group(
     seal_json(vault_key, &context(vault_id, item_id, revision), &group)
 }
 
-fn seal_json(vault_key: &[u8; KEY_LENGTH], context: &str, value: &impl Serialize) -> Result<String, ItemError> {
+pub(crate) fn seal_json(
+    vault_key: &[u8; KEY_LENGTH],
+    context: &str,
+    value: &impl Serialize,
+) -> Result<String, ItemError> {
     let mut padded = Zeroizing::new(serde_json::to_vec(value).map_err(|_| ItemError::Shape)?);
     // Trailing spaces up to the next block: hides the exact length, and JSON ignores them.
     let length = (padded.len() + 1).div_ceil(BLOCK) * BLOCK;
     padded.resize(length, 0x20);
     Ok(seal(vault_key, &padded, context))
+}
+
+/// What [`seal_json`] sealed, read again.
+pub(crate) fn open_json<T: serde::de::DeserializeOwned>(
+    key: &[u8; KEY_LENGTH],
+    context: &str,
+    sealed: &str,
+) -> Result<T, ItemError> {
+    let json = open(key, sealed, context)?;
+    serde_json::from_slice(&json).map_err(|_| ItemError::Shape)
 }
 
 pub fn open_item(

@@ -29,6 +29,8 @@ const en = {
   vaultMoved: "This vault now opens with the Even inloggen app.",
   vaultWrongSignIn: "That e-mail address, secret key or master password isn't right.",
   vaultWrongRecoverySignIn: "That e-mail address or recovery key isn't right.",
+  shareGone: "This link no longer works.",
+  shareFull: "You have 200 links that still work. Stop some of them first.",
   // Lists & tasks
   saveFailed: "Saving failed. Please try again.",
   listOrTaskGone: "This list or task no longer exists.",
@@ -151,6 +153,8 @@ const nl: Record<MessageKey, string> = {
   vaultMoved: "Deze kluis open je nu met de app Even inloggen.",
   vaultWrongSignIn: "Dat e-mailadres, die geheime sleutel of dat hoofdwachtwoord klopt niet.",
   vaultWrongRecoverySignIn: "Dat e-mailadres of die herstelsleutel klopt niet.",
+  shareGone: "Deze link werkt niet meer.",
+  shareFull: "Je hebt 200 links die nog werken. Stop er eerst een paar.",
   saveFailed: "Opslaan is niet gelukt. Probeer het opnieuw.",
   listOrTaskGone: "Deze lijst of taak bestaat niet meer.",
   noWorkspaceAccess: "Geen toegang tot deze organisatie.",
