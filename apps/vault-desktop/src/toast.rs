@@ -1,6 +1,6 @@
 //! Toasts: what happened, in a line, at the bottom of the window.
 //!
-//! A dark pill in the middle: a round sign at the left that closes it, the
+//! A dark pill in the middle, come up from under the window's edge: a round sign at the left that closes it, the
 //! words, and at most one thing to do about it at the right. It goes by
 //! itself; what went wrong stays longer, as it takes longer to read.
 //!
@@ -17,8 +17,10 @@ use crate::theme;
 
 /// No more than this many at once: an older one makes room.
 const MOST: usize = 3;
-const COMING: Duration = Duration::from_millis(220);
-const GOING: Duration = Duration::from_millis(140);
+const COMING: Duration = Duration::from_millis(320);
+const GOING: Duration = Duration::from_millis(220);
+/// How far under its place a toast starts and ends: from under the window's edge.
+const RISE: f32 = 84.;
 
 type Run = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -206,18 +208,21 @@ impl Toasts {
             .child(sign)
             .child(div().min_w_0().line_height(px(20.)).child(toast.message.clone()))
             .children(action.map(|action| div().flex_none().pl(px(8.)).child(action)));
+        // It comes up from under the window's edge and goes back down there.
         if kept() {
             pill.into_any_element()
         } else if toast.going {
-            pill.with_animation(("toast-out", id), Animation::new(GOING), |pill, delta| {
-                pill.opacity(1. - delta)
-            })
+            pill.with_animation(
+                ("toast-out", id),
+                Animation::new(GOING).with_easing(quadratic),
+                |pill, delta| pill.opacity(1. - delta).relative().top(px(delta * RISE)),
+            )
             .into_any_element()
         } else {
             pill.with_animation(
                 ("toast-in", id),
                 Animation::new(COMING).with_easing(ease_out_quint()),
-                |pill, delta| pill.opacity(delta).relative().top(px((1. - delta) * 14.)),
+                |pill, delta| pill.opacity(delta.min(1.)).relative().top(px((1. - delta) * RISE)),
             )
             .into_any_element()
         }

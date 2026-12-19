@@ -18,7 +18,6 @@ use even_vault_core::items::{Kind, VaultItem};
 use even_vault_core::wire::SealedItem;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -43,6 +42,9 @@ pub enum VaultEvent {
 
 impl EventEmitter<VaultEvent> for VaultView {}
 
+/// What a new item can be, in the order the choice shows them.
+const KINDS: [Kind; 3] = [Kind::Login, Kind::Note, Kind::Card];
+
 /// What takes a change to an item back: the toast offers it.
 type Undo = fn(&mut VaultView, &str, &mut Window, &mut Context<VaultView>);
 
@@ -60,6 +62,10 @@ pub struct VaultView {
     revealed: HashSet<String>,
     /// The item asked to be deleted for good, until that is confirmed.
     deleting: Option<String>,
+    /// Choosing what a new item will be: the place in `KINDS` the keys are at.
+    adding: Option<usize>,
+    /// Holds the keys while that choice is open.
+    adding_focus: FocusHandle,
     security: Security,
     /// The emergency sheet, shown over everything until it is read.
     sheet: Option<Entity<Sheet>>,
@@ -111,6 +117,8 @@ impl VaultView {
             editor: None,
             revealed: HashSet::new(),
             deleting: None,
+            adding: None,
+            adding_focus: cx.focus_handle(),
             security,
             sheet: None,
             last_used: SystemTime::now(),
@@ -120,7 +128,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=security|bin|edit|new|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -153,6 +161,7 @@ impl VaultView {
                 self.deleting = self.selected.clone();
             }
             Ok("new") => self.new_item(Kind::Login, window, cx),
+            Ok("add") => self.choose_new(window, cx),
             Ok("generator") => {
                 self.new_item(Kind::Login, window, cx);
                 if let Some(editor) = &self.editor {
@@ -355,7 +364,18 @@ impl VaultView {
         cx.notify();
     }
 
+    /// Asks what the new item will be: a login, a note or a card.
+    pub fn choose_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sheet.is_some() || self.deleting.is_some() || self.security.has_dialog() {
+            return;
+        }
+        self.adding = Some(0);
+        self.adding_focus.focus(window, cx);
+        cx.notify();
+    }
+
     pub fn new_item(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+        self.adding = None;
         if self.sheet.is_some() {
             return;
         }
@@ -670,24 +690,11 @@ impl VaultView {
     // The bar above the list and the item: looking for one, and making one.
 
     fn render_top_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let view = cx.entity().downgrade();
         let new_item = Button::new("new-item")
             .primary()
             .icon(Icon::default().path("hi/add-01.svg"))
             .label(t("New item", "Nieuw item"))
-            .dropdown_menu(move |mut menu, _, _| {
-                for kind in [Kind::Login, Kind::Note, Kind::Card] {
-                    let view = view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(detail::kind_name(kind))
-                            .icon(Icon::default().path(format!("hi/{}.svg", detail::kind_icon(kind))))
-                            .on_click(move |_, window, cx| {
-                                let _ = view.update(cx, |view, cx| view.new_item(kind, window, cx));
-                            }),
-                    );
-                }
-                menu.min_w(px(200.))
-            });
+            .on_click(cx.listener(|this, _, window, cx| this.choose_new(window, cx)));
         let focused = self.search.read(cx).focus_handle(cx).is_focused(window);
         div()
             .flex()
@@ -904,6 +911,121 @@ impl VaultView {
             )
     }
 
+    /// The choice of what to add: a tile per kind. The arrows move, Enter
+    /// takes the one they are at, a click takes its own.
+    fn render_adding(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let at = self.adding?;
+        let tiles = KINDS.iter().enumerate().map(|(place, &kind)| {
+            let (index, about) = match kind {
+                Kind::Login => (
+                    theme::TILE_BLUE,
+                    t(
+                        "A username, a password and a website",
+                        "Een gebruikersnaam, wachtwoord en website",
+                    ),
+                ),
+                Kind::Note => (
+                    theme::TILE_VIOLET,
+                    t("Text only you can read", "Tekst die alleen jij kunt lezen"),
+                ),
+                Kind::Card => (
+                    theme::TILE_GREEN,
+                    t("A bank card or credit card", "Een bankpas of creditcard"),
+                ),
+            };
+            let (fill, sign) = theme::tile(index);
+            div()
+                .id(("add-kind", place))
+                .flex_1()
+                .min_w_0()
+                .h(px(148.))
+                .p(px(16.))
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(if place == at { theme::primary() } else { theme::border() })
+                .when(place == at, |el| el.bg(theme::accent()))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(px(44.))
+                        .rounded(px(11.))
+                        .bg(fill)
+                        .child(theme::hi(detail::kind_icon(kind)).size(px(22.)).text_color(sign)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(detail::kind_name(kind)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .line_height(px(16.))
+                                .text_color(theme::muted())
+                                .child(about),
+                        ),
+                )
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered && this.adding.is_some() && this.adding != Some(place) {
+                        this.adding = Some(place);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _, window, cx| this.new_item(kind, window, cx)))
+        });
+        let width = (window.viewport_size().width - px(32.)).min(px(600.));
+        let panel = ui::dialog_panel("add-panel", window)
+            .w(width)
+            .gap(px(22.))
+            .track_focus(&self.adding_focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let Some(at) = this.adding else { return };
+                match event.keystroke.key.as_str() {
+                    "right" | "down" | "tab" if !event.keystroke.modifiers.shift => {
+                        this.adding = Some((at + 1) % KINDS.len());
+                    }
+                    "left" | "up" | "tab" => this.adding = Some((at + KINDS.len() - 1) % KINDS.len()),
+                    "enter" | "space" => this.new_item(KINDS[at], window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .pt(px(10.))
+                    .text_center()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t("What would you like to add?", "Wat wil je toevoegen?")),
+            )
+            .child(div().flex().gap(px(10.)).children(tiles))
+            .child(div().absolute().top(px(12.)).right(px(12.)).child(
+                ui::icon_button("add-close", "cancel-01").on_click(cx.listener(|this, _, _, cx| {
+                    this.adding = None;
+                    cx.notify();
+                })),
+            ));
+        // A click beside the choice lets it go.
+        Some(ui::modal("add", panel).on_click(cx.listener(|this, _, _, cx| {
+            this.adding = None;
+            cx.notify();
+        })))
+    }
+
     fn render_delete(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         self.deleting.as_ref()?;
         Some(ui::modal(
@@ -938,7 +1060,7 @@ impl VaultView {
 
     /// Escape closes the dialog that is open. Answers whether there was one.
     fn close_dialog(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.deleting.take().is_some() {
+        if self.deleting.take().is_some() || self.adding.take().is_some() {
             cx.notify();
             return true;
         }
@@ -993,5 +1115,6 @@ impl Render for VaultView {
             .child(body)
             .children(self.render_delete(window, cx))
             .children(self.render_renew(window, cx))
+            .children(self.render_adding(window, cx))
     }
 }

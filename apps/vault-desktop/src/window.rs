@@ -302,7 +302,7 @@ pub fn menus() -> Vec<Menu> {
         Menu {
             name: t("File", "Archief").into(),
             items: vec![
-                MenuItem::action(t("New Login", "Nieuwe login"), shell::NewLogin),
+                MenuItem::action(t("New Item…", "Nieuw item…"), shell::NewItem),
                 MenuItem::separator(),
                 MenuItem::action(t("Close Window", "Sluit venster"), CloseWindow),
             ],

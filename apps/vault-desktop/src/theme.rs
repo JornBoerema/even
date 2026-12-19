@@ -247,6 +247,7 @@ const TILES: [(u32, u32); 8] = [
     (0xd9dde3ff, 0x3d4756ff),
 ];
 pub const TILE_GREEN: usize = 2;
+pub const TILE_BLUE: usize = 4;
 pub const TILE_VIOLET: usize = 5;
 
 /// A tile colour by its place: (fill, letter).

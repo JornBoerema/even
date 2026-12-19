@@ -12,7 +12,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use even_vault_core::items::Kind;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -24,13 +23,13 @@ use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
 use crate::{auth, clipboard, link, theme, toast, window as app_window};
 
-actions!(inloggen, [OpenSettings, LockVault, NewLogin, SignOut]);
+actions!(inloggen, [OpenSettings, LockVault, NewItem, SignOut]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-l", LockVault, None),
-        KeyBinding::new("cmd-n", NewLogin, None),
+        KeyBinding::new("cmd-n", NewItem, None),
     ]);
 }
 
@@ -663,9 +662,9 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &OpenSettings, _, cx| this.with_vault(cx, |view, cx| view.show_security(cx))),
             )
-            .on_action(cx.listener(|this, _: &NewLogin, window, cx| {
+            .on_action(cx.listener(|this, _: &NewItem, window, cx| {
                 if let Screen::Open(view) = &this.screen {
-                    view.update(cx, |view, cx| view.new_item(Kind::Login, window, cx));
+                    view.update(cx, |view, cx| view.choose_new(window, cx));
                 }
             }));
         let root = match &self.screen {
