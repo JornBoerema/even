@@ -393,11 +393,15 @@ pub fn set_menus(cx: &mut App) {
     name_system_menus();
 }
 
-fn in_window(cx: &mut App, f: impl FnOnce(&mut Window)) {
-    let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
-        return;
-    };
-    let _ = window.update(cx, |_, window, _| f(window));
+/// A moment later: an action arrives while its window is being worked on,
+/// and a window is not worked on twice at once.
+fn in_window(cx: &mut App, f: impl FnOnce(&mut Window) + 'static) {
+    cx.defer(move |cx| {
+        let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+            return;
+        };
+        let _ = window.update(cx, |_, window, _| f(window));
+    });
 }
 
 /// The system's About panel with the name, the version and the icon.

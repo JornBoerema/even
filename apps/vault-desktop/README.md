@@ -103,7 +103,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 

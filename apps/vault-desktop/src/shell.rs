@@ -31,6 +31,43 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-l", LockVault, None),
         KeyBinding::new("cmd-n", NewItem, None),
     ]);
+    // Heard by the app, not by the window's root: there an action only
+    // arrives while something inside the window holds the keys, and with an
+    // empty vault or after a dialog nothing does.
+    cx.on_action(|_: &SignOut, cx| in_shell(cx, |shell, _, cx| shell.ask_forget(cx)));
+    cx.on_action(|_: &LockVault, cx| in_shell(cx, |shell, _, cx| shell.with_vault(cx, |view, cx| view.lock(cx))));
+    cx.on_action(|_: &OpenSettings, cx| {
+        in_shell(cx, |shell, _, cx| {
+            shell.with_vault(cx, |view, cx| view.show_security(cx))
+        })
+    });
+    cx.on_action(|_: &NewItem, cx| {
+        in_shell(cx, |shell, window, cx| {
+            if let Screen::Open(view) = &shell.screen {
+                view.update(cx, |view, cx| view.choose_new(window, cx));
+            }
+        })
+    });
+}
+
+/// The shell and its window, for the shortcuts.
+struct Here {
+    shell: WeakEntity<Shell>,
+    window: AnyWindowHandle,
+}
+
+impl Global for Here {}
+
+/// Does something in the shell, a moment later: an action arrives while its
+/// window is being worked on, and a window is not worked on twice at once.
+fn in_shell(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>) + 'static) {
+    cx.defer(move |cx| {
+        let Some(here) = cx.try_global::<Here>() else { return };
+        let (shell, window) = (here.shell.clone(), here.window);
+        let _ = window.update(cx, |_, window, cx| {
+            let _ = shell.update(cx, |shell, cx| f(shell, window, cx));
+        });
+    });
 }
 
 /// Whose vault, and the way to it at the API.
@@ -80,6 +117,10 @@ impl Shell {
         // Where the window is and how big, for the next launch.
         app_window::remember(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, window, cx| app_window::remember(window, cx));
+        cx.set_global(Here {
+            shell: cx.weak_entity(),
+            window: window.window_handle(),
+        });
         let mut shell = Self {
             screen: Screen::Loading,
             door: Client::anonymous(),
@@ -95,6 +136,22 @@ impl Shell {
         #[cfg(debug_assertions)]
         if let Ok(demo) = std::env::var("EVEN_DEMO") {
             shell.demo(&demo, window, cx);
+            // `EVEN_DEMO_KEY=new|settings|lock` does what that shortcut does, as the key would.
+            // Once the window is drawn: before that nothing listens yet.
+            if let Ok(key) = std::env::var("EVEN_DEMO_KEY") {
+                cx.spawn_in(window, async move |_, cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(800))
+                        .await;
+                    let _ = cx.update(|window, cx| match key.as_str() {
+                        "new" => window.dispatch_action(Box::new(NewItem), cx),
+                        "settings" => window.dispatch_action(Box::new(OpenSettings), cx),
+                        "lock" => window.dispatch_action(Box::new(LockVault), cx),
+                        _ => {}
+                    });
+                })
+                .detach();
+            }
             // `EVEN_DEMO_TOAST=done|undo|error|long` shows a toast that stays.
             match std::env::var("EVEN_DEMO_TOAST").as_deref() {
                 Ok("undo") => ui::toast_with(
@@ -656,17 +713,7 @@ impl Render for Shell {
             .font_family(theme::FONT)
             .text_size(px(14.))
             .bg(theme::background())
-            .text_color(theme::foreground())
-            .on_action(cx.listener(|this, _: &SignOut, _, cx| this.ask_forget(cx)))
-            .on_action(cx.listener(|this, _: &LockVault, _, cx| this.with_vault(cx, |view, cx| view.lock(cx))))
-            .on_action(
-                cx.listener(|this, _: &OpenSettings, _, cx| this.with_vault(cx, |view, cx| view.show_security(cx))),
-            )
-            .on_action(cx.listener(|this, _: &NewItem, window, cx| {
-                if let Screen::Open(view) = &this.screen {
-                    view.update(cx, |view, cx| view.choose_new(window, cx));
-                }
-            }));
+            .text_color(theme::foreground());
         let root = match &self.screen {
             Screen::Browser { waiting, error } => root.child(page(self.render_browser(waiting.clone(), *error, cx))),
             Screen::Loading => root.child(page(
