@@ -109,7 +109,7 @@ EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh 
 
 De iconen in `assets/hi/` komen uit Hugeicons. Voeg een naam toe aan de lijst in `scripts/icons.mjs` en voer `node apps/vault-desktop/scripts/icons.mjs` uit in de hoofdmap.
 
-Het merkteken is de tegel van Even met een sterretje voor de punt: `*.`, het teken van een verborgen wachtwoord. Er zijn drie tekeningen:
+Het merkteken is de tegel van Even waarin de punt een slot is geworden: een ronde plaat met een sleutelgat. Er zijn drie tekeningen:
 
 | Bestand | Gebruik |
 | --- | --- |
