@@ -1,6 +1,6 @@
 //! The open vault: the sidebar with its views, the list, and beside it one
-//! item (detail.rs), the form that makes or changes one (editor.rs) or the
-//! security page (security.rs). The port of apps/vault-web/src/app.tsx and
+//! item (detail.rs) or the form that makes or changes one (editor.rs), and the
+//! settings over it (settings.rs). The port of apps/vault-web/src/app.tsx and
 //! its components.
 //!
 //! The vault's keys and opened items live in this view and nowhere else.
@@ -10,7 +10,7 @@
 mod browser;
 mod detail;
 mod editor;
-mod security;
+mod settings;
 
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -24,7 +24,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use self::editor::{EditorEvent, ItemEditor};
-use self::security::Security;
+use self::settings::Settings;
 use crate::gate::Sheet;
 use crate::i18n::t;
 use crate::shell::Session;
@@ -69,7 +69,7 @@ pub struct VaultView {
     adding_going: bool,
     /// Holds the keys while that choice is open.
     adding_focus: FocusHandle,
-    security: Security,
+    settings: Settings,
     /// The emergency sheet, shown over everything until it is read.
     sheet: Option<Entity<Sheet>>,
     /// When the vault was last used, by the wall clock: a computer that slept counts too.
@@ -109,7 +109,7 @@ impl VaultView {
                 break;
             }
         });
-        let security = Security::new(window, cx);
+        let settings = Settings::new(window, cx);
         let mut view = Self {
             session,
             vault,
@@ -123,7 +123,7 @@ impl VaultView {
             adding: None,
             adding_going: false,
             adding_focus: cx.focus_handle(),
-            security,
+            settings,
             sheet: None,
             last_used: SystemTime::now(),
             locked: false,
@@ -132,7 +132,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -146,14 +146,16 @@ impl VaultView {
     fn demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = self.visible(cx).first().map(|entry| entry.id.clone());
         match std::env::var("EVEN_DEMO_VIEW").as_deref() {
-            Ok("security") => self.view = View::Security,
+            Ok("settings") => self.open_settings(window, cx),
+            Ok("appearance") => self.open_settings_at(settings::Page::Appearance, window, cx),
+            Ok("security") => self.open_settings_at(settings::Page::Security, window, cx),
             Ok("renew") => {
-                self.view = View::Security;
+                self.open_settings_at(settings::Page::Keys, window, cx);
                 self.ask_renew(window, cx);
             }
             Ok("key") => {
                 let key = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH".to_string();
-                self.show_sheet(zeroize::Zeroizing::new(key), true, cx)
+                self.show_sheet(zeroize::Zeroizing::new(key), true, window, cx)
             }
             Ok("bin") => {
                 self.view = View::Bin;
@@ -334,10 +336,6 @@ impl VaultView {
         cx.notify();
     }
 
-    pub fn show_security(&mut self, cx: &mut Context<Self>) {
-        self.show(View::Security, cx);
-    }
-
     fn select(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.selected.as_deref() != Some(id) {
             self.selected = Some(id.to_string());
@@ -370,9 +368,10 @@ impl VaultView {
 
     /// Asks what the new item will be: a login, a note or a card.
     pub fn choose_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sheet.is_some() || self.deleting.is_some() || self.security.has_dialog() {
+        if self.sheet.is_some() || self.deleting.is_some() || self.settings.is_renewing() {
             return;
         }
+        self.close_settings(window, cx);
         self.adding = Some(0);
         self.adding_going = false;
         self.adding_focus.focus(window, cx);
@@ -412,7 +411,7 @@ impl VaultView {
         if self.sheet.is_some() {
             return;
         }
-        if matches!(self.view, View::Bin | View::Security) {
+        if self.view == View::Bin {
             self.view = View::All;
         }
         self.selected = None;
@@ -598,12 +597,8 @@ impl VaultView {
         let link =
             |id: &'static str, icon: &str, color: Rgba, label: &'static str, view: View, cx: &mut Context<Self>| {
                 let row = ui::list_link(id, icon, color, label, self.view == view && self.sheet.is_none());
-                let row = if view == View::Security {
-                    row
-                } else {
-                    row.child(ui::list_count(self.count(view).to_string()))
-                };
-                row.on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
+                row.child(ui::list_count(self.count(view).to_string()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
             };
         let group = || div().flex().flex_col().gap(px(2.));
         div().flex_none().h_full().p(px(8.)).child(
@@ -672,14 +667,17 @@ impl VaultView {
                             View::Bin,
                             cx,
                         ))
-                        .child(link(
-                            "view-security",
-                            "settings-01",
-                            theme::muted(),
-                            t("Settings", "Instellingen"),
-                            View::Security,
-                            cx,
-                        ))
+                        .child(
+                            ui::list_link(
+                                "settings",
+                                "settings-01",
+                                theme::muted(),
+                                t("Settings", "Instellingen"),
+                                false,
+                            )
+                            .child(ui::kbd("⌘,"))
+                            .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
+                        )
                         .child(
                             ui::list_link(
                                 "lock",
@@ -738,7 +736,6 @@ impl VaultView {
             View::Kind(Kind::Note) => t("Secure notes", "Veilige notities"),
             View::Kind(Kind::Card) => t("Cards", "Kaarten"),
             View::Bin => t("Bin", "Prullenbak"),
-            View::Security => t("Settings", "Instellingen"),
         }
     }
 
@@ -1066,7 +1063,7 @@ impl VaultView {
     }
 
     /// Escape closes the dialog that is open. Answers whether there was one.
-    fn close_dialog(&mut self, cx: &mut Context<Self>) -> bool {
+    fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.deleting.take().is_some() {
             cx.notify();
             return true;
@@ -1075,8 +1072,12 @@ impl VaultView {
             self.close_adding(cx);
             return true;
         }
-        if self.security.has_dialog() {
-            self.close_renew(cx);
+        if self.settings.is_renewing() {
+            self.close_renew(window, cx);
+            return true;
+        }
+        if self.settings.is_open() {
+            self.close_settings(window, cx);
             return true;
         }
         false
@@ -1094,37 +1095,34 @@ impl Render for VaultView {
             .on_mouse_move(cx.listener(|this, _, _, _| this.touch()))
             .on_any_mouse_down(cx.listener(|this, _, _, _| this.touch()))
             .on_scroll(cx.listener(|this, _, _, _| this.touch()))
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.touch();
-                if event.keystroke.key == "escape" && this.close_dialog(cx) {
+                if event.keystroke.key == "escape" && this.close_dialog(window, cx) {
                     cx.stop_propagation();
                 }
             }));
         if let Some(sheet) = &self.sheet {
             return root.child(sheet.clone());
         }
-        let body = match self.view {
-            View::Security => self.render_security(window, cx).into_any_element(),
-            _ => div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .child(self.render_top_bar(window, cx))
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .child(self.render_list(cx))
-                        .child(div().flex_1().min_w_0().h_full().child(self.render_detail(cx))),
-                )
-                .into_any_element(),
-        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(self.render_top_bar(window, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.render_list(cx))
+                    .child(div().flex_1().min_w_0().h_full().child(self.render_detail(cx))),
+            );
         root.child(self.render_sidebar(cx))
             .child(body)
             .children(self.render_delete(window, cx))
+            .children(self.render_settings(window, cx))
             .children(self.render_renew(window, cx))
             .children(self.render_adding(window, cx))
     }

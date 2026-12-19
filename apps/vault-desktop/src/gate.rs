@@ -306,7 +306,7 @@ impl Render for NewPassword {
 // ─── The emergency sheet ────────────────────────────────────────────────────
 
 /// Shows the two keys to keep: once after setting up, moving or recovering,
-/// and again from the security page.
+/// and again from the settings.
 pub struct Sheet {
     email: String,
     /// For a new device, with the master password.

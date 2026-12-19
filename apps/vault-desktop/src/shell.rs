@@ -41,8 +41,10 @@ pub fn bind_keys(cx: &mut App) {
     cx.on_action(|_: &SignOut, cx| in_shell(cx, |shell, _, cx| shell.ask_forget(cx)));
     cx.on_action(|_: &LockVault, cx| in_shell(cx, |shell, _, cx| shell.with_vault(cx, |view, cx| view.lock(cx))));
     cx.on_action(|_: &OpenSettings, cx| {
-        in_shell(cx, |shell, _, cx| {
-            shell.with_vault(cx, |view, cx| view.show_security(cx))
+        in_shell(cx, |shell, window, cx| {
+            if let Screen::Open(view) = &shell.screen {
+                view.update(cx, |view, cx| view.open_settings(window, cx));
+            }
         })
     });
     cx.on_action(|_: &NewItem, cx| {

@@ -1048,7 +1048,6 @@ pub enum View {
     Favorites,
     Kind(Kind),
     Bin,
-    Security,
 }
 
 /// The entries a view shows. An item that can't be opened shows under "All items", so it is never out of sight.
@@ -1063,7 +1062,7 @@ pub fn in_view(entry: &Entry, view: View) -> bool {
         View::All => true,
         View::Favorites => entry.item.as_ref().is_some_and(VaultItem::favorite),
         View::Kind(kind) => entry.item.as_ref().is_some_and(|item| item.kind() == kind),
-        View::Bin | View::Security => false,
+        View::Bin => false,
     }
 }
 
