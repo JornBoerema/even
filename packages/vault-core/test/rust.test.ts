@@ -88,10 +88,11 @@ const ITEMS: VaultItem[] = [
     notes: "Line one\nLine two",
     fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
     favorite: true,
+    group: "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4",
     history: [{ password: "the one before", until: "2026-12-01T10:00:00.000Z" }],
   },
-  { type: "note", title: "Wifi thuis", notes: "x".repeat(700), fields: [], favorite: false },
-  { type: "card", title: "Bankpas", holder: "S. de Vries", number: "4111 1111 1111 1111", expiry: "12/29", code: "123", pin: "0000", notes: "", fields: [], favorite: false },
+  { type: "note", title: "Wifi thuis", notes: "x".repeat(700), fields: [], favorite: false, group: "" },
+  { type: "card", title: "Bankpas", holder: "S. de Vries", number: "4111 1111 1111 1111", expiry: "12/29", code: "123", pin: "0000", notes: "", fields: [], favorite: false, group: "" },
 ]
 
 describe("the Rust app and the web keep one format", () => {

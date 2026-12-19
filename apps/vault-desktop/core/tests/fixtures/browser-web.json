@@ -1,11 +1,11 @@
 {
-  "askerSecret": "SaQ5vGmkDOXNhi+c5MfKXiFCA4NEDwVgE0a2sQhKvE4=",
-  "askerPublicKey": "i8bpLDlkpIUQFREQPIiFG03Y27VqktrrbfDrLq8QYU8=",
-  "appPublicKey": "RB4/zpNKMqwDPEFcCYmQ4IrT6nZqN87POzalnS9A93g=",
-  "key": "7M8t7FYejpg6KK1l/lET2xMXuwC7jntRL/mOtHHN4Xc=",
+  "askerSecret": "oZlD6ASW8Q7BljI6rLcGs1I0TfczYJG72opSOq88Zbo=",
+  "askerPublicKey": "ZPESCnJeSQGX3Q6+37qx3Cq6B6SMbM/A2kFjol9YRG4=",
+  "appPublicKey": "ojvUZHYSo172VVcKFjpCFZ3tTwbmya9eZVIf6V8csgI=",
+  "key": "myfGK9c1UprzbTQ4lk1rwn5eFgHuZDvjefTxMjnyIbE=",
   "ask": {
-    "text": "{\"type\":\"save\",\"id\":\"0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81\",\"item\":{\"type\":\"login\",\"title\":\"GitHub 👍\",\"username\":\"sam@example.nl\",\"password\":\"s3cret-påsswörd \\\"quoted\\\" \\\\ end\",\"urls\":[\"https://github.com/login\"],\"totp\":\"\",\"passkeys\":[],\"notes\":\"Line one\\nLine two\",\"fields\":[{\"label\":\"Herstelcode\",\"value\":\"1234-5678\",\"hidden\":true}],\"favorite\":true,\"history\":[{\"password\":\"the one before\",\"until\":\"2026-12-01T10:00:00.000Z\"}]}}",
-    "box": "ASil+HGPpj6+JZRRgpNyqEMhxAYmW5mX6Ljn9UlzTxNKtJ+5zMak2d7sovbSIQltsGHMoTJ/I5D9NdZFM0QzKAQvuvPFmwHtqZM0apzpUFDiLl3VAvzkuVWhkLTgxnqsmQcsWAVaEYbjvAjYqGP3o5clfSqB2rtKOayGC3LDYyPvaspBGh0WbJRodmYeuv4zKEZ8dZ6nLGSaZ03Txy/B0jkdFSo0CwYCcTUz/OaqTxzFX72xfgwmi+stc4MCM2MO1eNxGkmic7HdAW7aUFgBjBkUHYpArvfTwk1VrChQb4rxJt9flTaBn7b7UlQ7G63fojGoi2Wq19ZzykrEtRqiVJjRCsSTc0rQ8e76hBNS4ip+V+GDOeZGpat4QrYVO+Be39hQeF96VUrZx4Uzl+4n8jOAFt6PkME+SI9Ki2Uttk5uzUImcDsbc84wso0XQdRhDsivc5TCo1P4HujM0yu2gGYZ0Htt37w8f5XqwkUbzU+ZYRdCHJImDfWAro2+5ZIl/PCz5xQ/7hGX3yKzH9jBN5GWb1b3GP3jsNowKvaaxyneNY1TElOE5Tcsr66AdlPzX9WGWK34bRNvsZxl+DYfEjSFx6UE/MwAvwfxN560H/VOInG2qdcmDGrs",
+    "text": "{\"type\":\"save\",\"id\":\"0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81\",\"item\":{\"type\":\"login\",\"title\":\"GitHub 👍\",\"username\":\"sam@example.nl\",\"password\":\"s3cret-påsswörd \\\"quoted\\\" \\\\ end\",\"urls\":[\"https://github.com/login\"],\"totp\":\"\",\"passkeys\":[],\"notes\":\"Line one\\nLine two\",\"fields\":[{\"label\":\"Herstelcode\",\"value\":\"1234-5678\",\"hidden\":true}],\"favorite\":true,\"group\":\"\",\"history\":[{\"password\":\"the one before\",\"until\":\"2026-12-01T10:00:00.000Z\"}]}}",
+    "box": "AWjR0rG7DvZfj24DM7ub0sP181n08aDoVtgcvI1O9UzjH5uTxTH05JPIF07jw9NBy+X5dg5MCIXwm8E2ALyujsviHIk/t7MObbvL2WGwly7an6f+1O5OZrgPnkmE9Jhl3peEEBfzSf6pi7UwZQTDMX2qjWjW5mEuHAVlyr7QN4l3fqymBtKGXudKAnPrdvoNnamSgBmno3f64VWtibQnLgR00dMxBRZTgJabcNSCltL6B4kyPTov3k8GPpRTGtiOVNc4HqPwUyt+1eGgJMW/qxC5flRrEmz3ibPjUgOrLEuuTcNzQpn075ZisqVvHVCSF6VPf5dF8VjNa46PdAEGL2X7F+xXGEMm4e5wgYCI9fpRK91hVqqfRT6oUIlmLPwIeupgX9ONweN/eyv9y4NtbaulHwF3yFi2l7w1fGn9Phf2vign5AOy2eGF3qeYNjtEALLTHdyJt+KDU4IL6+lhn8avIjWTvjqQ+ZtQFl2kA86zlv71QPwC2m6nFZNMZiubL6Gyoc4FCIoXRRR+YgPFpY0uAXrgbML+ZiP2bRn0JHJ4yfwh6z3UwCGcwiPXRHUhli5B6FUt6WEWfPlNTt0bnUTThhqGjtn4bdomT/7Rlp+Uvuyy0b6buKk6oAIBJUW2eJjGJ+s=",
     "item": {
       "type": "login",
       "title": "GitHub 👍",
@@ -25,6 +25,7 @@
         }
       ],
       "favorite": true,
+      "group": "",
       "history": [
         {
           "password": "the one before",
@@ -35,6 +36,6 @@
   },
   "answer": {
     "text": "{\"entries\":[],\"next\":null}",
-    "box": "ATD9ZoDP+PgYPUlHLEtUPnZRJIaknIkWWd+OgZppCX55/LPbzaS84Umcb9wayvjMOjoRuAr2gV7iw7dZwkZtJlHlNg=="
+    "box": "AXhk8CQDU0VYkRisPczUYwtvmi0nb2n9DR6e9yMEEFA6ABzwiQD88sfq+SOgnY+IJM/P1wq9kFlO6KJGMU3qi+9DGQ=="
   }
 }

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{Datelike as _, SecondsFormat, Utc};
 use even_vault_core::bytes::{to_base64, Key};
-use even_vault_core::items::{open_item, seal_item, ItemError, Kind, VaultItem};
+use even_vault_core::items::{open_content, seal_group, seal_item, Content, Group, ItemError, Kind, VaultItem};
 use even_vault_core::keys;
 use even_vault_core::recovery::parse_recovery_key;
 use even_vault_core::secret::{format_secret_key, new_secret_key, SecretKey};
@@ -158,6 +158,23 @@ pub struct Entry {
     pub deleted_at: Option<String>,
 }
 
+/// A group of items, opened: a vault in the sidebar.
+#[derive(Clone, Debug)]
+pub struct GroupEntry {
+    pub id: String,
+    vault_id: String,
+    revision: u32,
+    pub title: String,
+    /// In the bin: its items are in no group, until it is put back.
+    deleted: bool,
+}
+
+/// An item or a group, as the API's sealed value turned out to be.
+enum Opening {
+    Entry(Box<Entry>),
+    Group(GroupEntry),
+}
+
 pub struct Vault {
     user_id: String,
     kdf: KdfParams,
@@ -167,6 +184,7 @@ pub struct Vault {
     wrapped_recovery_key: String,
     vault_keys: Vec<(String, Key)>,
     pub entries: Vec<Entry>,
+    groups: Vec<GroupEntry>,
 }
 
 /// What a change of a lock needs off the main thread: the account key travels
@@ -259,6 +277,7 @@ fn enter(
         wrapped_recovery_key: unlocked.wrapped_recovery_key,
         vault_keys,
         entries: Vec::new(),
+        groups: Vec::new(),
     };
     vault.replace_all(fetch(remote)?);
     Ok(vault)
@@ -751,34 +770,68 @@ impl Vault {
             .map(|(_, key)| key)
     }
 
-    fn open(&self, sealed: SealedItem) -> Entry {
-        // An item that can't be opened is shown as such, never dropped silently.
-        let item = self
+    fn open(&self, sealed: SealedItem) -> Opening {
+        let content = self
             .key(&sealed.vault_id)
-            .and_then(|key| open_item(key, &sealed.vault_id, &sealed.id, sealed.revision, &sealed.data).ok());
-        Entry {
+            .and_then(|key| open_content(key, &sealed.vault_id, &sealed.id, sealed.revision, &sealed.data).ok());
+        // An item that can't be opened is shown as such, never dropped silently.
+        let item = match content {
+            Some(Content::Group(group)) => {
+                return Opening::Group(GroupEntry {
+                    id: sealed.id,
+                    vault_id: sealed.vault_id,
+                    revision: sealed.revision,
+                    title: group.title,
+                    deleted: sealed.deleted_at.is_some(),
+                })
+            }
+            Some(Content::Item(item)) => Some(*item),
+            None => None,
+        };
+        Opening::Entry(Box::new(Entry {
             id: sealed.id,
             vault_id: sealed.vault_id,
             revision: sealed.revision,
             item,
             updated_at: sealed.updated_at,
             deleted_at: sealed.deleted_at,
-        }
+        }))
     }
 
     /// Everything the API has, in the place of what was here.
     pub fn replace_all(&mut self, items: Vec<SealedItem>) {
-        let entries = items.into_iter().map(|sealed| self.open(sealed)).collect();
-        self.entries = entries;
+        let opened: Vec<Opening> = items.into_iter().map(|sealed| self.open(sealed)).collect();
+        self.entries.clear();
+        self.groups.clear();
+        for opening in opened {
+            match opening {
+                Opening::Entry(entry) => self.entries.push(*entry),
+                Opening::Group(group) => self.groups.push(group),
+            }
+        }
     }
 
     /// One item as the API has it now: saved here, or the newer copy after a conflict.
     pub fn accept(&mut self, sealed: SealedItem) -> String {
-        let entry = self.open(sealed);
-        let id = entry.id.clone();
-        self.entries.retain(|other| other.id != id);
-        self.entries.push(entry);
+        let id = sealed.id.clone();
+        let opening = self.open(sealed);
+        self.forget(&id);
+        match opening {
+            Opening::Entry(entry) => self.entries.push(*entry),
+            Opening::Group(group) => self.groups.push(group),
+        }
         id
+    }
+
+    /// The groups, by name.
+    pub fn groups(&self) -> Vec<&GroupEntry> {
+        let mut groups: Vec<&GroupEntry> = self.groups.iter().filter(|group| !group.deleted).collect();
+        groups.sort_by_cached_key(|group| (group.title.to_lowercase(), group.id.clone()));
+        groups
+    }
+
+    pub fn group(&self, id: &str) -> Option<&GroupEntry> {
+        self.groups.iter().find(|group| group.id == id && !group.deleted)
     }
 
     pub fn entry(&self, id: &str) -> Option<&Entry> {
@@ -787,16 +840,43 @@ impl Vault {
 
     /// Seals a new item (no `entry`) or a change to one, ready to send.
     pub fn prepare(&self, entry: Option<&Entry>, item: &VaultItem) -> Result<Pending, Error> {
-        let vault_id = match entry {
-            Some(entry) => entry.vault_id.clone(),
-            None => self.vault_keys.first().map(|(id, _)| id.clone()).ok_or(Error::Locked)?,
+        self.seal(
+            entry.map(|entry| (&entry.id, &entry.vault_id, entry.revision)),
+            |key, vault_id, id, revision| seal_item(key, vault_id, id, revision, item),
+        )
+    }
+
+    /// The same for a group: a new one (no `id`), or another name for one.
+    pub fn prepare_group(&self, id: Option<&str>, title: &str) -> Result<Pending, Error> {
+        let kept = match id {
+            Some(id) => Some(self.group(id).ok_or(Error::Conflict)?),
+            None => None,
+        };
+        let group = Group {
+            title: title.trim().to_string(),
+        };
+        self.seal(
+            kept.map(|kept| (&kept.id, &kept.vault_id, kept.revision)),
+            |key, vault_id, id, revision| seal_group(key, vault_id, id, revision, &group),
+        )
+    }
+
+    /// `kept`: the id, the place and the revision of what is changed.
+    fn seal(
+        &self,
+        kept: Option<(&String, &String, u32)>,
+        seal: impl Fn(&Key, &str, &str, u32) -> Result<String, ItemError>,
+    ) -> Result<Pending, Error> {
+        let (id, vault_id, revision) = match kept {
+            Some((id, vault_id, revision)) => (id.clone(), vault_id.clone(), revision + 1),
+            None => (
+                uuid::Uuid::new_v4().to_string(),
+                self.vault_keys.first().map(|(id, _)| id.clone()).ok_or(Error::Locked)?,
+                1,
+            ),
         };
         let key = self.key(&vault_id).ok_or(Error::Locked)?;
-        let id = entry
-            .map(|entry| entry.id.clone())
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let revision = entry.map_or(0, |entry| entry.revision) + 1;
-        let data = seal_item(key, &vault_id, &id, revision, item).map_err(|error| match error {
+        let data = seal(key, &vault_id, &id, revision).map_err(|error| match error {
             ItemError::Shape => Error::TooLong,
             ItemError::Seal => Error::Damaged,
         })?;
@@ -817,10 +897,14 @@ impl Vault {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.deleted_at = deleted.then(now_iso);
         }
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == id) {
+            group.deleted = deleted;
+        }
     }
 
     pub fn forget(&mut self, id: &str) {
         self.entries.retain(|entry| entry.id != id);
+        self.groups.retain(|group| group.id != id);
     }
 
     /// The recovery key of the open vault, to show again.
@@ -910,28 +994,41 @@ impl Vault {
         let mut binned = Note::default();
         binned.title = "Oude notitie".into();
         let items = vec![
-            (github, false),
+            (github, "demo-work", false),
             (
                 login("Moneybird", "demo@example.com", "https://moneybird.com", "", false),
+                "demo-work",
                 false,
             ),
-            (login("Vercel", "demo", "vercel.com", "", false), false),
-            (VaultItem::Note(note), false),
-            (VaultItem::Card(card), false),
-            (VaultItem::Note(binned), true),
+            (login("Vercel", "demo", "vercel.com", "", false), "", false),
+            (VaultItem::Note(note), "demo-home", false),
+            (VaultItem::Card(card), "demo-work", false),
+            (VaultItem::Note(binned), "", true),
         ];
         let entries = items
             .into_iter()
             .enumerate()
-            .map(|(index, (item, deleted))| Entry {
-                id: format!("demo-{index}"),
-                vault_id: "demo".into(),
-                revision: 1,
-                item: Some(item),
-                updated_at: "2026-12-17T10:00:00.000Z".into(),
-                deleted_at: deleted.then(|| "2026-12-18T10:00:00.000Z".into()),
+            .map(|(index, (mut item, group, deleted))| {
+                item.set_group(group);
+                Entry {
+                    id: format!("demo-{index}"),
+                    vault_id: "demo".into(),
+                    revision: 1,
+                    item: Some(item),
+                    updated_at: "2026-12-17T10:00:00.000Z".into(),
+                    deleted_at: deleted.then(|| "2026-12-18T10:00:00.000Z".into()),
+                }
             })
             .collect();
+        let groups = [("demo-work", "Werk"), ("demo-home", "Gezin")]
+            .map(|(id, title)| GroupEntry {
+                id: id.into(),
+                vault_id: "demo".into(),
+                revision: 1,
+                title: title.into(),
+                deleted: false,
+            })
+            .to_vec();
         Vault {
             user_id: "demo".into(),
             kdf,
@@ -940,6 +1037,7 @@ impl Vault {
             wrapped_recovery_key: String::new(),
             vault_keys: vec![("demo".into(), key())],
             entries,
+            groups,
         }
     }
 }
@@ -1051,17 +1149,19 @@ pub fn group_of(entry: &Entry, sort: Sort) -> String {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
     All,
     Favorites,
     Kind(Kind),
+    /// The items of one group, by its id.
+    Group(String),
     Bin,
 }
 
 /// The entries a view shows. An item that can't be opened shows under "All items", so it is never out of sight.
-pub fn in_view(entry: &Entry, view: View) -> bool {
-    if view == View::Bin {
+pub fn in_view(entry: &Entry, view: &View) -> bool {
+    if *view == View::Bin {
         return entry.deleted_at.is_some();
     }
     if entry.deleted_at.is_some() {
@@ -1070,7 +1170,8 @@ pub fn in_view(entry: &Entry, view: View) -> bool {
     match view {
         View::All => true,
         View::Favorites => entry.item.as_ref().is_some_and(VaultItem::favorite),
-        View::Kind(kind) => entry.item.as_ref().is_some_and(|item| item.kind() == kind),
+        View::Kind(kind) => entry.item.as_ref().is_some_and(|item| item.kind() == *kind),
+        View::Group(id) => entry.item.as_ref().is_some_and(|item| item.group() == id),
         View::Bin => false,
     }
 }
@@ -1208,14 +1309,64 @@ mod tests {
     fn puts_entries_in_their_views() {
         let mut favorite = login("a", "", "");
         favorite.set_favorite(true);
-        assert!(in_view(&entry(Some(favorite.clone()), false), View::Favorites));
-        assert!(in_view(&entry(Some(favorite.clone()), false), View::Kind(Kind::Login)));
-        assert!(!in_view(&entry(Some(favorite.clone()), false), View::Kind(Kind::Card)));
-        assert!(!in_view(&entry(Some(favorite.clone()), true), View::All));
-        assert!(in_view(&entry(Some(favorite), true), View::Bin));
+        assert!(in_view(&entry(Some(favorite.clone()), false), &View::Favorites));
+        assert!(in_view(&entry(Some(favorite.clone()), false), &View::Kind(Kind::Login)));
+        assert!(!in_view(&entry(Some(favorite.clone()), false), &View::Kind(Kind::Card)));
+        assert!(!in_view(&entry(Some(favorite.clone()), true), &View::All));
+        favorite.set_group("work");
+        assert!(in_view(
+            &entry(Some(favorite.clone()), false),
+            &View::Group("work".into())
+        ));
+        assert!(!in_view(
+            &entry(Some(favorite.clone()), false),
+            &View::Group("home".into())
+        ));
+        assert!(!in_view(
+            &entry(Some(favorite.clone()), true),
+            &View::Group("work".into())
+        ));
+        assert!(in_view(&entry(Some(favorite), true), &View::Bin));
         // One that can't be opened is never out of sight.
-        assert!(in_view(&entry(None, false), View::All));
-        assert!(!in_view(&entry(None, false), View::Favorites));
+        assert!(in_view(&entry(None, false), &View::All));
+        assert!(!in_view(&entry(None, false), &View::Favorites));
+    }
+
+    /// What the API would hand back for a save.
+    fn stored(pending: Pending, deleted: bool) -> SealedItem {
+        SealedItem {
+            id: pending.id,
+            vault_id: pending.body.vault_id,
+            revision: pending.body.revision,
+            data: pending.body.data,
+            created_at: now_iso(),
+            updated_at: now_iso(),
+            deleted_at: deleted.then(now_iso),
+        }
+    }
+
+    #[test]
+    fn groups_are_made_renamed_and_taken_away_beside_the_items() {
+        let mut vault = Vault::demo();
+        let before = (vault.entries.len(), vault.groups().len());
+        let id = vault.accept(stored(vault.prepare_group(None, " Boerderij ").unwrap(), false));
+        assert_eq!(vault.group(&id).unwrap().title, "Boerderij");
+        assert_eq!((vault.entries.len(), vault.groups().len()), (before.0, before.1 + 1));
+        // Another name, the same group: its items stay in it.
+        let renamed = vault.prepare_group(Some(&id), "Aardappels").unwrap();
+        assert_eq!(renamed.body.revision, 2);
+        assert_eq!(vault.accept(stored(renamed, false)), id);
+        assert_eq!(vault.groups()[0].title, "Aardappels");
+        vault.set_deleted(&id, true);
+        assert!(vault.group(&id).is_none());
+        assert!(matches!(vault.prepare_group(Some(&id), "x"), Err(Error::Conflict)));
+        vault.set_deleted(&id, false);
+        assert!(vault.group(&id).is_some());
+        // Read again from the API: groups and items are told apart once more.
+        let group = stored(vault.prepare_group(Some(&id), "Tuin").unwrap(), false);
+        let item = stored(vault.prepare(None, &login("a", "", "")).unwrap(), false);
+        vault.replace_all(vec![group, item]);
+        assert_eq!((vault.entries.len(), vault.groups().len()), (1, 1));
     }
 
     #[test]

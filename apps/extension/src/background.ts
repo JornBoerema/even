@@ -275,7 +275,7 @@ async function saveOffer(tabId: number) {
       history: [{ password: item.password, until: new Date().toISOString() }, ...item.history].slice(0, 20),
     })
   } else {
-    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", passkeys: [], notes: "", fields: [], favorite: false, history: [] })
+    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", passkeys: [], notes: "", fields: [], favorite: false, group: "", history: [] })
   }
   await dropOffer(tabId)
   return { ok: true }

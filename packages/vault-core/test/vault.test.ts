@@ -157,6 +157,7 @@ describe("vaults and items", () => {
     notes: "",
     fields: [],
     favorite: false,
+    group: "",
     history: [],
   }
 

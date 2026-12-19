@@ -465,35 +465,37 @@ impl VaultView {
                 .border_color(theme::border())
                 .bg(theme::card())
         };
-        let header = div()
-            .flex()
-            .items_center()
-            .gap(px(16.))
-            .child(avatar(item, 56.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(24.))
-                            .line_height(px(30.))
-                            .font_weight(FontWeight::BOLD)
-                            .truncate()
-                            .child(title_of(item)),
-                    )
-                    .when_some(item, |el, item| {
-                        el.child(
+        let header =
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .child(avatar(item, 56.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
                             div()
-                                .text_size(px(13.5))
-                                .text_color(theme::muted())
-                                .child(kind_name(item.kind())),
+                                .text_size(px(24.))
+                                .line_height(px(30.))
+                                .font_weight(FontWeight::BOLD)
+                                .truncate()
+                                .child(title_of(item)),
                         )
-                    }),
-            )
-            .child(self.render_actions(entry, cx));
+                        .when_some(item, |el, item| {
+                            let group = self.vault.group(item.group());
+                            el.child(div().truncate().text_size(px(13.5)).text_color(theme::muted()).child(
+                                match group {
+                                    Some(group) => format!("{} · {}", kind_name(item.kind()), group.title),
+                                    None => kind_name(item.kind()).to_string(),
+                                },
+                            ))
+                        }),
+                )
+                .child(self.render_actions(entry, cx));
         let mut body = div()
             .flex()
             .flex_col()

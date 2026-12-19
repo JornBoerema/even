@@ -60,6 +60,9 @@ pub struct Login {
     pub fields: Vec<Field>,
     #[serde(default)]
     pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
     #[serde(default)]
     pub username: String,
     #[serde(default)]
@@ -85,6 +88,9 @@ pub struct Note {
     pub fields: Vec<Field>,
     #[serde(default)]
     pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -96,6 +102,9 @@ pub struct Card {
     pub fields: Vec<Field>,
     #[serde(default)]
     pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
     #[serde(default)]
     pub holder: String,
     #[serde(default)]
@@ -106,6 +115,27 @@ pub struct Card {
     pub code: String,
     #[serde(default)]
     pub pin: String,
+}
+
+/// A group of items: what the app shows as a vault in its sidebar. Sealed and kept
+/// as an item of its own, so the API can't tell it from one; the items name the
+/// group's id. It has no key of its own: everything opens with the one lock.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub title: String,
+}
+
+/// What a sealed value holds, once opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Content {
+    Item(Box<VaultItem>),
+    Group(Group),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum TaggedGroup {
+    Vault(Group),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -181,6 +211,22 @@ impl VaultItem {
         }
     }
 
+    pub fn group(&self) -> &str {
+        match self {
+            VaultItem::Login(item) => &item.group,
+            VaultItem::Note(item) => &item.group,
+            VaultItem::Card(item) => &item.group,
+        }
+    }
+
+    pub fn set_group(&mut self, group: &str) {
+        match self {
+            VaultItem::Login(item) => item.group = group.to_string(),
+            VaultItem::Note(item) => item.group = group.to_string(),
+            VaultItem::Card(item) => item.group = group.to_string(),
+        }
+    }
+
     /// The item without its passkeys' private keys: what may leave the app.
     pub fn without_private_keys(&self) -> Cow<'_, VaultItem> {
         match self {
@@ -200,6 +246,7 @@ impl VaultItem {
         let text = |value: &str, max: usize| js_length(value) <= max;
         let base = text(self.title(), 500)
             && text(self.notes(), 100_000)
+            && text(self.group(), 100)
             && self.fields().len() <= 100
             && self
                 .fields()
@@ -278,11 +325,29 @@ pub fn seal_item(
     if !item.within_limits() {
         return Err(ItemError::Shape);
     }
-    let mut padded = Zeroizing::new(serde_json::to_vec(item).map_err(|_| ItemError::Shape)?);
+    seal_json(vault_key, &context(vault_id, item_id, revision), item)
+}
+
+pub fn seal_group(
+    vault_key: &[u8; KEY_LENGTH],
+    vault_id: &str,
+    item_id: &str,
+    revision: u32,
+    group: &Group,
+) -> Result<String, ItemError> {
+    if js_length(&group.title) > 500 {
+        return Err(ItemError::Shape);
+    }
+    let group = TaggedGroup::Vault(group.clone());
+    seal_json(vault_key, &context(vault_id, item_id, revision), &group)
+}
+
+fn seal_json(vault_key: &[u8; KEY_LENGTH], context: &str, value: &impl Serialize) -> Result<String, ItemError> {
+    let mut padded = Zeroizing::new(serde_json::to_vec(value).map_err(|_| ItemError::Shape)?);
     // Trailing spaces up to the next block: hides the exact length, and JSON ignores them.
     let length = (padded.len() + 1).div_ceil(BLOCK) * BLOCK;
     padded.resize(length, 0x20);
-    Ok(seal(vault_key, &padded, &context(vault_id, item_id, revision)))
+    Ok(seal(vault_key, &padded, context))
 }
 
 pub fn open_item(
@@ -292,10 +357,27 @@ pub fn open_item(
     revision: u32,
     sealed: &str,
 ) -> Result<VaultItem, ItemError> {
+    match open_content(vault_key, vault_id, item_id, revision, sealed)? {
+        Content::Item(item) => Ok(*item),
+        Content::Group(_) => Err(ItemError::Shape),
+    }
+}
+
+/// Opens an item, or a group of them.
+pub fn open_content(
+    vault_key: &[u8; KEY_LENGTH],
+    vault_id: &str,
+    item_id: &str,
+    revision: u32,
+    sealed: &str,
+) -> Result<Content, ItemError> {
     let json = open(vault_key, sealed, &context(vault_id, item_id, revision))?;
+    if let Ok(TaggedGroup::Vault(group)) = serde_json::from_slice(&json) {
+        return Ok(Content::Group(group));
+    }
     let item: VaultItem = serde_json::from_slice(&json).map_err(|_| ItemError::Shape)?;
     if item.within_limits() {
-        Ok(item)
+        Ok(Content::Item(Box::new(item)))
     } else {
         Err(ItemError::Shape)
     }
@@ -367,6 +449,21 @@ mod tests {
         assert!(read(r#"{"type":"passkey","title":"x"}"#).is_err());
         assert!(read(r#"{"type":"note"}"#).is_err());
         assert!(read(r#"{"type":"login","title":7}"#).is_err());
+    }
+
+    #[test]
+    fn a_group_is_sealed_as_an_item_is_and_not_taken_for_one() {
+        let group = Group { title: "Werk".into() };
+        let sealed = seal_group(&[3; 32], "v", "i", 1, &group).unwrap();
+        assert_eq!(open_content(&[3; 32], "v", "i", 1, &sealed), Ok(Content::Group(group)));
+        assert_eq!(open_item(&[3; 32], "v", "i", 1, &sealed), Err(ItemError::Shape));
+        let mut note = Note::default();
+        note.title = "x".into();
+        note.group = "i".into();
+        let item = seal_item(&[3; 32], "v", "n", 1, &VaultItem::Note(note)).unwrap();
+        // Nothing but the length shows, and that is the same.
+        assert_eq!(item.len(), sealed.len());
+        assert_eq!(open_item(&[3; 32], "v", "n", 1, &item).unwrap().group(), "i");
     }
 
     #[test]

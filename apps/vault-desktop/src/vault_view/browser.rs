@@ -24,10 +24,12 @@ fn sent(entry: &Entry) -> Sent<'_> {
     )
 }
 
-/// What the extension saves, with the passkeys the app has: it never had their
-/// private keys, so it can neither change nor add one this way. `None` when a
-/// login with passkeys would become something else.
-fn with_own_passkeys(mut item: VaultItem, kept: Option<&VaultItem>) -> Option<VaultItem> {
+/// What the extension saves, with what only the app decides: the group the item
+/// is in, and its passkeys. The extension never had their private keys, so it can
+/// neither change nor add one this way. `None` when a login with passkeys would
+/// become something else.
+fn with_own_parts(mut item: VaultItem, kept: Option<&VaultItem>) -> Option<VaultItem> {
+    item.set_group(kept.map_or("", VaultItem::group));
     let passkeys = match kept {
         Some(VaultItem::Login(login)) => login.passkeys.clone(),
         _ => Vec::new(),
@@ -134,6 +136,7 @@ impl VaultView {
                         match result {
                             Ok(items) => {
                                 this.vault.replace_all(items);
+                                this.leave_lost_group();
                                 cx.notify();
                             }
                             // Offline: what is open stays as it is, and is what the extension gets.
@@ -156,7 +159,7 @@ impl VaultView {
                     Ok(kept) => kept,
                     Err(()) => return self.failed_save(reply, "failed"),
                 };
-                let own = with_own_passkeys(*item, kept.as_ref().and_then(|entry| entry.item.as_ref()));
+                let own = with_own_parts(*item, kept.as_ref().and_then(|entry| entry.item.as_ref()));
                 let Some(item) = own else {
                     return self.failed_save(reply, "failed");
                 };
@@ -315,7 +318,7 @@ impl VaultView {
 #[cfg(test)]
 mod tests {
     // Named one by one: `use super::*` would bring in GPUI's own `test` macro over Rust's.
-    use super::{with_own_passkeys, with_passkey, CreateRequest, Login, Passkey, VaultItem, MAX_PASSKEYS};
+    use super::{with_own_parts, with_passkey, CreateRequest, Login, Passkey, VaultItem, MAX_PASSKEYS};
 
     fn passkey(handle: &str, key: &str) -> Passkey {
         let mut passkey = Passkey::default();
@@ -348,18 +351,20 @@ mod tests {
     fn the_extension_cannot_touch_passkeys() {
         let mut kept = Login::default();
         kept.passkeys = vec![passkey("a", "kept")];
+        kept.group = "work".into();
         let kept = VaultItem::Login(kept);
         let mut change = Login::default();
         change.title = "Changed".into();
         change.passkeys = vec![passkey("a", ""), passkey("b", "planted")];
         let change = VaultItem::Login(change);
-        let saved = with_own_passkeys(change.clone(), Some(&kept)).unwrap();
+        let saved = with_own_parts(change.clone(), Some(&kept)).unwrap();
         assert_eq!(keys(&saved), ["kept"]);
         assert_eq!(saved.title(), "Changed");
-        assert!(keys(&with_own_passkeys(change, None).unwrap()).is_empty());
+        assert_eq!(saved.group(), "work");
+        assert!(keys(&with_own_parts(change, None).unwrap()).is_empty());
         let note = VaultItem::blank(even_vault_core::items::Kind::Note);
-        assert!(with_own_passkeys(note.clone(), Some(&kept)).is_none());
-        assert!(with_own_passkeys(note, None).is_some());
+        assert!(with_own_parts(note.clone(), Some(&kept)).is_none());
+        assert!(with_own_parts(note, None).is_some());
     }
 
     #[test]

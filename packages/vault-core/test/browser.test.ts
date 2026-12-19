@@ -42,6 +42,7 @@ const LOGIN: VaultItem = {
   notes: "Line one\nLine two",
   fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
   favorite: true,
+  group: "",
   history: [{ password: "the one before", until: "2026-12-01T10:00:00.000Z" }],
 }
 

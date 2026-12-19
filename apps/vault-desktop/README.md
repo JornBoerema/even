@@ -73,6 +73,15 @@ Vraagt een site om verificatie van de gebruiker, dan meldt de app die altijd als
 
 Verwijderen kan bij het bewerken van de login. De extensie kan passkeys niet wijzigen of weghalen.
 
+## Kluizen
+
+Een kluis is een groep items in de zijbalk. Alle kluizen gaan samen open met hetzelfde hoofdwachtwoord; ze hebben geen eigen sleutel. Een kluis delen met iemand anders kan daarom nog niet.
+
+- De server weet niet dat er kluizen zijn. Een kluis is een versleuteld item van het type `vault` met alleen een naam, en elk item bewaart in zijn eigen versleutelde inhoud bij welke kluis het hoort (`group`).
+- Een item staat in één kluis of in geen. Alles staat ook onder Alle items.
+- Een kluis verwijderen gooit geen items weg. Ze staan daarna in geen kluis, en komen terug als je het verwijderen ongedaan maakt.
+- Wat de extensie bewaart, komt in geen kluis. De extensie kan een item ook niet verplaatsen.
+
 ## Inloggen en herstellen
 
 | Situatie | Nodig |
@@ -123,7 +132,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
 | `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
-| `src/vault_view/` | Zijbalk, lijst, item, bewerken, generator en instellingen |
+| `src/vault_view/` | Zijbalk, kluizen, lijst, item, bewerken, generator en instellingen |
 | `src/auth.rs`, `src/api.rs` | Inloggen bij Even via de browser en de HTTP-client |
 | `src/fake_api.rs`, `src/real_api.rs` | Tests tegen een nep-API en tegen de echte API (`scripts/api-test.sh`) |
 | `src/ui.rs`, `src/theme.rs` | Bouwstenen en kleuren, gelijk aan `packages/ui` |
@@ -158,7 +167,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `renew`, `key` en `lock`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `renew`, `key`, `lock`, `vault` en `name`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 
@@ -189,6 +198,7 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - Windows en Linux (de code is er niet op getest)
 - Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)
 - Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
+- Een kluis delen, en een kluis kiezen in de extensie
 - Codevelden in een frame van een andere site invullen
 - Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken
 - Een lijst van gekoppelde apparaten, een ander apparaat uitloggen en een nieuwe geheime sleutel maken

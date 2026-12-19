@@ -38,6 +38,8 @@ pub struct ItemEditor {
     pub entry: Option<Entry>,
     /// What it was, or the blank it started as: keeps what this form doesn't show.
     start: VaultItem,
+    /// The vaults it can be in: id and name.
+    groups: Vec<(String, SharedString)>,
     title: Entity<InputState>,
     username: Entity<InputState>,
     password: Entity<InputState>,
@@ -119,7 +121,13 @@ fn text(input: &Entity<InputState>, cx: &App) -> String {
 }
 
 impl ItemEditor {
-    pub fn new(entry: Option<Entry>, start: VaultItem, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        entry: Option<Entry>,
+        start: VaultItem,
+        groups: Vec<(String, SharedString)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut subscriptions = Vec::new();
         let mut input = |value: &str, masked: bool, cx: &mut Context<Self>| {
             let input = cx.new(|cx| {
@@ -185,6 +193,7 @@ impl ItemEditor {
         Self {
             entry,
             start,
+            groups,
             title,
             username,
             password,
@@ -497,6 +506,31 @@ impl ItemEditor {
             self.urls.remove(index);
             cx.notify();
         }
+    }
+
+    /// Which vault it is in; nothing to choose while there are none.
+    fn render_group(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.groups.is_empty() {
+            return None;
+        }
+        let place = self.groups.iter().position(|(id, _)| id == self.start.group());
+        let mut options = vec![ui::SelectOption::new(t("No vault", "Geen kluis")).selected(place.is_none())];
+        options.extend(
+            self.groups
+                .iter()
+                .enumerate()
+                .map(|(index, (_, name))| ui::SelectOption::new(name.clone()).selected(place == Some(index))),
+        );
+        let view = cx.entity().downgrade();
+        let select = ui::select("group", options, move |index, _, cx| {
+            let _ = view.update(cx, |this, cx| {
+                let id = index.checked_sub(1).and_then(|index| this.groups.get(index));
+                let id = id.map(|(id, _)| id.clone()).unwrap_or_default();
+                this.start.set_group(&id);
+                cx.notify();
+            });
+        });
+        Some(ui::vault_field(t("Vault", "Kluis"), div().flex().child(select)))
     }
 
     /// Takes a passkey out of the form; it is gone once the form is saved.
@@ -860,6 +894,7 @@ impl Render for ItemEditor {
                         .child(heading),
                 )
                 .child(ui::vault_field(t("Title", "Titel"), ui::field(&self.title, window, cx)))
+                .children(self.render_group(cx))
                 .children(fields)
                 .child(ui::vault_field(
                     t("Notes", "Notities"),

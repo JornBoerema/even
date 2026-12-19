@@ -1,6 +1,6 @@
 //! The open vault: the sidebar with its views, the list, and beside it one
 //! item (detail.rs) or the form that makes or changes one (editor.rs), and the
-//! settings over it (settings.rs). The port of apps/vault-web/src/app.tsx and
+//! settings over it (settings.rs). The sidebar's vaults are in groups.rs. The port of apps/vault-web/src/app.tsx and
 //! its components.
 //!
 //! The vault's keys and opened items live in this view and nowhere else.
@@ -10,6 +10,7 @@
 mod browser;
 mod detail;
 mod editor;
+mod groups;
 mod settings;
 
 use std::collections::HashSet;
@@ -24,6 +25,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use self::editor::{EditorEvent, ItemEditor};
+use self::groups::{Dragged, Naming};
 use self::settings::Settings;
 use crate::gate::Sheet;
 use crate::i18n::t;
@@ -69,6 +71,8 @@ pub struct VaultView {
     adding_going: bool,
     /// Holds the keys while that choice is open.
     adding_focus: FocusHandle,
+    /// Giving a vault its name, until that is saved or let go.
+    naming: Option<Naming>,
     settings: Settings,
     /// The emergency sheet, shown over everything until it is read.
     sheet: Option<Entity<Sheet>>,
@@ -123,6 +127,7 @@ impl VaultView {
             adding: None,
             adding_going: false,
             adding_focus: cx.focus_handle(),
+            naming: None,
             settings,
             sheet: None,
             last_used: SystemTime::now(),
@@ -132,7 +137,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -146,6 +151,12 @@ impl VaultView {
     fn demo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let first = self.visible(cx).first().map(|entry| entry.id.clone());
         match std::env::var("EVEN_DEMO_VIEW").as_deref() {
+            Ok("vault") => {
+                if let Some(id) = self.vault.groups().first().map(|group| group.id.clone()) {
+                    self.show(View::Group(id), cx);
+                }
+            }
+            Ok("name") => self.name_group(None, window, cx),
             Ok("settings") => self.open_settings(window, cx),
             Ok("appearance") => self.open_settings_at(settings::Page::Appearance, window, cx),
             Ok("security") => self.open_settings_at(settings::Page::Security, window, cx),
@@ -260,6 +271,7 @@ impl VaultView {
             let _ = this.update_in(cx, |this, _, cx| match result {
                 Ok(items) => {
                     this.vault.replace_all(items);
+                    this.leave_lost_group();
                     cx.notify();
                 }
                 // Offline: what is open stays as it is.
@@ -283,7 +295,7 @@ impl VaultView {
             .vault
             .entries
             .iter()
-            .filter(|entry| vault::in_view(entry, self.view) && vault::matches(entry.item.as_ref(), &query))
+            .filter(|entry| vault::in_view(entry, &self.view) && vault::matches(entry.item.as_ref(), &query))
             .collect();
         entries.sort_by_cached_key(|entry| {
             (
@@ -308,7 +320,7 @@ impl VaultView {
         cx.notify();
     }
 
-    fn count(&self, view: View) -> usize {
+    fn count(&self, view: &View) -> usize {
         self.vault
             .entries
             .iter()
@@ -346,7 +358,12 @@ impl VaultView {
     }
 
     fn open_editor(&mut self, entry: Option<Entry>, start: VaultItem, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = cx.new(|cx| ItemEditor::new(entry, start, window, cx));
+        let groups = self.vault.groups();
+        let groups = groups
+            .iter()
+            .map(|group| (group.id.clone(), group.title.clone().into()))
+            .collect();
+        let editor = cx.new(|cx| ItemEditor::new(entry, start, groups, window, cx));
         self._editor = Some(cx.subscribe_in(
             &editor,
             window,
@@ -357,7 +374,7 @@ impl VaultView {
                 }
                 EditorEvent::Save(item) => {
                     let entry = editor.read(cx).entry.clone();
-                    this.save(entry, (**item).clone(), true, window, cx);
+                    this.save(entry, (**item).clone(), true, None, window, cx);
                 }
             },
         ));
@@ -368,7 +385,7 @@ impl VaultView {
 
     /// Asks what the new item will be: a login, a note or a card.
     pub fn choose_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.sheet.is_some() || self.deleting.is_some() || self.settings.is_renewing() {
+        if self.sheet.is_some() || self.deleting.is_some() || self.naming.is_some() || self.settings.is_renewing() {
             return;
         }
         self.close_settings(window, cx);
@@ -415,7 +432,12 @@ impl VaultView {
             self.view = View::All;
         }
         self.selected = None;
-        self.open_editor(None, VaultItem::blank(kind), window, cx);
+        let mut item = VaultItem::blank(kind);
+        // Made while looking at a vault: it goes in there.
+        if let View::Group(id) = &self.view {
+            item.set_group(id);
+        }
+        self.open_editor(None, item, window, cx);
     }
 
     fn edit(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -427,12 +449,14 @@ impl VaultView {
     }
 
     /// Seals an item on this device and sends it. `from_editor`: the form is
-    /// open and hears how it went; otherwise a toast does.
+    /// open and hears how it went; otherwise a toast does. `said`: what a toast
+    /// says when it went well, for a change that doesn't show by itself.
     fn save(
         &mut self,
         entry: Option<Entry>,
         item: VaultItem,
         from_editor: bool,
+        said: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -453,6 +477,8 @@ impl VaultView {
                         this.close_editor();
                         this.selected = Some(id);
                         ui::toast(t("Saved", "Opgeslagen"), window, cx);
+                    } else if let Some(said) = said {
+                        ui::toast(said, window, cx);
                     }
                     cx.notify();
                 }
@@ -498,7 +524,7 @@ impl VaultView {
         };
         let Some(mut item) = entry.item.clone() else { return };
         item.set_favorite(!item.favorite());
-        self.save(Some(entry), item, false, window, cx);
+        self.save(Some(entry), item, false, None, window, cx);
     }
 
     /// Asks the API for a change to where an item is, then shows it here.
@@ -597,10 +623,18 @@ impl VaultView {
         let link =
             |id: &'static str, icon: &str, color: Rgba, label: &'static str, view: View, cx: &mut Context<Self>| {
                 let row = ui::list_link(id, icon, color, label, self.view == view && self.sheet.is_none());
-                row.child(ui::list_count(self.count(view).to_string()))
-                    .on_click(cx.listener(move |this, _, _, cx| this.show(view, cx)))
+                row.child(ui::list_count(self.count(&view).to_string()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show(view.clone(), cx)))
             };
-        let group = || div().flex().flex_col().gap(px(2.));
+        let group = || div().flex().flex_col().flex_none().gap(px(2.));
+        // With many vaults these scroll; the bin, the settings and the lock stay where they are.
+        let places = div()
+            .id("places")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
         div().flex_none().h_full().p(px(8.)).child(
             ui::list_sidebar()
                 .h_full()
@@ -610,55 +644,59 @@ impl VaultView {
                 .pb(px(10.))
                 .child(div().px(px(8.)).pb(px(14.)).child(ui::brand("Even inloggen")))
                 .child(
-                    group()
-                        .child(link(
-                            "view-all",
-                            "grid-view",
-                            theme::primary_mark(),
-                            t("All items", "Alle items"),
-                            View::All,
-                            cx,
-                        ))
-                        .child(link(
-                            "view-favorites",
-                            "star",
-                            theme::starred(),
-                            t("Favorites", "Favorieten"),
-                            View::Favorites,
-                            cx,
-                        )),
+                    places
+                        .child(
+                            group()
+                                .child(link(
+                                    "view-all",
+                                    "grid-view",
+                                    theme::primary_mark(),
+                                    t("All items", "Alle items"),
+                                    View::All,
+                                    cx,
+                                ))
+                                .child(link(
+                                    "view-favorites",
+                                    "star",
+                                    theme::starred(),
+                                    t("Favorites", "Favorieten"),
+                                    View::Favorites,
+                                    cx,
+                                )),
+                        )
+                        .child(ui::section_label(t("CATEGORIES", "CATEGORIEËN")))
+                        .child(
+                            group()
+                                .child(link(
+                                    "view-logins",
+                                    "login-03",
+                                    theme::blue(),
+                                    t("Logins", "Logins"),
+                                    View::Kind(Kind::Login),
+                                    cx,
+                                ))
+                                .child(link(
+                                    "view-notes",
+                                    "note-01",
+                                    theme::violet(),
+                                    t("Secure notes", "Veilige notities"),
+                                    View::Kind(Kind::Note),
+                                    cx,
+                                ))
+                                .child(link(
+                                    "view-cards",
+                                    "credit-card",
+                                    theme::success(),
+                                    t("Cards", "Kaarten"),
+                                    View::Kind(Kind::Card),
+                                    cx,
+                                )),
+                        )
+                        .child(self.render_groups(cx)),
                 )
-                .child(ui::section_label(t("CATEGORIES", "CATEGORIEËN")))
                 .child(
                     group()
-                        .child(link(
-                            "view-logins",
-                            "login-03",
-                            theme::blue(),
-                            t("Logins", "Logins"),
-                            View::Kind(Kind::Login),
-                            cx,
-                        ))
-                        .child(link(
-                            "view-notes",
-                            "note-01",
-                            theme::violet(),
-                            t("Secure notes", "Veilige notities"),
-                            View::Kind(Kind::Note),
-                            cx,
-                        ))
-                        .child(link(
-                            "view-cards",
-                            "credit-card",
-                            theme::success(),
-                            t("Cards", "Kaarten"),
-                            View::Kind(Kind::Card),
-                            cx,
-                        )),
-                )
-                .child(div().flex_1())
-                .child(
-                    group()
+                        .pt(px(8.))
                         .child(link(
                             "view-bin",
                             "delete-02",
@@ -683,7 +721,7 @@ impl VaultView {
                                 "lock",
                                 "square-lock-02",
                                 theme::muted(),
-                                t("Lock vault", "Kluis vergrendelen"),
+                                t("Lock", "Vergrendelen"),
                                 false,
                             )
                             .child(ui::kbd("⌘L"))
@@ -728,15 +766,20 @@ impl VaultView {
 
     // The list.
 
-    fn view_name(&self) -> &'static str {
-        match self.view {
+    fn view_name(&self) -> SharedString {
+        let name = match &self.view {
+            View::Group(id) => {
+                let group = self.vault.group(id);
+                return group.map(|group| group.title.clone()).unwrap_or_default().into();
+            }
             View::All => t("All items", "Alle items"),
             View::Favorites => t("Favorites", "Favorieten"),
             View::Kind(Kind::Login) => t("Logins", "Logins"),
             View::Kind(Kind::Note) => t("Secure notes", "Veilige notities"),
             View::Kind(Kind::Card) => t("Cards", "Kaarten"),
             View::Bin => t("Bin", "Prullenbak"),
-        }
+        };
+        name.into()
     }
 
     fn render_list(&self, cx: &mut Context<Self>) -> Div {
@@ -811,6 +854,14 @@ impl VaultView {
                             theme::starred()
                         }))
                     })
+                    // On to a vault in the sidebar; what is in the bin or can't be opened stays where it is.
+                    .when(item.is_some() && entry.deleted_at.is_none(), |el| {
+                        let dragged = Dragged {
+                            id: id.clone(),
+                            title: detail::title_of(item),
+                        };
+                        el.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.select(&id, cx)))
                     .into_any_element(),
             );
@@ -824,6 +875,14 @@ impl VaultView {
                     t(
                         "Deleted items stay here for 30 days.",
                         "Verwijderde items blijven hier 30 dagen staan.",
+                    ),
+                )
+            } else if matches!(self.view, View::Group(_)) {
+                (
+                    t("This vault is empty", "Deze kluis is leeg"),
+                    t(
+                        "Drag items here, or choose this vault when you edit one.",
+                        "Sleep items hierheen, of kies deze kluis bij het bewerken.",
                     ),
                 )
             } else {
@@ -884,6 +943,7 @@ impl VaultView {
                     .pb(px(2.))
                     .child(
                         div()
+                            .truncate()
                             .text_size(px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.view_name()),
@@ -895,6 +955,7 @@ impl VaultView {
                             .text_color(theme::faint())
                             .child(count.to_string()),
                     )
+                    .children(self.group_actions(cx))
                     .child(
                         ui::icon_button("sort", sort_icon)
                             .tooltip(ui::tip(sort_tip))
@@ -1068,6 +1129,9 @@ impl VaultView {
             cx.notify();
             return true;
         }
+        if self.close_naming(cx) {
+            return true;
+        }
         if self.adding.is_some() {
             self.close_adding(cx);
             return true;
@@ -1122,6 +1186,7 @@ impl Render for VaultView {
         root.child(self.render_sidebar(cx))
             .child(body)
             .children(self.render_delete(window, cx))
+            .children(self.render_naming(window, cx))
             .children(self.render_settings(window, cx))
             .children(self.render_renew(window, cx))
             .children(self.render_adding(window, cx))

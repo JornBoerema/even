@@ -161,6 +161,7 @@ fn items() -> Vec<VaultItem> {
     passkey.created_at = "2026-12-19T10:00:00.000Z".into();
     login.passkeys = vec![passkey];
     login.favorite = true;
+    login.group = "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4".into();
     login.history = vec![PastPassword {
         password: "the one before".into(),
         until: "2026-12-01T10:00:00.000Z".into(),

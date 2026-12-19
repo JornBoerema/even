@@ -36,6 +36,11 @@ const base = {
   notes: text(100000).default(""),
   fields: z.array(field).max(100).default([]),
   favorite: z.boolean().default(false),
+  /**
+   * The id of the group it is in, which the app shows as a vault; empty: in none. A group is sealed as an
+   * item of its own, {"type":"vault","title":…}. Only the app has those: to this side it is no item.
+   */
+  group: text(100).default(""),
 }
 
 export const itemSchema = z.discriminatedUnion("type", [

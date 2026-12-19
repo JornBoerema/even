@@ -20,6 +20,7 @@ const ICONS = [
   "CreditCardIcon",
   "Delete02Icon",
   "Download04Icon",
+  "FolderAddIcon",
   "GridViewIcon",
   "InformationCircleIcon",
   "Key01Icon",

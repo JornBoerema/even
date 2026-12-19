@@ -68,6 +68,7 @@ const LOGIN: VaultItem = {
   notes: "",
   fields: [],
   favorite: false,
+  group: "",
   history: [],
 }
 

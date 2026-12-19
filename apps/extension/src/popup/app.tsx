@@ -741,6 +741,7 @@ function AddLogin({ page, onCancel, onSaved }: { page: NonNullable<Page>; onCanc
           notes: "",
           fields: [],
           favorite: false,
+          group: "",
           history: [],
         })
       )
