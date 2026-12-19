@@ -58,6 +58,10 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 - Heeft de extensie net op verzoek het wachtwoord ingevuld, dan vult ze de code op de volgende stap vanzelf in: één keer, binnen drie minuten, in hetzelfde tabblad en alleen op de site van die login.
 - Een pagina krijgt alleen de code, nooit het geheim.
 
+## Eigen velden
+
+Een login, notitie of kaart krijgt eigen velden: tekst, wachtwoord, website, e-mail, telefoon of datum. Het veld heeft een naam en een waarde en wordt met het item versleuteld. `Field.kind` in `core/src/items.rs` zegt de soort; een soort die deze versie niet kent wordt als tekst getoond en blijft bewaard. Een datum staat als `JJJJ-MM-DD` in het item. Zoeken kijkt ook in eigen velden, van een wachtwoord alleen naar de naam.
+
 ## Passkeys
 
 De app is zelf de passkey-authenticator; de extensie is alleen de weg erheen. De app maakt de privésleutel, bewaart hem versleuteld in de login en zet er zelf de handtekening mee (`core/src/passkey.rs`, ES256). De extensie en de site krijgen hem nooit: `browser::Entry::new` laat hem weg uit alles wat naar de extensie gaat.
@@ -211,6 +215,6 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
 - Een kluis delen, en een kluis kiezen in de extensie
 - Codevelden in een frame van een andere site invullen
-- Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken
+- Het noodblad printen, items importeren en wachtwoordgeschiedenis bewerken
 - Een lijst van gekoppelde apparaten, een ander apparaat uitloggen en een nieuwe geheime sleutel maken
 - Een gewijzigd e-mailadres van het Even-account volgen op een gekoppeld apparaat

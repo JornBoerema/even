@@ -142,7 +142,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -195,6 +195,16 @@ impl VaultView {
             Ok("edit") => {
                 if let Some(id) = first {
                     self.edit(&id, window, cx)
+                }
+            }
+            Ok("fields") => {
+                self.new_item(Kind::Note, window, cx);
+                if let Some(editor) = &self.editor {
+                    editor.update(cx, |editor, cx| {
+                        for kind in even_vault_core::items::FieldKind::ALL {
+                            editor.add_field(kind, window, cx);
+                        }
+                    });
                 }
             }
             Ok("item") => self.selected = first,

@@ -6,7 +6,7 @@ import { Toaster } from "@even/ui/components/sonner"
 import { Spinner } from "@even/ui/components/spinner"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { toBase64 } from "@even/vault-core/bytes"
-import type { VaultItem } from "@even/vault-core/items"
+import { fieldText, type VaultItem } from "@even/vault-core/items"
 import { deriveFromShare, openShare, parseShareSecret } from "@even/vault-core/share"
 import type { OpenedShare } from "@even/vault-core/wire"
 import { Line, linkOf, TotpLine } from "@/components/lines"
@@ -39,6 +39,22 @@ function Notice({ title, body }: { title: string; body: string }) {
       <h1>{title}</h1>
       <p className="vault-gate-body">{body}</p>
     </>
+  )
+}
+
+function WebsiteLine({ label, url }: { label: string; url: string }) {
+  const { t } = useI18n()
+  const link = linkOf(url)
+  return (
+    <Line label={label} value={url}>
+      {link && (
+        <Button variant="ghost" size="icon-sm" asChild>
+          <a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={t.item.open} title={t.item.open}>
+            <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />
+          </a>
+        </Button>
+      )}
+    </Line>
   )
 }
 
@@ -101,20 +117,9 @@ function SharedItem() {
               <Line label={t.item.username} value={item.username} />
               <Line label={t.item.password} value={item.password} secret />
               <TotpLine secret={item.totp} />
-              {item.urls.filter(Boolean).map((url, index) => {
-                const link = linkOf(url)
-                return (
-                  <Line key={index} label={t.item.website} value={url}>
-                    {link && (
-                      <Button variant="ghost" size="icon-sm" asChild>
-                        <a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={t.item.open} title={t.item.open}>
-                          <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />
-                        </a>
-                      </Button>
-                    )}
-                  </Line>
-                )
-              })}
+              {item.urls.filter(Boolean).map((url, index) => (
+                <WebsiteLine key={index} label={t.item.website} url={url} />
+              ))}
             </>
           )}
           {item.type === "card" && (
@@ -126,9 +131,13 @@ function SharedItem() {
               <Line label={t.item.pin} value={item.pin} secret />
             </>
           )}
-          {item.fields.map((field, index) => (
-            <Line key={`field-${index}`} label={field.label} value={field.value} secret={field.hidden} />
-          ))}
+          {item.fields.map((field, index) =>
+            field.kind === "url" && !field.hidden ? (
+              <WebsiteLine key={`field-${index}`} label={field.label} url={field.value} />
+            ) : (
+              <Line key={`field-${index}`} label={field.label} value={fieldText(field)} secret={field.hidden} />
+            )
+          )}
         </section>
         {item.notes && (
           <section className="vault-notes">

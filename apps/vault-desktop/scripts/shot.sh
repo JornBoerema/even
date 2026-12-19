@@ -5,7 +5,7 @@
 # With made-up content and no API, pick the screen with EVEN_DEMO (signin,
 # browser, waiting, loading, failed, setup, move, startover, unlock, recover,
 # sheet, forget, open) and, for the open
-# vault, EVEN_DEMO_VIEW (item, edit, new, add, generator, bin, delete, settings, appearance, security, renew, key, lock,
+# vault, EVEN_DEMO_VIEW (item, edit, new, fields, add, generator, bin, delete, settings, appearance, security, renew, key, lock,
 # vault, name, share, shared, share-note, share-card):
 #   EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 # EVEN_DEMO_TOAST (done, undo, error, long) adds a toast that stays.

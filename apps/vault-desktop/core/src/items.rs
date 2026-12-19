@@ -15,6 +15,8 @@ use crate::seal::{open, seal, SealError, KEY_LENGTH};
 
 /// How many passkeys one login holds.
 pub const MAX_PASSKEYS: usize = 20;
+/// How many fields of the person's own making one item holds.
+pub const MAX_FIELDS: usize = 100;
 
 /// A field of the person's own making.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -23,6 +25,57 @@ pub struct Field {
     pub value: String,
     /// Shown as dots until asked for.
     pub hidden: bool,
+    /// What it holds: "password", "url", "email", "phone" or "date" (YYYY-MM-DD); empty for text.
+    /// Kept as it was read, so a kind only a newer version knows survives a change made here.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+}
+
+/// The kinds of field a person can add, in the order they are offered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldKind {
+    Text,
+    Password,
+    Url,
+    Email,
+    Phone,
+    Date,
+}
+
+impl FieldKind {
+    pub const ALL: [FieldKind; 6] = [
+        FieldKind::Text,
+        FieldKind::Password,
+        FieldKind::Url,
+        FieldKind::Email,
+        FieldKind::Phone,
+        FieldKind::Date,
+    ];
+
+    /// What [`Field::kind`] says for it.
+    pub fn key(self) -> &'static str {
+        match self {
+            FieldKind::Text => "",
+            FieldKind::Password => "password",
+            FieldKind::Url => "url",
+            FieldKind::Email => "email",
+            FieldKind::Phone => "phone",
+            FieldKind::Date => "date",
+        }
+    }
+}
+
+impl Field {
+    /// How to show it: what is hidden is always a password, and an unknown kind is text.
+    pub fn shown_as(&self) -> FieldKind {
+        if self.hidden {
+            return FieldKind::Password;
+        }
+        FieldKind::ALL
+            .into_iter()
+            .find(|kind| kind.key() == self.kind)
+            .unwrap_or(FieldKind::Text)
+    }
 }
 
 /// An earlier password of a login, and until when it was the password.
@@ -195,6 +248,14 @@ impl VaultItem {
         }
     }
 
+    pub fn set_fields(&mut self, fields: Vec<Field>) {
+        match self {
+            VaultItem::Login(item) => item.fields = fields,
+            VaultItem::Note(item) => item.fields = fields,
+            VaultItem::Card(item) => item.fields = fields,
+        }
+    }
+
     pub fn favorite(&self) -> bool {
         match self {
             VaultItem::Login(item) => item.favorite,
@@ -247,11 +308,11 @@ impl VaultItem {
         let base = text(self.title(), 500)
             && text(self.notes(), 100_000)
             && text(self.group(), 100)
-            && self.fields().len() <= 100
+            && self.fields().len() <= MAX_FIELDS
             && self
                 .fields()
                 .iter()
-                .all(|field| text(&field.label, 200) && text(&field.value, 10_000));
+                .all(|field| text(&field.label, 200) && text(&field.value, 10_000) && text(&field.kind, 20));
         base && match self {
             VaultItem::Login(item) => {
                 text(&item.username, 1000)
@@ -463,6 +524,21 @@ mod tests {
         assert!(read(r#"{"type":"passkey","title":"x"}"#).is_err());
         assert!(read(r#"{"type":"note"}"#).is_err());
         assert!(read(r#"{"type":"login","title":7}"#).is_err());
+    }
+
+    #[test]
+    fn a_field_keeps_its_kind_and_an_older_one_reads_as_before() {
+        let read = |json: &str| serde_json::from_str::<Field>(json).unwrap();
+        let text = read(r#"{"label":"a","value":"b","hidden":false}"#);
+        assert_eq!(text.shown_as(), FieldKind::Text);
+        assert!(serde_json::to_value(&text).unwrap().get("kind").is_none());
+        let hidden = read(r#"{"label":"a","value":"b","hidden":true}"#);
+        assert_eq!(hidden.shown_as(), FieldKind::Password);
+        let date = read(r#"{"label":"a","value":"2026-12-19","hidden":false,"kind":"date"}"#);
+        assert_eq!(date.shown_as(), FieldKind::Date);
+        let newer = read(r#"{"label":"a","value":"b","hidden":false,"kind":"colour"}"#);
+        assert_eq!(newer.shown_as(), FieldKind::Text);
+        assert_eq!(serde_json::to_value(&newer).unwrap()["kind"], "colour");
     }
 
     #[test]

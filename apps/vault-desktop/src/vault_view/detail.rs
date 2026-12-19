@@ -4,14 +4,15 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use even_vault_core::items::{Kind, Passkey, VaultItem};
+use chrono::Datelike as _;
+use even_vault_core::items::{Field, FieldKind, Kind, Passkey, VaultItem};
 use even_vault_core::totp::{parse_totp, totp_code};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::Zeroizing;
 
 use super::VaultView;
-use crate::i18n::t;
+use crate::i18n::{self, t};
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry};
 use crate::{clipboard, theme};
@@ -26,6 +27,8 @@ enum Shape {
     Mono,
     /// A web address, with a button that opens it.
     Link,
+    /// A day, kept as YYYY-MM-DD.
+    Date,
     /// A two-factor secret: shows the code of this moment.
     Totp,
     /// Whose passkey it is: something to see, nothing to copy.
@@ -56,6 +59,26 @@ pub(super) fn passkey_name(passkey: &Passkey) -> &str {
         .into_iter()
         .find(|name| !name.trim().is_empty())
         .map_or("", String::as_str)
+}
+
+/// What a kind of field is called: in the menu, and as the name of one that got none.
+pub(super) fn field_kind_name(kind: FieldKind) -> &'static str {
+    match kind {
+        FieldKind::Text => t("Text", "Tekst"),
+        FieldKind::Password => t("Password", "Wachtwoord"),
+        FieldKind::Url => t("Website", "Website"),
+        FieldKind::Email => t("Email", "E-mail"),
+        FieldKind::Phone => t("Phone", "Telefoon"),
+        FieldKind::Date => t("Date", "Datum"),
+    }
+}
+
+fn field_label(field: &Field) -> String {
+    if field.label.trim().is_empty() {
+        field_kind_name(field.shown_as()).to_string()
+    } else {
+        field.label.clone()
+    }
 }
 
 fn lines(item: &VaultItem) -> Vec<Line> {
@@ -119,10 +142,15 @@ fn lines(item: &VaultItem) -> Vec<Line> {
         }
         VaultItem::Note(_) => {}
     }
-    // Fields another app added: shown and copied, kept as they are.
+    // The person's own fields.
     for (index, field) in item.fields().iter().enumerate() {
-        let shape = if field.hidden { Shape::Secret } else { Shape::Plain };
-        lines.push(line(format!("field-{index}"), field.label.clone(), &field.value, shape));
+        let shape = match field.shown_as() {
+            FieldKind::Password => Shape::Secret,
+            FieldKind::Url => Shape::Link,
+            FieldKind::Date => Shape::Date,
+            FieldKind::Text | FieldKind::Email | FieldKind::Phone => Shape::Plain,
+        };
+        lines.push(line(format!("field-{index}"), field_label(field), &field.value, shape));
     }
     lines.into_iter().flatten().collect()
 }
@@ -233,6 +261,7 @@ impl VaultView {
                 Some((code, _)) => Zeroizing::new(code),
                 None => return,
             },
+            Shape::Date => Zeroizing::new(vault::short_date(&line.value)),
             _ => line.value,
         };
         clipboard::copy(&value, cx);
@@ -291,6 +320,12 @@ impl VaultView {
             Shape::Mono => div()
                 .font_family(theme::MONO)
                 .child(line.value.to_string())
+                .into_any_element(),
+            Shape::Date => div()
+                .child(match vault::typed_date(&line.value) {
+                    Some(date) => i18n::long_date(date.day(), date.month(), date.year()),
+                    None => line.value.to_string(),
+                })
                 .into_any_element(),
             Shape::Link => div().truncate().child(vault::host_of(&line.value)).into_any_element(),
             Shape::Secret if shown => div()

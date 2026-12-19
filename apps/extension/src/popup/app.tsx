@@ -23,7 +23,7 @@ import { Spinner } from "@even/ui/components/spinner"
 import { Switch } from "@even/ui/components/switch"
 import { cn } from "@even/ui/lib/utils"
 import { generatePassword } from "@even/vault-core/generator"
-import type { VaultItem } from "@even/vault-core/items"
+import { fieldText, type VaultItem } from "@even/vault-core/items"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpAbout, totpCode } from "@even/vault-core/totp"
 import type { FillAnswer, Message } from "@/background"
@@ -156,7 +156,7 @@ function subtitle(item: VaultItem) {
 }
 
 const searchable = (item: VaultItem) =>
-  [item.title, item.type === "login" ? [item.username, ...item.urls] : [], item.type === "card" ? item.holder : ""]
+  [item.title, item.type === "login" ? [item.username, ...item.urls] : [], item.type === "card" ? item.holder : "", item.fields.flatMap((field) => [field.label, field.hidden ? "" : field.value])]
     .flat()
     .join("\n")
     .toLowerCase()
@@ -574,6 +574,9 @@ function Detail({
               <Line label={t.item.pin} value={item.pin} secret onCopied={copied} />
             </>
           )}
+          {item?.fields.map((field, index) => (
+            <Line key={`field-${index}`} label={field.label} value={fieldText(field)} secret={field.hidden} onCopied={copied} />
+          ))}
         </div>
         {item?.type === "login" && (
           <button type="button" className="ext-add is-quiet" onClick={onTwoFactor}>

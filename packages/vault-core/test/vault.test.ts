@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { fromBase64, randomBytes, toBase64, utf8 } from "../src/bytes"
 import { generatePassword, generatorBits, GENERATOR_DEFAULTS, randomBelow } from "../src/generator"
-import { openItem, sealItem, type VaultItem } from "../src/items"
+import { fieldText, openItem, sealItem, type VaultItem } from "../src/items"
 import {
   changePassword,
   createAccount,
@@ -171,6 +171,14 @@ describe("vaults and items", () => {
   it("opens an item only where and as it was sealed", () => {
     const sealed = sealItem(key(3), "vault-1", "item-1", 1, login)
     expect(openItem(key(3), "vault-1", "item-1", 1, sealed)).toEqual(login)
+    // The kind of a field is kept, also one only a newer version knows.
+    const fields = [
+      { label: "Verloopt", value: "2026-12-19", hidden: false, kind: "date" },
+      { label: "Kleur", value: "rood", hidden: false, kind: "colour" },
+    ]
+    const own = { ...login, fields }
+    expect(openItem(key(3), "v", "i", 1, sealItem(key(3), "v", "i", 1, own))).toEqual(own)
+    expect(fields.map(fieldText)).toEqual(["19-12-2026", "rood"])
     expect(() => openItem(key(3), "vault-1", "item-2", 1, sealed)).toThrow(SealError)
     expect(() => openItem(key(3), "vault-2", "item-1", 1, sealed)).toThrow(SealError)
     // An old revision handed back as the newest.

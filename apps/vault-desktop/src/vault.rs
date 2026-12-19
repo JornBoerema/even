@@ -944,7 +944,7 @@ impl Vault {
     #[cfg(debug_assertions)]
     pub fn demo() -> Vault {
         use even_vault_core::bytes::{random_bytes, to_base64url};
-        use even_vault_core::items::{Card, Login, Note, Passkey};
+        use even_vault_core::items::{Card, Field, FieldKind, Login, Note, Passkey};
         let key = || -> Key { Zeroizing::new(random_bytes::<32>()) };
         let kdf = KdfParams {
             alg: "argon2id".into(),
@@ -981,6 +981,16 @@ impl Vault {
             passkey.private_key = to_base64url(&[7; 32]);
             passkey.created_at = "2026-12-17T10:00:00.000Z".into();
             login.passkeys = vec![passkey];
+            let field = |label: &str, value: &str, kind: FieldKind| Field {
+                label: label.into(),
+                value: value.into(),
+                hidden: kind == FieldKind::Password,
+                kind: kind.key().into(),
+            };
+            login.fields = vec![
+                field("Herstelcode", "a1b2c-3d4e5", FieldKind::Password),
+                field("Verloopt", "2027-03-01", FieldKind::Date),
+            ];
         }
         let mut note = Note::default();
         note.title = "Wifi thuis".into();
@@ -1094,6 +1104,22 @@ pub fn day_of(iso: &str) -> Option<String> {
         .ok()?
         .with_timezone(&chrono::Local);
     Some(i18n::long_date(moment.day(), moment.month(), moment.year()))
+}
+
+/// A day as it is typed, day first ("19-12-2026", "19/12/2026"), or as a field keeps it ("2026-12-19").
+pub fn typed_date(text: &str) -> Option<chrono::NaiveDate> {
+    let parts: Vec<&str> = text.trim().split(['-', '/', '.', ' ']).collect();
+    let [first, month, last] = parts[..] else { return None };
+    let (day, year) = if first.len() == 4 { (last, first) } else { (first, last) };
+    if year.len() != 4 {
+        return None;
+    }
+    chrono::NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
+}
+
+/// The day a date field keeps, as it is typed and copied: "19-12-2026". Anything else stays as it is.
+pub fn short_date(value: &str) -> String {
+    typed_date(value).map_or_else(|| value.to_string(), |date| date.format("%d-%m-%Y").to_string())
 }
 
 /// The month of a moment the API gave, in this computer's time zone: "December 2026".
@@ -1219,7 +1245,8 @@ pub fn subtitle(item: &VaultItem) -> String {
     }
 }
 
-/// Whether an item answers a search: every word in its title, user name, web addresses or cardholder.
+/// Whether an item answers a search: every word in its title, user name, web addresses, cardholder
+/// or own fields. Of a hidden field only the name counts.
 pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
@@ -1239,6 +1266,14 @@ pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
             text.push_str(&card.holder.to_lowercase());
         }
         VaultItem::Note(_) => {}
+    }
+    for field in item.fields() {
+        text.push('\n');
+        text.push_str(&field.label.to_lowercase());
+        if !field.hidden {
+            text.push('\n');
+            text.push_str(&field.value.to_lowercase());
+        }
     }
     query.split_whitespace().all(|word| text.contains(word))
 }
@@ -1377,5 +1412,33 @@ mod tests {
         assert!(now.ends_with('Z'));
         assert!(day_of("2026-12-17T12:00:00.000Z").unwrap().contains("2026"));
         assert!(day_of("yesterday").is_none());
+    }
+
+    #[test]
+    fn reads_a_date_day_first_and_only_a_real_one() {
+        for typed in ["19-12-2026", "19/12/2026", " 19.12.2026 ", "2026-12-19"] {
+            assert_eq!(typed_date(typed).unwrap().to_string(), "2026-12-19");
+        }
+        for wrong in ["", "31-02-2026", "12-2026", "19-12-26", "tomorrow"] {
+            assert!(typed_date(wrong).is_none(), "{wrong}");
+        }
+        assert_eq!(short_date("2026-03-01"), "01-03-2026");
+        assert_eq!(short_date("spring"), "spring");
+    }
+
+    #[test]
+    fn finds_an_item_by_its_own_fields_but_not_by_a_hidden_value() {
+        use even_vault_core::items::Field;
+        let field = |label: &str, value: &str, hidden| Field {
+            label: label.into(),
+            value: value.into(),
+            hidden,
+            kind: String::new(),
+        };
+        let mut item = login("GitHub", "", "");
+        item.set_fields(vec![field("Klantnummer", "8841", false), field("Code", "geheim", true)]);
+        assert!(matches(Some(&item), "klantnummer 8841"));
+        assert!(matches(Some(&item), "code"));
+        assert!(!matches(Some(&item), "geheim"));
     }
 }

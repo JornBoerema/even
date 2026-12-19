@@ -5,7 +5,7 @@
 //! vault's work (super::VaultView), which hears [`EditorEvent::Save`].
 
 use even_vault_core::generator::{generate_password, GeneratorOptions};
-use even_vault_core::items::{Kind, PastPassword, VaultItem};
+use even_vault_core::items::{Field, FieldKind, Kind, PastPassword, VaultItem, MAX_FIELDS};
 use even_vault_core::totp::{parse_totp, totp_about};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::{Zeroize as _, Zeroizing};
 
-use super::detail::passkey_name;
+use super::detail::{field_kind_name, passkey_name};
 use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry};
@@ -55,10 +55,37 @@ pub struct ItemEditor {
     code: Entity<InputState>,
     pin: Entity<InputState>,
     notes: Entity<TextareaState>,
+    fields: Vec<OwnField>,
+    /// The id the next field gets.
+    next_field: usize,
     generator: Option<Generator>,
     error: Option<SharedString>,
     busy: bool,
     _subscriptions: Vec<Subscription>,
+}
+
+/// A field of the person's own making: its name, and what it holds.
+struct OwnField {
+    /// Stays with it while others come and go.
+    id: usize,
+    label: Entity<InputState>,
+    value: Entity<InputState>,
+    /// How it is typed and shown.
+    kind: FieldKind,
+    /// The kind as it was read; it may be one this version doesn't know.
+    stored_kind: String,
+    _subscriptions: [Subscription; 2],
+}
+
+fn field_icon(kind: FieldKind) -> &'static str {
+    match kind {
+        FieldKind::Text => "text",
+        FieldKind::Password => "lock-password",
+        FieldKind::Url => "link-04",
+        FieldKind::Email => "mail-01",
+        FieldKind::Phone => "call",
+        FieldKind::Date => "calendar-03",
+    }
 }
 
 /// The password generator, open under the password field.
@@ -190,7 +217,8 @@ impl ItemEditor {
                 .default_value(start.notes().to_string())
         });
         title.update(cx, |input, cx| input.focus(window, cx));
-        Self {
+        let kept = start.fields().to_vec();
+        let mut editor = Self {
             entry,
             start,
             groups,
@@ -207,11 +235,17 @@ impl ItemEditor {
             code,
             pin,
             notes,
+            fields: Vec::new(),
+            next_field: 0,
             generator: None,
             error: None,
             busy: false,
             _subscriptions: subscriptions,
+        };
+        for field in &kept {
+            editor.push_field(field, true, window, cx);
         }
+        editor
     }
 
     /// The save didn't go through: say why, and let it be tried again.
@@ -464,6 +498,7 @@ impl ItemEditor {
                 card.pin = text(&self.pin, cx);
             }
         }
+        item.set_fields(self.own_fields(cx)?);
         if !item.within_limits() {
             return Err(vault::Error::TooLong.to_string().into());
         }
@@ -506,6 +541,166 @@ impl ItemEditor {
             self.urls.remove(index);
             cx.notify();
         }
+    }
+
+    /// Puts a field in the form. `masked`: a password starts as dots.
+    fn push_field(&mut self, field: &Field, masked: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = field.shown_as();
+        let value = match kind {
+            FieldKind::Date => vault::short_date(&field.value),
+            _ => field.value.clone(),
+        };
+        let example = match kind {
+            FieldKind::Url => "https://",
+            FieldKind::Date => t("dd-mm-yyyy", "dd-mm-jjjj"),
+            _ => "",
+        };
+        let label = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(field_kind_name(kind))
+                .default_value(field.label.clone())
+        });
+        let value = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(example)
+                .default_value(value)
+                .masked(masked && kind == FieldKind::Password)
+        });
+        let hear = |input: &Entity<InputState>, cx: &mut Context<Self>| {
+            cx.subscribe(input, |this, _, event: &InputEvent, cx| match event {
+                InputEvent::Change => {
+                    this.error = None;
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => this.submit(cx),
+                _ => {}
+            })
+        };
+        let subscriptions = [hear(&label, cx), hear(&value, cx)];
+        self.fields.push(OwnField {
+            id: self.next_field,
+            label,
+            value,
+            kind,
+            stored_kind: field.kind.clone(),
+            _subscriptions: subscriptions,
+        });
+        self.next_field += 1;
+    }
+
+    pub(super) fn add_field(&mut self, kind: FieldKind, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fields.len() >= MAX_FIELDS {
+            return;
+        }
+        let field = Field {
+            label: String::new(),
+            value: String::new(),
+            hidden: kind == FieldKind::Password,
+            kind: kind.key().into(),
+        };
+        // Shown while it is typed, as the password of a new login is.
+        self.push_field(&field, false, window, cx);
+        if let Some(field) = self.fields.last() {
+            field.label.update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn remove_field(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.fields.retain(|field| field.id != id);
+        self.error = None;
+        cx.notify();
+    }
+
+    /// The person's own fields as the form has them; one without a name and a value is left out.
+    fn own_fields(&self, cx: &App) -> Result<Vec<Field>, SharedString> {
+        let mut fields = Vec::new();
+        for own in &self.fields {
+            let label = text(&own.label, cx).trim().to_string();
+            let mut value = text(&own.value, cx);
+            if own.kind != FieldKind::Password {
+                value = value.trim().to_string();
+            }
+            if label.is_empty() && value.is_empty() {
+                continue;
+            }
+            let label = if label.is_empty() {
+                field_kind_name(own.kind).to_string()
+            } else {
+                label
+            };
+            if own.kind == FieldKind::Date && !value.is_empty() {
+                let Some(date) = vault::typed_date(&value) else {
+                    return Err(t(
+                        format!("“{label}” isn't a date. Type it as 31-12-2026."),
+                        format!("“{label}” is geen datum. Typ hem als 31-12-2026."),
+                    )
+                    .into());
+                };
+                value = date.format("%Y-%m-%d").to_string();
+            }
+            fields.push(Field {
+                label,
+                value,
+                hidden: own.kind == FieldKind::Password,
+                kind: own.stored_kind.clone(),
+            });
+        }
+        Ok(fields)
+    }
+
+    /// The person's own fields, name before value, and the menu that adds one.
+    fn render_own_fields(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let rows: Vec<Div> = self
+            .fields
+            .iter()
+            .map(|field| {
+                let id = field.id;
+                let value = match field.kind {
+                    FieldKind::Password => ui::secret_field(&field.value, window, cx),
+                    _ => ui::field(&field.value, window, cx),
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(div().flex_none().w(px(160.)).child(ui::field(&field.label, window, cx)))
+                    .child(div().flex_1().min_w_0().child(value))
+                    .child(
+                        ui::icon_button(("remove-field", id), "cancel-01")
+                            .tooltip(ui::tip(t("Remove", "Weghalen")))
+                            .on_click(cx.listener(move |this, _, _, cx| this.remove_field(id, cx))),
+                    )
+            })
+            .collect();
+        let view = cx.entity().downgrade();
+        let options = FieldKind::ALL
+            .into_iter()
+            .map(|kind| (field_icon(kind), field_kind_name(kind).into()))
+            .collect();
+        let add = ui::menu_link(
+            "add-field",
+            "add-01",
+            t("Add field", "Veld toevoegen"),
+            options,
+            move |index, window, cx| {
+                let Some(kind) = FieldKind::ALL.get(index).copied() else {
+                    return;
+                };
+                let _ = view.update(cx, |this, cx| this.add_field(kind, window, cx));
+            },
+        );
+        ui::vault_field(
+            t("Own fields", "Eigen velden"),
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(rows)
+                .when(self.fields.len() < MAX_FIELDS, |el| {
+                    el.child(div().flex().ml(px(-6.)).child(add))
+                }),
+        )
     }
 
     /// Which vault it is in; nothing to choose while there are none.
@@ -896,6 +1091,7 @@ impl Render for ItemEditor {
                 .child(ui::vault_field(t("Title", "Titel"), ui::field(&self.title, window, cx)))
                 .children(self.render_group(cx))
                 .children(fields)
+                .child(self.render_own_fields(window, cx))
                 .child(ui::vault_field(
                     t("Notes", "Notities"),
                     ui::area(&self.notes, window, cx),

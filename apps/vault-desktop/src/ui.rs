@@ -658,6 +658,51 @@ pub fn link(id: impl Into<ElementId>, icon: Option<&str>, label: impl Into<Share
         .child(label.into())
 }
 
+/// As [`link`], but it opens a menu. `on_pick` gets the index of what was chosen.
+pub fn menu_link(
+    id: impl Into<ElementId>,
+    icon: &str,
+    label: impl Into<SharedString>,
+    options: Vec<(&'static str, SharedString)>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    use gpui_kit::component::button::{Button, ButtonVariants as _};
+    use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+
+    let on_pick = std::rc::Rc::new(on_pick);
+    Button::new(id)
+        .ghost()
+        .h(px(26.))
+        .px(px(6.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(12.5))
+                .text_color(theme::muted())
+                .child(theme::hi(icon).size(px(14.)).text_color(theme::muted()))
+                .child(label.into()),
+        )
+        .dropdown_menu(move |mut menu, _, _| {
+            menu = menu.min_w(px(170.));
+            for (index, (icon, label)) in options.iter().enumerate() {
+                let on_pick = on_pick.clone();
+                let (icon, label) = (*icon, label.clone());
+                let item = PopupMenuItem::element(move |_, _| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(theme::hi(icon).size(px(15.)).text_color(theme::muted()))
+                        .child(label.clone())
+                });
+                menu = menu.item(item.on_click(move |_, window, cx| on_pick(index, window, cx)));
+            }
+            menu
+        })
+}
+
 /// `.vault-gate-mark`: the sign above a closed vault's screen.
 pub fn gate_mark(icon: &str) -> Div {
     // The closed vault itself wears the app's mark; a step on the way (a key, a sheet) its own sign.

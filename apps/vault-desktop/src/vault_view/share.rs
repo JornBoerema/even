@@ -312,7 +312,7 @@ impl VaultView {
             .when(sharing.has_notes, |el| {
                 el.child(choice(
                     t("Include notes", "Notities meegeven"),
-                    t("Extra fields too.", "Ook extra velden."),
+                    t("Own fields too.", "Ook eigen velden."),
                     Switch::new("share-notes")
                         .checked(sharing.along.notes)
                         .on_click(cx.listener(|this, on: &bool, _, cx| {

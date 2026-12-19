@@ -15,7 +15,17 @@ const field = z.object({
   value: text(10000),
   /** Shown as dots until asked for. */
   hidden: z.boolean(),
+  /** "password", "url", "email", "phone" or "date" (YYYY-MM-DD). Left out for text; one this version doesn't know is text too. */
+  kind: text(20).optional(),
 })
+
+export type Field = z.infer<typeof field>
+
+/** What a field says, to show and to copy: a date day first, the rest as it is. */
+export function fieldText({ kind, value }: Field) {
+  const date = kind === "date" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return date ? `${date[3]}-${date[2]}-${date[1]}` : value
+}
 
 /** A passkey of a login. The app makes and uses them (apps/vault-desktop/core/src/passkey.rs); bytes are base64url. */
 const passkey = z.object({

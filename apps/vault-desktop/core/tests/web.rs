@@ -160,6 +160,7 @@ fn items() -> Vec<VaultItem> {
         label: "Herstelcode".into(),
         value: "1234-5678".into(),
         hidden: true,
+        kind: String::new(),
     }];
     let mut passkey = Passkey::default();
     passkey.credential_id = "AAECAwQFBgcICQoLDA0ODw".into();

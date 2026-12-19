@@ -159,6 +159,7 @@ mod tests {
             label: "PIN".into(),
             value: "0000".into(),
             hidden: true,
+            kind: "password".into(),
         }];
         login.favorite = true;
         login.group = "a group".into();
