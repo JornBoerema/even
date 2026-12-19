@@ -47,7 +47,9 @@ fn main() {
         })
         .expect("could not open the window");
         // A run that only checks the look stays behind what the person is doing.
-        if std::env::var_os("EVEN_BACKGROUND").is_none() {
+        // So does one that scripts/dev.mjs starts again after a change: the person is typing in the editor.
+        let restarted = cfg!(debug_assertions) && std::env::var_os("EVEN_RESTARTED").is_some();
+        if std::env::var_os("EVEN_BACKGROUND").is_none() && !restarted {
             cx.activate(true);
         }
     });

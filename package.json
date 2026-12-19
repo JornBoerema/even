@@ -21,6 +21,7 @@
     "dev:capture:native": "node apps/capture-desktop/native/scripts/dev.mjs",
     "bundle:capture:native": "sh apps/capture-desktop/native/scripts/bundle.sh",
     "dev:inloggen": "node apps/vault-desktop/scripts/dev.mjs",
+    "dev:inloggen:watch": "node apps/vault-desktop/scripts/dev.mjs --watch",
     "test:inloggen": "cargo test --workspace --manifest-path apps/vault-desktop/Cargo.toml",
     "test:inloggen:api": "sh apps/vault-desktop/scripts/api-test.sh",
     "bundle:inloggen": "sh apps/vault-desktop/scripts/bundle.sh",
