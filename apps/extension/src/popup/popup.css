@@ -2,15 +2,23 @@
 @import "@even/ui/globals.css";
 @source "../";
 
-/* In the dark the app's sidebars use this brighter orange; the popup is that small a surface. */
+/* The app's accent for thin strokes; its fills are --primary (theme.rs, primary_mark). */
+:root {
+  --mark: #bb4d00;
+  --panel: #fafafa;
+}
 .dark {
-  --primary: var(--sidebar-primary);
-  --primary-foreground: var(--sidebar-primary-foreground);
+  --mark: #e17100;
+  --panel: #171717;
 }
 
+/*
+ * The browser draws the popup's window and keeps its corners square, whatever the
+ * page does. So the popup is a rounded panel floating in it, as the app's sidebar is.
+ */
 html,
 body {
-  width: 372px;
+  width: 384px;
   background: var(--background);
   color: var(--foreground);
   font-size: 14px;
@@ -18,7 +26,17 @@ body {
 #root {
   display: flex;
   flex-direction: column;
-  max-height: 580px;
+  max-height: 592px;
+  padding: 8px;
+}
+#root > * {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+}
+::selection {
+  background: color-mix(in oklch, var(--mark) 35%, transparent);
 }
 .ext-center {
   display: flex;
@@ -26,7 +44,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: 200px;
+  min-height: 420px;
   padding: 24px;
   color: var(--muted-foreground);
   font-size: 13.5px;
@@ -38,16 +56,16 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 420px;
   padding: 34px 28px 28px;
   text-align: center;
 }
 .ext-mark {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  box-shadow: 0 6px 18px -6px color-mix(in oklch, var(--primary) 55%, transparent);
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
 }
 .ext-gate > h1 {
   font-size: 17px;
@@ -108,14 +126,48 @@ body {
 .ext-vault {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  max-height: 580px;
+  /* One height at least for every view: the window doesn't jump from one to the next. */
+  min-height: 420px;
+  max-height: 576px;
+}
+.ext-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 10px 4px 14px;
+}
+.ext-head button,
+.ext-bar > button:first-child {
+  color: var(--muted-foreground);
+}
+.ext-head button:hover {
+  color: var(--foreground);
+}
+.ext-brand {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.ext-brand img {
+  width: 26px;
+  height: 26px;
+}
+.ext-brand i {
+  color: var(--mark);
+  font-style: normal;
 }
 .ext-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 12px 12px 6px;
+  padding: 12px 12px 8px;
+}
+.ext-bar.is-search {
+  padding-top: 8px;
 }
 .ext-search {
   flex: 1;
@@ -131,7 +183,7 @@ body {
 }
 .ext-search:focus-within {
   background: color-mix(in oklch, var(--foreground) 4%, transparent);
-  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--primary) 70%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--mark) 70%, transparent);
 }
 .ext-search > svg {
   width: 16px;
@@ -166,7 +218,7 @@ body {
 .ext-fill {
   height: 30px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -191,10 +243,10 @@ body {
   gap: 12px;
 }
 .ext-scroll h2 {
-  padding: 12px 4px 7px;
+  padding: 10px 4px 6px;
   color: var(--muted-foreground);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 /* The site in front: set apart as one block. */
 .ext-site {
@@ -230,7 +282,7 @@ section > ul > .ext-row {
   outline: none;
 }
 .ext-row-open:focus-visible {
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--mark) 70%, transparent);
 }
 .ext-avatar {
   display: grid;
@@ -239,15 +291,20 @@ section > ul > .ext-row {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: oklch(0.94 0.045 var(--hue, 60));
-  color: oklch(0.42 0.11 var(--hue, 60));
+  background: var(--muted);
+  color: var(--muted-foreground);
   font-size: 14px;
   font-weight: 650;
 }
-.dark .ext-avatar {
-  background: oklch(0.34 0.055 var(--hue, 60));
-  color: oklch(0.9 0.07 var(--hue, 60));
-}
+/* The app's tiles, the same in the light and in the dark (theme.rs, TILES). */
+.ext-avatar[data-tile="orange"] { background: #ffd9b8; color: #8a3a00; }
+.ext-avatar[data-tile="yellow"] { background: #fde9a8; color: #735000; }
+.ext-avatar[data-tile="green"] { background: #cdeccb; color: #1f5f2a; }
+.ext-avatar[data-tile="teal"] { background: #bfe9e4; color: #0f5d59; }
+.ext-avatar[data-tile="blue"] { background: #c9defc; color: #1f4d99; }
+.ext-avatar[data-tile="violet"] { background: #dcd5fb; color: #4a379e; }
+.ext-avatar[data-tile="pink"] { background: #f9cfe0; color: #94285a; }
+.ext-avatar[data-tile="grey"] { background: #d9dde3; color: #3d4756; }
 .ext-bar > .ext-avatar {
   width: 28px;
   height: 28px;
@@ -285,6 +342,40 @@ section > ul > .ext-row {
   color: var(--muted-foreground);
   font-size: 12.5px;
 }
+.ext-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 40px 28px 36px;
+  text-align: center;
+}
+.ext-blank > span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: color-mix(in oklch, var(--mark) 14%, transparent);
+  color: var(--mark);
+}
+.ext-blank svg {
+  width: 24px;
+  height: 24px;
+}
+.ext-blank > strong {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ext-blank > p {
+  max-width: 250px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
 .ext-empty.is-center {
   padding: 32px 8px;
   text-align: center;
@@ -307,7 +398,7 @@ section > ul > .ext-row {
 }
 .ext-add:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--mark) 70%, transparent);
 }
 .ext-add > span {
   display: grid;
@@ -321,13 +412,17 @@ section > ul > .ext-row {
   width: 15px;
   height: 15px;
 }
+.ext-foot {
+  padding: 11px 14px 12px;
+  border-top: 1px solid var(--border);
+}
 .ext-standard {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 14px 9px 16px;
-  border-top: 1px solid var(--border);
+  margin-bottom: 8px;
   font-size: 13px;
+  font-weight: 500;
 }
 .ext-standard > div {
   flex: 1;
@@ -339,30 +434,16 @@ section > ul > .ext-row {
 .ext-standard small {
   color: var(--muted-foreground);
   font-size: 12px;
-  text-wrap: pretty;
+  font-weight: 400;
 }
 
-.ext-foot {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 8px 7px 16px;
-  border-top: 1px solid var(--border);
-}
 .ext-foot-who {
-  flex: 1;
-  min-width: 0;
+  display: block;
   color: var(--muted-foreground);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ext-foot button {
-  color: var(--muted-foreground);
-}
-.ext-foot button:hover {
-  color: var(--foreground);
 }
 
 /* One item. */
@@ -386,24 +467,36 @@ section > ul > .ext-row {
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 44px;
-  padding: 5px 6px 5px 13px;
+  min-height: 54px;
+  padding: 7px 8px 7px 13px;
 }
 .ext-line + .ext-line {
   border-top: 1px solid color-mix(in oklch, var(--foreground) 7%, transparent);
 }
-.ext-line-label {
-  flex-shrink: 0;
-  width: 108px;
-  color: var(--muted-foreground);
-  font-size: 12.5px;
-}
-.ext-line-value {
+.ext-line-text {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ext-line-label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.ext-line-value {
+  font-size: 13.5px;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.ext-line-value.is-code {
+  font-size: 16px;
+}
+.ext-line button {
+  color: var(--muted-foreground);
+}
+.ext-line button:hover {
+  color: var(--foreground);
 }
 .ext-totp-left {
   min-width: 20px;

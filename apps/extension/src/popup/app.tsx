@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import {
   Add01Icon,
   ArrowLeft01Icon,
   Copy01Icon,
   CreditCardIcon,
+  Key01Icon,
   LinkSquare02Icon,
   Login03Icon,
   MagicWand01Icon,
@@ -95,6 +96,18 @@ function Centered({ children }: { children: ReactNode }) {
   return <div className="ext-center">{children}</div>
 }
 
+/** The app's name as it stands in the app's sidebar. */
+function Brand() {
+  return (
+    <span className="ext-brand">
+      <img src="/icons/128.png" alt="" />
+      <span translate="no">
+        Even inloggen<i aria-hidden="true">.</i>
+      </span>
+    </span>
+  )
+}
+
 function Gate({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
   return (
     <div className="ext-gate">
@@ -145,8 +158,22 @@ const searchable = (item: VaultItem) =>
     .join("\n")
     .toLowerCase()
 
-/** A colour of its own per item, always the same one. */
-const hueOf = (text: string) => Array.from(text).reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) % 360, 7)
+/** The app's tile colours, in its order (apps/vault-desktop/src/theme.rs, TILES). */
+const TILES = ["orange", "yellow", "green", "teal", "blue", "violet", "pink", "grey"] as const
+
+/** The colour the app gives a login by its title (`tile_for` there): the same item looks the same in both. */
+function tileFor(title: string) {
+  let hash = 0x811c9dc5
+  for (const byte of new TextEncoder().encode(title.trim().toLowerCase())) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d) >>> 0
+  return TILES[((hash ^ (hash >>> 12)) >>> 0) % TILES.length]!
+}
+
+/** The two letters that stand for a title, as in the app: "GitHub" is "Gi". */
+function initials(title: string) {
+  const [first, second] = Array.from(title).filter((char) => /[\p{L}\p{N}]/u.test(char))
+  return first ? first.toUpperCase() + (second ?? "").toLowerCase() : null
+}
 
 function Vault({
   entries,
@@ -252,7 +279,12 @@ function Vault({
 
   return (
     <div className="ext-vault">
-      <header className="ext-bar">
+      <header className="ext-head">
+        <Brand />
+        <IconButton label={t.list.openApp} icon={LinkSquare02Icon} onClick={() => void showApp().then(() => window.close())} />
+        <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
+      </header>
+      <div className="ext-bar is-search">
         <div className="ext-search">
           <HugeiconsIcon icon={Search01Icon} strokeWidth={2} aria-hidden="true" />
           <input
@@ -266,7 +298,7 @@ function Vault({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-      </header>
+      </div>
       {notice && <p className="ext-notice" role="status">{notice}</p>}
       <div className="ext-scroll">
         {page && !words.length && (
@@ -283,22 +315,28 @@ function Vault({
             </div>
           </section>
         )}
-        {words.length > 0 && found.length === 0 && <p className="ext-empty is-center">{t.list.noResults}</p>}
+        {words.length > 0 && found.length === 0 && entries.length > 0 && <p className="ext-empty is-center">{t.list.noResults}</p>}
         {(words.length ? found : rest).length > 0 && (
           <section>
             {!words.length && <h2>{t.list.all}</h2>}
             <ul>{(words.length ? [...here, ...rest] : rest).map(row)}</ul>
           </section>
         )}
-        {entries.length === 0 && !page && <p className="ext-empty is-center">{t.list.empty}</p>}
+        {entries.length === 0 && (
+          <div className="ext-blank">
+            <span aria-hidden="true">
+              <HugeiconsIcon icon={Key01Icon} strokeWidth={1.8} />
+            </span>
+            <strong>{t.list.empty}</strong>
+            <p>{page ? t.list.emptyHere : t.list.emptyBody}</p>
+          </div>
+        )}
       </div>
-      <Standard />
       <footer className="ext-foot">
+        <Standard />
         <span className="ext-foot-who" title={email}>
           {email}
         </span>
-        <IconButton label={t.list.openApp} icon={LinkSquare02Icon} onClick={() => void showApp().then(() => window.close())} />
-        <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
       </footer>
     </div>
   )
@@ -334,7 +372,8 @@ function Standard() {
     <div className="ext-standard">
       <div>
         <span id={id}>{t.list.standard}</span>
-        <small>{state.fixed ? t.list.standardFixed : t.list.standardBody}</small>
+        {/* Once it is on there is nothing left to explain. */}
+        {(state.fixed || !state.on) && <small>{state.fixed ? t.list.standardFixed : t.list.standardBody}</small>}
       </div>
       <Switch aria-labelledby={id} checked={state.on} disabled={state.fixed} onCheckedChange={(next) => void change(next).then(read, read)} />
     </div>
@@ -342,9 +381,11 @@ function Standard() {
 }
 
 function Avatar({ item }: { item: VaultItem | null }) {
+  const letters = item?.type === "login" ? initials(item.title) : null
+  const tile = !item ? "none" : item.type === "note" ? "violet" : item.type === "card" ? "green" : tileFor(item.title)
   return (
-    <span className="ext-avatar" aria-hidden="true" style={{ "--hue": hueOf(item?.title ?? "") } as CSSProperties}>
-      {item?.type === "login" && item.title ? item.title.trim().charAt(0).toUpperCase() : <HugeiconsIcon icon={TYPE_ICONS[item?.type ?? "note"]} strokeWidth={2} />}
+    <span className="ext-avatar" data-tile={tile} aria-hidden="true">
+      {letters ?? <HugeiconsIcon icon={item ? TYPE_ICONS[item.type] : SquareLock02Icon} strokeWidth={2} />}
     </span>
   )
 }
@@ -369,9 +410,11 @@ function Line({ label, value, secret, onCopied }: { label: string; value: string
   if (!value) return null
   return (
     <div className="ext-line">
-      <span className="ext-line-label">{label}</span>
-      <span className={cn("ext-line-value", secret && "font-mono")} translate="no">
-        {secret && !shown ? "••••••••••" : value}
+      <span className="ext-line-text">
+        <span className="ext-line-label">{label}</span>
+        <span className={cn("ext-line-value", secret && "font-mono")} translate="no">
+          {secret && !shown ? "••••••••••" : value}
+        </span>
       </span>
       {secret && (
         <Button variant="ghost" size="icon-sm" aria-label={shown ? t.item.hide : t.item.show} aria-pressed={shown} onClick={() => setShown(!shown)}>
@@ -398,9 +441,11 @@ function TotpLine({ secret, onCopied }: { secret: string; onCopied: (what: strin
   const half = Math.ceil(code.length / 2)
   return (
     <div className="ext-line">
-      <span className="ext-line-label">{t.item.totp}</span>
-      <span className="ext-line-value font-mono" translate="no">
-        {code.slice(0, half)} {code.slice(half)}
+      <span className="ext-line-text">
+        <span className="ext-line-label">{t.item.totp}</span>
+        <span className="ext-line-value is-code font-mono" translate="no">
+          {code.slice(0, half)} {code.slice(half)}
+        </span>
       </span>
       <span className={cn("ext-totp-left", secondsLeft <= 5 && "is-ending")} aria-hidden="true">
         {secondsLeft}
