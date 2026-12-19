@@ -66,7 +66,7 @@ const en = {
     notSecure: "This page isn't secure (no https), so nothing is filled in here.",
     noFields: "No sign-in fields found on this page.",
     moved: "The page changed. Open this again to fill in.",
-    cantReach: "Even can't fill in on this page.",
+    cantReach: "Even inloggen can't fill in on this page.",
     codeCopied: "Filled in. The two-factor code is on your clipboard.",
   },
   add: {
@@ -154,7 +154,7 @@ const nl: typeof en = {
     notSecure: "Deze pagina is niet beveiligd (geen https), dus hier wordt niets ingevuld.",
     noFields: "Geen inlogvelden gevonden op deze pagina.",
     moved: "De pagina is veranderd. Open dit opnieuw om in te vullen.",
-    cantReach: "Even kan op deze pagina niet invullen.",
+    cantReach: "Even inloggen kan op deze pagina niet invullen.",
     codeCopied: "Ingevuld. De tweestapscode staat op je klembord.",
   },
   add: {

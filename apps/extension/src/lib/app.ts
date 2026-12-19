@@ -1,4 +1,3 @@
-import "./zod"
 import {
   linkKey,
   newLinkExchange,

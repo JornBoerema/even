@@ -1,3 +1,4 @@
+import "./lib/zod"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { CLIPBOARD_SECONDS } from "./lib/config"

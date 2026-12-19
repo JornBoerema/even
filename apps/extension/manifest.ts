@@ -16,6 +16,11 @@
 /** Where the bar may show: secure sites, and this computer itself. */
 const SITES = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
 
+/**
+ * The icons are the app's mark (apps/vault-desktop/assets/brand/inloggen.svg), made with
+ *   for s in 16 32 48 128; do rsvg-convert -w $s -h $s assets/brand/inloggen.svg -o ../extension/public/icons/$s.png; done
+ */
+
 /** Pins the id of a build loaded from disk, the one the app lets in (apps/vault-desktop/src/browser.rs). A public key; the store gives its own. */
 const DEV_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApcGnGmrTxtJHqwEnzVQD7wKqqblaeqsji4KPuyFZ034cEPOv0VTVochbiMLhi+G3D/2C1VVkzeZ4ZXh208bymi1exiLckiQKbiQzTehkGbURS1y9LIAzEOVnA2BscyH1Q54De5io//xLtwlZ6QML5zWy/X33cQqUCmDY0+TGHZuazJPA0CUAr2Dhd1nAsoi0yDmjsDlRxKVW4/1auSKWaTFC4gtvzRaXnwA2w7UiE5MRNeLeCdHNKG1XlegsgmAp9eUPV3UNUIvN4NClSC50gbdasT9LCh10q/RdMTM6jjdxKYwWKwCiWx6//4xeHYnUnUjqAiI/nir8yhLsZ+8tIwIDAQAB"
@@ -23,18 +28,18 @@ const DEV_KEY =
 export function manifest({ version, store }: { version: string; store: boolean }) {
   return {
     manifest_version: 3,
-    name: "Even",
-    description: "Your Even inloggen vault beside every site: fill in a login when you ask for it. Needs the Even inloggen app.",
+    name: "Even inloggen",
+    description: "Your vault beside every site: fill in a login when you ask for it. Works with the Even inloggen app on this computer.",
     version,
     ...(store ? {} : { key: DEV_KEY }),
     minimum_chrome_version: "120",
     icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
-    action: { default_popup: "popup.html", default_title: "Even" },
+    action: { default_popup: "popup.html", default_title: "Even inloggen" },
     background: { service_worker: "background.js", type: "module" },
     commands: {
       _execute_action: {
         suggested_key: { default: "Ctrl+Shift+L", mac: "Command+Shift+L" },
-        description: "Open Even",
+        description: "Open Even inloggen",
       },
     },
     // tabs: to know which site a tab shows, so a login is only ever offered on its own site.
