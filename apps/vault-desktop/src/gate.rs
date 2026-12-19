@@ -1192,8 +1192,8 @@ impl Gate {
                 ui::secret_field(&self.secret_key, window, cx),
             ))
             .child(ui::hint(t(
-                "On your emergency sheet, and under Security in Even inloggen on a device that is signed in.",
-                "Op je noodblad, en bij Beveiliging in Even inloggen op een apparaat dat al is ingelogd.",
+                "On your emergency sheet, and under Settings in Even inloggen on a device that is signed in.",
+                "Op je noodblad, en bij Instellingen in Even inloggen op een apparaat dat al is ingelogd.",
             )))
             .child(ui::vault_field(
                 t("Master password", "Hoofdwachtwoord"),

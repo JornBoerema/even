@@ -362,7 +362,26 @@ impl VaultView {
             .px(px(32.))
             .pt(px(28.))
             .pb(px(48.))
-            .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).child(t("Security", "Beveiliging")))
+            .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).child(t("Settings", "Instellingen")))
+            .child(ui::settings_section(
+                t("Account", "Account"),
+                None,
+                vec![
+                    ui::settings_row(
+                        self.session.user.email.clone(),
+                        Some(
+                            t(
+                                "Signing out takes the vault off this computer. Signing in again takes your secret key and your master password.",
+                                "Uitloggen haalt de kluis van deze computer. Opnieuw inloggen kan met je geheime sleutel en je hoofdwachtwoord.",
+                            )
+                            .into(),
+                        ),
+                        ui::button("sign-out", t("Sign out", "Uitloggen"), Variant::Outline)
+                            .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
+                    )
+                    .into_any_element(),
+                ],
+            ))
             .child(ui::settings_section(
                 t("How your vault is protected", "Zo is je kluis beveiligd"),
                 None,
@@ -480,17 +499,6 @@ impl VaultView {
                         t("Language", "Taal"),
                         Some(t("Automatic follows your computer's language.", "Automatisch volgt de taal van je computer.").into()),
                         language_select,
-                    )
-                    .into_any_element(),
-                    ui::settings_row(
-                        t("Signed in as", "Ingelogd als"),
-                        Some(self.session.user.email.clone().into()),
-                        ui::button(
-                            "security-sign-out",
-                            t("Sign out on this device", "Uitloggen op dit apparaat"),
-                            Variant::Outline,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
                     )
                     .into_any_element(),
                 ],

@@ -19,12 +19,12 @@ const en = {
     },
     off: {
       title: "The link is switched off",
-      body: "Switch the browser extension on in Even inloggen, under Security.",
+      body: "Switch the browser extension on in Even inloggen, under Settings.",
       button: "Open Even inloggen",
     },
     missing: {
       title: "Even inloggen not found",
-      body: "This extension works with the Even inloggen app on this computer. Install it and open it once. Is it there already? Then switch the browser extension on there, under Security.",
+      body: "This extension works with the Even inloggen app on this computer. Install it and open it once. Is it there already? Then switch the browser extension on there, under Settings.",
       button: "Look again",
     },
   },
@@ -113,12 +113,12 @@ const nl: typeof en = {
     },
     off: {
       title: "De koppeling staat uit",
-      body: "Zet de browserextensie aan in Even inloggen, onder Beveiliging.",
+      body: "Zet de browserextensie aan in Even inloggen, onder Instellingen.",
       button: "Even inloggen openen",
     },
     missing: {
       title: "Even inloggen niet gevonden",
-      body: "Deze extensie werkt samen met de app Even inloggen op deze computer. Installeer die en open hem één keer. Staat hij er al? Zet dan daar de browserextensie aan, onder Beveiliging.",
+      body: "Deze extensie werkt samen met de app Even inloggen op deze computer. Installeer die en open hem één keer. Staat hij er al? Zet dan daar de browserextensie aan, onder Instellingen.",
       button: "Opnieuw kijken",
     },
   },

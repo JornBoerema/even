@@ -92,7 +92,7 @@ pub fn about(state: &str) -> Value {
     json!({ "v": VERSION, "state": state })
 }
 
-/// Whether the extension may ask at all: on, unless switched off under Security.
+/// Whether the extension may ask at all: on, unless switched off under Settings.
 pub fn enabled() -> bool {
     prefs::get("browser").as_deref() != Some("off")
 }

@@ -674,9 +674,9 @@ impl VaultView {
                         ))
                         .child(link(
                             "view-security",
-                            "security-check",
+                            "settings-01",
                             theme::muted(),
-                            t("Security", "Beveiliging"),
+                            t("Settings", "Instellingen"),
                             View::Security,
                             cx,
                         ))
@@ -690,31 +690,6 @@ impl VaultView {
                             )
                             .child(ui::kbd("⌘L"))
                             .on_click(cx.listener(|this, _, _, cx| this.lock(cx))),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .mt(px(8.))
-                        .pt(px(8.))
-                        .pl(px(10.))
-                        .border_t_1()
-                        .border_color(theme::border())
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(12.5))
-                                .text_color(theme::muted())
-                                .child(self.session.user.email.clone()),
-                        )
-                        .child(
-                            ui::icon_button("sign-out", "logout-01")
-                                .tooltip(ui::tip(t("Sign out on this device", "Uitloggen op dit apparaat")))
-                                .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
                         ),
                 ),
         )
@@ -763,7 +738,7 @@ impl VaultView {
             View::Kind(Kind::Note) => t("Secure notes", "Veilige notities"),
             View::Kind(Kind::Card) => t("Cards", "Kaarten"),
             View::Bin => t("Bin", "Prullenbak"),
-            View::Security => t("Security", "Beveiliging"),
+            View::Security => t("Settings", "Instellingen"),
         }
     }
 

@@ -25,7 +25,7 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 
 ## De browserextensie
 
-De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Beveiliging, Browser: dan weet geen browser meer van de app.
+De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browser: dan weet geen browser meer van de app.
 
 Zo loopt een vraag:
 
@@ -52,7 +52,7 @@ De ontwikkelversie en de uitgebrachte app melden zich onder dezelfde naam aan: d
 
 Opnieuw beginnen verwijdert de oudere kluis met alles erin (`DELETE /api/vault/account`). Dat vraagt geen wachtwoord of sleutel, dus het is ook de weg voor wie beide kwijt is. Het kan alleen met een Even-sessie en alleen zolang de kluis geen eigen slot heeft: een kluis met eigen slot kan het Even-account niet verwijderen.
 
-Het noodblad toont e-mailadres, geheime sleutel en herstelsleutel. De app toont het na aanmaken, verhuizen en herstellen, en op de pagina Beveiliging.
+Het noodblad toont e-mailadres, geheime sleutel en herstelsleutel. De app toont het na aanmaken, verhuizen en herstellen, en op de pagina Instellingen.
 
 ## Starten
 
@@ -87,7 +87,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/gate.rs` | Inloggen, ontgrendelen, kluis instellen, verhuizen, herstellen en het noodblad |
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
-| `src/vault_view/` | Zijbalk, lijst, item, bewerken, generator en beveiliging |
+| `src/vault_view/` | Zijbalk, lijst, item, bewerken, generator en instellingen |
 | `src/auth.rs`, `src/api.rs` | Inloggen bij Even via de browser en de HTTP-client |
 | `src/fake_api.rs`, `src/real_api.rs` | Tests tegen een nep-API en tegen de echte API (`scripts/api-test.sh`) |
 | `src/ui.rs`, `src/theme.rs` | Bouwstenen en kleuren, gelijk aan `packages/ui` |
