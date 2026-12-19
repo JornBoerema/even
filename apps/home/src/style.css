@@ -243,6 +243,8 @@ body:has(main.is-download) {
 
 main.is-download {
   --sheet: var(--orange);
+  /* Darker than on paper: 72% reaches only 4.1:1 on the orange. */
+  --soft: color-mix(in srgb, var(--ink) 82%, var(--sheet));
   gap: 40px;
 }
 
