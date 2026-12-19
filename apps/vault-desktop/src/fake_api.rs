@@ -1,7 +1,7 @@
 //! A stand-in for /api/vault, for the tests only: one person, everything in
-//! memory, answering as apps/api/src/vault/routes.ts does (the statuses, the
-//! proofs, the revisions, the lock). The tests below take the app's own
-//! client through a vault's whole life against it, over real HTTP.
+//! memory, answering as apps/api/src/vault/routes.ts does (the two doors, the
+//! statuses, the proofs, the revisions, the lock). The tests below take the
+//! app's own client through a vault's whole life against it, over real HTTP.
 //!
 //! Like the real API it only ever holds what the app sealed: an item it is
 //! sent is checked here to be unreadable.
@@ -19,14 +19,17 @@ use sha2::{Digest, Sha256};
 
 use crate::api::DESKTOP_ORIGIN;
 
-pub const TOKEN: &str = "test-token";
+/// The Even session of the one person here.
+pub const EVEN_TOKEN: &str = "even-session-token";
 pub const USER: &str = "user-1";
+pub const EMAIL: &str = "sam@example.nl";
 
 #[derive(Default)]
 struct Account {
     kdf: Value,
     auth_hash: Vec<u8>,
     wrapped_account_key: String,
+    wrapped_secret_key: Option<String>,
     recovery_auth_hash: Vec<u8>,
     recovery_wrapped_account_key: String,
     wrapped_recovery_key: String,
@@ -36,11 +39,29 @@ struct Account {
     wrapped_vault_key: String,
 }
 
+impl Account {
+    fn own_lock(&self) -> bool {
+        self.kdf["v"] == 2
+    }
+}
+
+/// Who is asking, as the API's `Actor`.
+#[derive(Clone, PartialEq, Eq)]
+enum Actor {
+    Even,
+    /// A vault session, by its token.
+    Own(String),
+}
+
 #[derive(Default)]
 struct State {
     account: Option<Account>,
-    /// Whether this session proved the master password (the API's half-day grant).
-    unlocked: bool,
+    /// Whether the Even session proved the master password (the API's half-day grant).
+    even_unlocked: bool,
+    /// Whether the Even session is still there: signing out ends it.
+    even_gone: bool,
+    /// The vault sessions: token, and whether it proved the master password.
+    sessions: BTreeMap<String, bool>,
     items: BTreeMap<String, Value>,
     /// Counts changes, so every item gets a time of its own.
     clock: u32,
@@ -80,6 +101,37 @@ fn missing() -> Answer {
     (404, json!({ "error": "Not found." }))
 }
 
+fn wrong() -> Answer {
+    (403, json!({ "error": "That isn't right." }))
+}
+
+fn moved() -> Answer {
+    (
+        409,
+        json!({ "error": "This vault now opens with the Even inloggen app.", "moved": true }),
+    )
+}
+
+fn signed_out() -> Answer {
+    (401, json!({ "error": "Not signed in." }))
+}
+
+/// The password lock in a request, as `passwordLockSchema` reads it: a secret key with `v: 2`, and only then.
+fn password_lock(body: &Value) -> Option<(Value, String, String, Option<String>)> {
+    let lock = &body["password"];
+    let kdf = lock["kdf"].clone();
+    let wrapped_secret_key = text(lock, &["wrappedSecretKey"]);
+    if !kdf.is_object() || (kdf["v"] == 2) != wrapped_secret_key.is_some() {
+        return None;
+    }
+    Some((
+        kdf,
+        text(lock, &["authKey"])?,
+        text(lock, &["wrappedAccountKey"])?,
+        wrapped_secret_key,
+    ))
+}
+
 impl State {
     fn now(&mut self) -> String {
         self.clock += 1;
@@ -88,13 +140,17 @@ impl State {
 
     fn unlocked_answer(&self, wrapped_account_key: &str) -> Value {
         let account = self.account.as_ref().expect("an account");
-        json!({
+        let mut answer = json!({
             "wrappedAccountKey": wrapped_account_key,
             "wrappedRecoveryKey": account.wrapped_recovery_key,
             "publicKey": account.public_key,
             "wrappedPrivateKey": account.wrapped_private_key,
             "vaults": [{ "id": account.vault_id, "wrappedKey": account.wrapped_vault_key, "keyKind": "account" }],
-        })
+        });
+        if let Some(wrapped_secret_key) = &account.wrapped_secret_key {
+            answer["wrappedSecretKey"] = json!(wrapped_secret_key);
+        }
+        answer
     }
 
     /// Whether a change of a lock was proven, as `proven` in routes.ts.
@@ -110,25 +166,85 @@ impl State {
         }
     }
 
-    fn answer(&mut self, method: &str, path: &str, body: Value) -> Answer {
-        let path = path.strip_prefix("/api/vault").unwrap_or(path);
-        let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
-        match (method, parts.as_slice()) {
+    fn is_unlocked(&self, actor: &Actor) -> bool {
+        match actor {
+            Actor::Even => self.even_unlocked,
+            Actor::Own(token) => self.sessions.get(token).copied().unwrap_or(false),
+        }
+    }
+
+    fn set_unlocked(&mut self, actor: &Actor, unlocked: bool) {
+        match actor {
+            Actor::Even => self.even_unlocked = unlocked,
+            Actor::Own(token) => {
+                self.sessions.insert(token.clone(), unlocked);
+            }
+        }
+    }
+
+    /// The routes that need no session: signing in to the vault's own lock.
+    fn door(&mut self, parts: &[&str], body: &Value) -> Option<Answer> {
+        let own = self.account.as_ref().filter(|account| account.own_lock());
+        let known = |email: &str| email == EMAIL;
+        Some(match parts {
+            ["sign-in", "start"] => {
+                let Some(email) = text(body, &["email"]) else {
+                    return Some(invalid());
+                };
+                match own.filter(|_| known(&email)) {
+                    Some(account) => (200, json!({ "kdf": account.kdf })),
+                    // Shaped like a real answer, whoever asks.
+                    None => (
+                        200,
+                        json!({ "kdf": { "alg": "argon2id", "m": 65536, "t": 3, "p": 1, "salt": "AAAAAAAAAAAAAAAAAAAAAA==", "v": 2 } }),
+                    ),
+                }
+            }
+            ["sign-in"] | ["sign-in", "recover"] => {
+                let (Some(email), Some(auth_key)) = (text(body, &["email"]), text(body, &["authKey"])) else {
+                    return Some(invalid());
+                };
+                let Some(account) = own.filter(|_| known(&email)) else {
+                    return Some(wrong());
+                };
+                let (expected, wrapped) = if parts.len() == 2 {
+                    (
+                        &account.recovery_auth_hash,
+                        account.recovery_wrapped_account_key.clone(),
+                    )
+                } else {
+                    (&account.auth_hash, account.wrapped_account_key.clone())
+                };
+                if hash_of(&auth_key) != *expected {
+                    return Some(wrong());
+                }
+                let token = format!("evv_{}", uuid::Uuid::new_v4().simple());
+                self.sessions.insert(token.clone(), true);
+                let mut answer = self.unlocked_answer(&wrapped);
+                answer["token"] = json!(token);
+                answer["user"] = json!({ "id": USER, "email": EMAIL });
+                (200, answer)
+            }
+            _ => return None,
+        })
+    }
+
+    fn answer(&mut self, method: &str, parts: &[&str], actor: &Actor, body: Value) -> Answer {
+        match (method, parts) {
             ("GET", ["account"]) => match &self.account {
                 Some(account) => (
                     200,
-                    json!({ "exists": true, "unlocked": self.unlocked, "kdf": account.kdf }),
+                    json!({ "exists": true, "unlocked": self.is_unlocked(actor), "kdf": account.kdf }),
                 ),
                 None => (200, json!({ "exists": false })),
             },
             ("POST", ["account"]) => {
-                if self.account.is_some() {
+                if self.account.is_some() || *actor != Actor::Even {
                     return (409, json!({ "error": "You already have a vault." }));
                 }
                 let field = |path: &[&str]| text(&body, path);
                 let (
-                    Some(auth_key),
-                    Some(wrapped_account_key),
+                    Some((kdf, auth_key, wrapped_account_key, wrapped_secret_key)),
                     Some(recovery_auth_key),
                     Some(recovery_wrapped_account_key),
                     Some(wrapped_recovery_key),
@@ -137,8 +253,7 @@ impl State {
                     Some(vault_id),
                     Some(wrapped_vault_key),
                 ) = (
-                    field(&["password", "authKey"]),
-                    field(&["password", "wrappedAccountKey"]),
+                    password_lock(&body),
                     field(&["recovery", "authKey"]),
                     field(&["recovery", "wrappedAccountKey"]),
                     field(&["recovery", "wrappedRecoveryKey"]),
@@ -150,13 +265,12 @@ impl State {
                 else {
                     return invalid();
                 };
-                if !body["password"]["kdf"].is_object() {
-                    return invalid();
-                }
+                let own = kdf["v"] == 2;
                 self.account = Some(Account {
-                    kdf: body["password"]["kdf"].clone(),
+                    kdf,
                     auth_hash: hash_of(&auth_key),
                     wrapped_account_key: wrapped_account_key.clone(),
+                    wrapped_secret_key,
                     recovery_auth_hash: hash_of(&recovery_auth_key),
                     recovery_wrapped_account_key,
                     wrapped_recovery_key,
@@ -165,7 +279,8 @@ impl State {
                     vault_id,
                     wrapped_vault_key,
                 });
-                self.unlocked = true;
+                // A vault with its own lock opens through that, not through this Even session.
+                self.even_unlocked = !own;
                 (201, self.unlocked_answer(&wrapped_account_key))
             }
             ("POST", ["unlock"]) | ("POST", ["recover"]) => {
@@ -173,6 +288,9 @@ impl State {
                     return invalid();
                 };
                 let Some(account) = &self.account else { return missing() };
+                if *actor == Actor::Even && account.own_lock() {
+                    return moved();
+                }
                 let by_recovery = parts[0] == "recover";
                 let (expected, wrapped) = if by_recovery {
                     (
@@ -183,30 +301,48 @@ impl State {
                     (&account.auth_hash, account.wrapped_account_key.clone())
                 };
                 if hash_of(&auth_key) != *expected {
-                    return (403, json!({ "error": "That isn't right." }));
+                    return wrong();
                 }
-                self.unlocked = true;
+                self.set_unlocked(actor, true);
                 (200, self.unlocked_answer(&wrapped))
             }
             ("POST", ["lock"]) => {
-                self.unlocked = false;
+                self.set_unlocked(actor, false);
                 (200, json!({ "ok": true }))
             }
-            _ if !self.unlocked => locked(),
+            ("POST", ["sign-out"]) => {
+                if let Actor::Own(token) = actor {
+                    self.sessions.remove(token);
+                }
+                (200, json!({ "ok": true }))
+            }
+            _ if !self.is_unlocked(actor) => locked(),
             ("PUT", ["password"]) => {
-                let (Some(auth_key), Some(wrapped)) = (
-                    text(&body, &["password", "authKey"]),
-                    text(&body, &["password", "wrappedAccountKey"]),
-                ) else {
+                let Some((kdf, auth_key, wrapped, wrapped_secret_key)) = password_lock(&body) else {
                     return invalid();
                 };
                 if !self.proven(&body) {
-                    return (403, json!({ "error": "That isn't right." }));
+                    return wrong();
                 }
+                let own = kdf["v"] == 2;
                 let account = self.account.as_mut().expect("an account");
-                account.kdf = body["password"]["kdf"].clone();
+                // The way back is closed.
+                if account.own_lock() && !own {
+                    return invalid();
+                }
+                account.kdf = kdf;
                 account.auth_hash = hash_of(&auth_key);
                 account.wrapped_account_key = wrapped;
+                account.wrapped_secret_key = wrapped_secret_key;
+                // Every other device proves the new lock; with an own lock no Even session opens anything.
+                if own || *actor != Actor::Even {
+                    self.even_unlocked = false;
+                }
+                for (token, unlocked) in self.sessions.iter_mut() {
+                    if *actor != Actor::Own(token.clone()) {
+                        *unlocked = false;
+                    }
+                }
                 (200, json!({ "ok": true }))
             }
             ("PUT", ["recovery"]) => {
@@ -218,7 +354,7 @@ impl State {
                     return invalid();
                 };
                 if !self.proven(&body) {
-                    return (403, json!({ "error": "That isn't right." }));
+                    return wrong();
                 }
                 let account = self.account.as_mut().expect("an account");
                 account.recovery_auth_hash = hash_of(&auth_key);
@@ -284,6 +420,39 @@ impl State {
             _ => missing(),
         }
     }
+
+    /// One request: the trusted origin first, then the door or who is asking.
+    fn handle(&mut self, method: &str, path: &str, bearer: Option<&str>, origin: Option<&str>, raw: String) -> Answer {
+        if method != "GET" && origin != Some(DESKTOP_ORIGIN) {
+            // requireTrustedOrigin: a change from an unknown origin is refused.
+            return (403, json!({ "error": "Untrusted origin." }));
+        }
+        let body: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        self.seen.push((method.to_string(), path.to_string(), raw));
+        // Better Auth's own route: the Even session ends.
+        if (method, path) == ("POST", "/api/auth/sign-out") {
+            if bearer == Some(EVEN_TOKEN) {
+                self.even_gone = true;
+                self.even_unlocked = false;
+            }
+            return (200, json!({ "success": true }));
+        }
+        let Some(path) = path.strip_prefix("/api/vault/") else {
+            return missing();
+        };
+        let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+        if method == "POST" {
+            if let Some(answer) = self.door(&parts, &body) {
+                return answer;
+            }
+        }
+        let actor = match bearer {
+            Some(token) if self.sessions.contains_key(token) => Actor::Own(token.to_string()),
+            Some(EVEN_TOKEN) if !self.even_gone => Actor::Even,
+            _ => return signed_out(),
+        };
+        self.answer(method, &parts, &actor, body)
+    }
 }
 
 fn handle(stream: TcpStream, state: &Mutex<State>) -> Option<()> {
@@ -310,18 +479,14 @@ fn handle(stream: TcpStream, state: &Mutex<State>) -> Option<()> {
     let mut raw = vec![0u8; length];
     reader.read_exact(&mut raw).ok()?;
     let raw = String::from_utf8(raw).ok()?;
-    let body: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-
-    let (status, answer) = if headers.get("authorization").map(String::as_str) != Some(&format!("Bearer {TOKEN}")) {
-        (401, json!({ "error": "Not signed in." }))
-    } else if method != "GET" && headers.get("origin").map(String::as_str) != Some(DESKTOP_ORIGIN) {
-        // requireTrustedOrigin: a change from an unknown origin is refused.
-        (403, json!({ "error": "Untrusted origin." }))
-    } else {
-        let mut state = state.lock().ok()?;
-        state.seen.push((method.clone(), path.clone(), raw));
-        state.answer(&method, &path, body)
-    };
+    let bearer = headers
+        .get("authorization")
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let (status, answer) =
+        state
+            .lock()
+            .ok()?
+            .handle(&method, &path, bearer, headers.get("origin").map(String::as_str), raw);
     let answer = answer.to_string();
     let mut stream = stream;
     write!(
@@ -373,26 +538,101 @@ impl FakeApi {
             .collect()
     }
 
-    /// Ends the API's grant, as half a day going by does.
+    /// Ends every grant, as half a day going by does.
     pub fn expire_unlock(&self) {
-        self.state.lock().expect("the state").unlocked = false;
+        let mut state = self.state.lock().expect("the state");
+        state.even_unlocked = false;
+        state.sessions.values_mut().for_each(|unlocked| *unlocked = false);
+    }
+
+    /// Ends every vault session, as a device left unused for months finds.
+    pub fn expire_sessions(&self) {
+        self.state.lock().expect("the state").sessions.clear();
+    }
+
+    /// Signs in to Even once more, after the app ended its own session there.
+    pub fn another_even_session(&self) {
+        self.state.lock().expect("the state").even_gone = false;
+    }
+
+    /// Whether the Even session was ended.
+    pub fn even_session_ended(&self) -> bool {
+        self.state.lock().expect("the state").even_gone
+    }
+
+    /// A vault from before the lock of its own, as the Even app made them.
+    pub fn with_older_vault(
+        &self,
+        account: &even_vault_core::keys::NewAccount,
+        vault_id: &str,
+        wrapped_vault_key: &str,
+    ) {
+        let mut state = self.state.lock().expect("the state");
+        state.account = Some(Account {
+            kdf: serde_json::to_value(&account.password.kdf).expect("a kdf"),
+            auth_hash: hash_of(&account.password.auth_key),
+            wrapped_account_key: account.password.wrapped_account_key.clone(),
+            wrapped_secret_key: None,
+            recovery_auth_hash: hash_of(&account.recovery.auth_key),
+            recovery_wrapped_account_key: account.recovery.wrapped_account_key.clone(),
+            wrapped_recovery_key: account.recovery.wrapped_recovery_key.clone(),
+            public_key: account.public_key.clone(),
+            wrapped_private_key: account.wrapped_private_key.clone(),
+            vault_id: vault_id.to_string(),
+            wrapped_vault_key: wrapped_vault_key.to_string(),
+        });
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use even_vault_core::items::{Login, VaultItem};
+    use std::cell::RefCell;
 
-    use super::{FakeApi, TOKEN, USER};
-    use crate::api::{self, Client};
-    use crate::vault::{self, Error, Remote, Vault};
+    use even_vault_core::bytes::to_base64;
+    use even_vault_core::items::{Login, VaultItem};
+    use even_vault_core::keys;
+    use even_vault_core::recovery::parse_recovery_key;
+    use even_vault_core::secret::{format_secret_key, new_secret_key, parse_secret_key, SecretKey};
+
+    use super::{FakeApi, EMAIL, EVEN_TOKEN, USER};
+    use crate::api::{self, Client, User};
+    use crate::link::Link;
+    use crate::vault::{self, Error, Opened, Remote, Vault};
 
     const PASSWORD: &str = "correct horse battery staple";
     const NEXT_PASSWORD: &str = "a whole new master password";
+    const LAST_PASSWORD: &str = "yet another master password";
     const SECRET: &str = "hunter2-is-not-a-password";
 
-    fn remote(api: &FakeApi) -> Remote {
-        Remote::new(Client::at(&api.url, TOKEN))
+    /// Nobody yet: the door of the vault's own lock.
+    fn door(api: &FakeApi) -> Client {
+        Client::at(&api.url, "")
+    }
+
+    /// Signed in to Even, as after the browser.
+    fn even(api: &FakeApi) -> Remote {
+        Remote::new(Client::at(&api.url, EVEN_TOKEN))
+    }
+
+    fn user() -> User {
+        User {
+            id: USER.into(),
+            email: EMAIL.into(),
+        }
+    }
+
+    /// A new vault with its own lock, and the secret key that was kept before the API heard of it.
+    fn set_up(api: &FakeApi) -> (Opened, zeroize::Zeroizing<String>, SecretKey) {
+        let kept = RefCell::new(None);
+        let (opened, recovery_key) = vault::setup(&even(api), &door(api), &user(), PASSWORD, false, |secret_key| {
+            *kept.borrow_mut() = Some(secret_key.clone())
+        })
+        .unwrap();
+        (
+            opened,
+            recovery_key,
+            kept.into_inner().expect("the secret key was kept"),
+        )
     }
 
     fn login(title: &str, password: &str) -> VaultItem {
@@ -426,34 +666,66 @@ mod tests {
             .unwrap_or_default()
     }
 
-    fn unlock(remote: &Remote, password: &str) -> Result<Vault, Error> {
-        let kdf = vault::account(remote).expect("the account").kdf.expect("a vault");
-        vault::unlock(remote, USER, &kdf, password, false)
-    }
-
     #[test]
     fn takes_a_vault_through_its_whole_life() {
         let api = FakeApi::start();
-        let here = remote(&api);
+        let door = door(&api);
 
-        // No vault yet; then one, open, with a recovery key to keep.
-        assert!(!vault::account(&here).unwrap().exists);
-        let (mut vault, recovery_key) = vault::setup(&here, USER, PASSWORD, false).unwrap();
+        // No vault yet; then one with its own lock, open, with a secret key and a recovery key to keep.
+        assert!(!vault::account(&even(&api)).unwrap().exists);
+        let (first, recovery_key, secret_key) = set_up(&api);
+        let Opened {
+            remote: here,
+            mut vault,
+            ..
+        } = first;
         assert!(vault.entries.is_empty());
         assert_eq!(recovery_key.len(), 49);
         assert_eq!(*vault.recovery_key().unwrap(), *recovery_key);
+        assert_eq!(*vault.secret_key().unwrap(), *format_secret_key(&secret_key));
+        assert!(vault.kdf().own_lock());
+        // The Even session did its one job and is gone; it would open nothing anyway.
+        assert!(api.even_session_ended());
 
-        // An item is saved, and read back by another device with the master password.
+        // An item is saved, and read back on a new device: e-mail address, secret key and master password.
         let id = save(&here, &mut vault, None, &login("GitHub", SECRET)).unwrap();
-        let there = remote(&api);
         assert!(matches!(
-            unlock(&there, "not the master password"),
+            vault::sign_in(&door, EMAIL, &secret_key, "not the master password", false),
             Err(Error::WrongKey)
         ));
-        let mut other = unlock(&there, PASSWORD).unwrap();
+        // The right master password without the right secret key gets nowhere, nor does another address.
+        assert!(matches!(
+            vault::sign_in(&door, EMAIL, &new_secret_key(), PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert!(matches!(
+            vault::sign_in(&door, "someone@else.example", &secret_key, PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        // However the address is typed.
+        let second = vault::sign_in(&door, "  Sam@Example.NL ", &secret_key, PASSWORD, false).unwrap();
+        let link = second.link();
+        assert_eq!((link.email.as_str(), link.user_id.as_str()), (EMAIL, USER));
+        assert_eq!(parse_secret_key(&link.secret_key).unwrap(), secret_key);
+        let Opened {
+            remote: there,
+            vault: mut other,
+            ..
+        } = second;
         assert_eq!(other.entries.len(), 1);
         assert_eq!(title_of(&other, &id), "GitHub");
         assert_eq!(*other.recovery_key().unwrap(), *recovery_key);
+
+        // That device locks, and opens again with the master password alone.
+        vault::lock(&there);
+        assert!(matches!(vault::items(&there), Err(Error::Locked)));
+        assert!(matches!(
+            vault::unlock(&door, &link, "wrong", false),
+            Err(Error::WrongKey)
+        ));
+        let again = vault::unlock(&door, &link, PASSWORD, false).unwrap();
+        assert_eq!(again.link().token, link.token);
+        assert_eq!(again.vault.entries.len(), 1);
 
         // Two devices change the same item: the first wins, the second is told and shown the newer one.
         save(&here, &mut vault, Some(&id), &login("GitHub (work)", SECRET)).unwrap();
@@ -474,23 +746,40 @@ mod tests {
         vault.replace_all(vault::items(&here).unwrap());
         assert!(vault.entry(&id).unwrap().deleted_at.is_some());
         vault::restore(&here, &id).unwrap();
-        let second = save(&here, &mut vault, None, &login("Old", SECRET)).unwrap();
-        vault::trash(&here, &second).unwrap();
-        vault::remove(&here, &second).unwrap();
+        let binned = save(&here, &mut vault, None, &login("Old", SECRET)).unwrap();
+        vault::trash(&here, &binned).unwrap();
+        vault::remove(&here, &binned).unwrap();
         vault.replace_all(vault::items(&here).unwrap());
         assert_eq!(vault.entries.len(), 1);
         assert!(vault.entry(&id).unwrap().deleted_at.is_none());
 
-        // A new master password: the old one stops opening the vault.
+        // A new master password: the old one stops opening the vault, the secret key stays.
         let keys = vault.lock_keys();
         assert!(matches!(
             vault::change_password(&here, &keys, "wrong", NEXT_PASSWORD, false),
             Err(Error::WrongKey)
         ));
         let kdf = vault::change_password(&here, &keys, PASSWORD, NEXT_PASSWORD, false).unwrap();
+        assert!(kdf.own_lock());
         vault.password_changed(kdf);
-        assert!(matches!(unlock(&there, PASSWORD), Err(Error::WrongKey)));
-        assert_eq!(unlock(&there, NEXT_PASSWORD).unwrap().entries.len(), 1);
+        // The other device has to prove the new one.
+        assert!(matches!(vault::items(&there), Err(Error::Locked)));
+        assert!(matches!(
+            vault::unlock(&door, &link, PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert_eq!(
+            vault::unlock(&door, &link, NEXT_PASSWORD, false)
+                .unwrap()
+                .vault
+                .entries
+                .len(),
+            1
+        );
+        assert!(matches!(
+            vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
 
         // A new recovery key: the old one stops working.
         let keys = vault.lock_keys();
@@ -499,47 +788,69 @@ mod tests {
         assert_ne!(*renewed, *recovery_key);
         assert_eq!(*vault.recovery_key().unwrap(), *renewed);
 
-        // Forgot the master password: the recovery key opens the vault and puts a new password on it.
-        vault::lock(&here);
-        let forgetful = remote(&api);
+        // Forgot the master password, on a device that has nothing: the e-mail address and the recovery
+        // key open the vault, put a new password on it and bring the secret key back.
         assert!(matches!(
-            vault::recover(&forgetful, USER, &recovery_key, "yet another master password", false),
+            vault::recover(&door, EMAIL, &recovery_key, LAST_PASSWORD, false),
             Err(Error::WrongKey)
         ));
         assert!(matches!(
-            vault::recover(
-                &forgetful,
-                USER,
-                "not a recovery key",
-                "yet another master password",
-                false
-            ),
+            vault::recover(&door, EMAIL, "not a recovery key", LAST_PASSWORD, false),
             Err(Error::WrongKey)
         ));
-        let (recovered, newest) =
-            vault::recover(&forgetful, USER, &renewed, "yet another master password", false).unwrap();
-        assert_eq!(title_of(&recovered, &id), "GitHub (both)");
+        assert!(matches!(
+            vault::recover(&door, "someone@else.example", &renewed, LAST_PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        let (recovered, newest) = vault::recover(&door, EMAIL, &renewed, LAST_PASSWORD, false).unwrap();
+        assert_eq!(parse_secret_key(&recovered.link().secret_key).unwrap(), secret_key);
+        assert_eq!(title_of(&recovered.vault, &id), "GitHub (both)");
         assert_ne!(*newest, *renewed);
-        assert_eq!(*recovered.recovery_key().unwrap(), *newest);
-        assert!(matches!(unlock(&there, NEXT_PASSWORD), Err(Error::WrongKey)));
-        assert_eq!(unlock(&there, "yet another master password").unwrap().entries.len(), 1);
+        assert_eq!(*recovered.vault.recovery_key().unwrap(), *newest);
+        assert!(matches!(
+            vault::unlock(&door, &link, NEXT_PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert_eq!(
+            vault::unlock(&door, &link, LAST_PASSWORD, false)
+                .unwrap()
+                .vault
+                .entries
+                .len(),
+            1
+        );
+
+        // A device that signs out is forgotten by the API; with its secret key it can sign in again.
+        vault::sign_out(&there);
+        assert!(matches!(vault::items(&there), Err(Error::Api(api::Error::SignedOut))));
+        assert_eq!(
+            vault::sign_in(&door, EMAIL, &secret_key, LAST_PASSWORD, false)
+                .unwrap()
+                .vault
+                .entries
+                .len(),
+            1
+        );
 
         // Nothing readable ever left this device: not a password, a title, a user name or a key.
         let sent = api.everything_sent();
+        let secret_key_text = format_secret_key(&secret_key);
         for secret in [
             PASSWORD,
             NEXT_PASSWORD,
-            "yet another master password",
+            LAST_PASSWORD,
             SECRET,
             "GitHub",
             "someone@example.com",
             recovery_key.as_str(),
             renewed.as_str(),
             newest.as_str(),
+            secret_key_text.as_str(),
+            &to_base64(secret_key.as_slice()),
         ] {
             assert!(!sent.contains(secret), "{secret:?} was sent to the API");
         }
-        assert!(sent.contains("wrappedAccountKey"));
+        assert!(sent.contains("wrappedAccountKey") && sent.contains("wrappedSecretKey"));
 
         // `VAULT_FIXTURE=write cargo test` keeps what was sent, for the web's validators to check.
         if std::env::var("VAULT_FIXTURE").as_deref() == Ok("write") {
@@ -548,25 +859,178 @@ mod tests {
         }
     }
 
+    /// A vault as the Even app made it: opened by an Even session and the master password alone.
+    fn older_vault(api: &FakeApi) -> zeroize::Zeroizing<String> {
+        let account = keys::create_account(USER, PASSWORD, None).unwrap();
+        let vault_id = uuid::Uuid::new_v4().to_string();
+        let vault_key = keys::create_vault_key(USER, &vault_id, &account.account_key);
+        api.with_older_vault(&account, &vault_id, &vault_key.wrapped_key);
+        account.recovery_key.clone()
+    }
+
+    #[test]
+    fn moves_an_older_vault_to_its_own_lock() {
+        let api = FakeApi::start();
+        let door = door(&api);
+        let recovery_key = older_vault(&api);
+        let kdf = vault::account(&even(&api)).unwrap().kdf.unwrap();
+        assert!(!kdf.own_lock());
+
+        // Nobody signs in to it at the door yet, whatever they hold.
+        assert!(matches!(
+            vault::sign_in(&door, EMAIL, &new_secret_key(), PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert!(matches!(
+            vault::recover(&door, EMAIL, &recovery_key, NEXT_PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+
+        // A wrong master password moves nothing.
+        assert!(matches!(
+            vault::move_in(&even(&api), &door, &user(), &kdf, "wrong", false, |_| {}),
+            Err(Error::WrongKey)
+        ));
+        assert!(!vault::account(&even(&api)).unwrap().kdf.unwrap().own_lock());
+
+        // The right one does: the secret key is kept first, and the vault opens through its own lock.
+        let kept = RefCell::new(None);
+        let moved = vault::move_in(&even(&api), &door, &user(), &kdf, PASSWORD, false, |secret_key| {
+            *kept.borrow_mut() = Some(secret_key.clone())
+        })
+        .unwrap();
+        let secret_key = kept.into_inner().unwrap();
+        assert_eq!(parse_secret_key(&moved.link().secret_key).unwrap(), secret_key);
+        assert!(moved.vault.kdf().own_lock());
+        // The recovery key is the one the person kept already.
+        assert_eq!(*moved.vault.recovery_key().unwrap(), *recovery_key);
+        assert!(api.even_session_ended());
+        let mut vault = moved.vault;
+        let id = save(&moved.remote, &mut vault, None, &login("GitHub", SECRET)).unwrap();
+
+        // A new device signs in at the door; the same master password as before.
+        let there = vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false).unwrap();
+        assert_eq!(title_of(&there.vault, &id), "GitHub");
+    }
+
+    #[test]
+    fn an_even_session_opens_nothing_of_a_vault_with_its_own_lock() {
+        let api = FakeApi::start();
+        let door = door(&api);
+        let recovery_key = older_vault(&api);
+        let kdf = vault::account(&even(&api)).unwrap().kdf.unwrap();
+        let moved = vault::move_in(&even(&api), &door, &user(), &kdf, PASSWORD, false, |_| {}).unwrap();
+        // Another Even session, as the web app or the browser extension holds: still signed in.
+        api.another_even_session();
+        let other = even(&api);
+        // It sees the vault is there, and that is all.
+        assert!(vault::account(&other).unwrap().kdf.unwrap().own_lock());
+        assert!(matches!(vault::items(&other), Err(Error::Locked)));
+        // The old proof of the master password is refused as moved, and so is the app's own way in.
+        assert!(matches!(
+            vault::move_in(&other, &door, &user(), &kdf, PASSWORD, false, |_| {}),
+            Err(Error::Moved)
+        ));
+        let now = vault::account(&other).unwrap().kdf.unwrap();
+        assert!(matches!(
+            vault::move_in(&other, &door, &user(), &now, PASSWORD, false, |_| {}),
+            Err(Error::Moved)
+        ));
+        // Nor can a lock without a secret key be put back, even with proof of the recovery key.
+        let proof = keys::derive_from_recovery(&parse_recovery_key(&recovery_key).unwrap());
+        let back = serde_json::json!({
+            "proof": { "by": "recovery", "authKey": to_base64(proof.auth_key.as_slice()) },
+            "password": keys::create_account(USER, PASSWORD, None).unwrap().password,
+        });
+        let refused = moved
+            .remote
+            .client()
+            .send(api::Method::Put, "/api/vault/password", Some(back));
+        assert_eq!(refused.unwrap_err().status(), Some(400));
+        assert!(vault::account(&other).unwrap().kdf.unwrap().own_lock());
+    }
+
+    #[test]
+    fn recovers_an_older_vault_into_its_own_lock() {
+        let api = FakeApi::start();
+        let door = door(&api);
+        let recovery_key = older_vault(&api);
+        assert!(matches!(
+            vault::recover_in(
+                &even(&api),
+                &door,
+                &user(),
+                "not a recovery key",
+                NEXT_PASSWORD,
+                false,
+                |_| {}
+            ),
+            Err(Error::WrongKey)
+        ));
+        let (opened, newest) =
+            vault::recover_in(&even(&api), &door, &user(), &recovery_key, NEXT_PASSWORD, false, |_| {}).unwrap();
+        assert_ne!(*newest, *recovery_key);
+        assert_eq!(*opened.vault.recovery_key().unwrap(), *newest);
+        let secret_key = parse_secret_key(&opened.link().secret_key).unwrap();
+        // The new master password and the secret key open it; the old recovery key is done.
+        assert!(vault::sign_in(&door, EMAIL, &secret_key, NEXT_PASSWORD, false).is_ok());
+        assert!(matches!(
+            vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert!(matches!(
+            vault::recover(&door, EMAIL, &recovery_key, LAST_PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+        assert!(vault::recover(&door, EMAIL, &newest, LAST_PASSWORD, false).is_ok());
+    }
+
     #[test]
     fn asks_for_the_master_password_again_when_the_grant_ran_out() {
         let api = FakeApi::start();
-        let here = remote(&api);
-        let (_vault, _key) = vault::setup(&here, USER, PASSWORD, false).unwrap();
+        let door = door(&api);
+        let (opened, _, _) = set_up(&api);
+        let link = opened.link();
+        let here = opened.remote;
 
         // Set to lock by itself: nothing is kept, so the API's limit locks here too.
         api.expire_unlock();
         assert!(matches!(vault::items(&here), Err(Error::Locked)));
 
         // Set never to lock: the proof kept in memory opens it again, unseen.
-        let kdf = vault::account(&here).unwrap().kdf.unwrap();
-        let _vault = vault::unlock(&here, USER, &kdf, PASSWORD, true).unwrap();
+        let here = vault::unlock(&door, &link, PASSWORD, true).unwrap().remote;
         api.expire_unlock();
         assert!(vault::items(&here).unwrap().is_empty());
 
         // Locking drops that proof.
         vault::lock(&here);
         assert!(matches!(vault::items(&here), Err(Error::Locked)));
+    }
+
+    #[test]
+    fn a_device_whose_session_ran_out_signs_in_again_with_the_master_password() {
+        let api = FakeApi::start();
+        let door = door(&api);
+        let (opened, _, _) = set_up(&api);
+        let link = opened.link();
+        api.expire_sessions();
+        assert!(matches!(
+            vault::items(&opened.remote),
+            Err(Error::Api(api::Error::SignedOut))
+        ));
+        // A wrong password is a wrong password, not a reason to ask for the secret key again.
+        assert!(matches!(
+            vault::unlock(&door, &link, "wrong", false),
+            Err(Error::WrongKey)
+        ));
+        let again = vault::unlock(&door, &link, PASSWORD, false).unwrap();
+        assert_ne!(again.link().token, link.token);
+        assert_eq!(again.link().secret_key, link.secret_key);
+        assert!(vault::items(&again.remote).unwrap().is_empty());
+        // The same for a device that has the secret key and never had a session.
+        let mut fresh: Link = link.clone();
+        fresh.token = String::new();
+        assert!(vault::unlock(&door, &fresh, PASSWORD, false).is_ok());
     }
 
     #[test]

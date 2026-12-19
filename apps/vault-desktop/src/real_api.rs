@@ -1,0 +1,276 @@
+//! The app's own client against the real API (apps/api) and a real database,
+//! where the other tests use the stand-in (src/fake_api.rs). Run by
+//! `scripts/api-test.sh`, which starts both for the run and signs two people
+//! in to Even: one without a vault, one who gets a vault from before the lock
+//! of its own.
+
+use even_vault_core::bytes::to_base64;
+use even_vault_core::items::{Login, VaultItem};
+use even_vault_core::keys;
+use even_vault_core::recovery::parse_recovery_key;
+use even_vault_core::secret::{new_secret_key, parse_secret_key};
+use even_vault_core::wire::{KdfParams, NewVault, Setup};
+use serde_json::{json, Value};
+
+use crate::api::{self, Client, Method};
+use crate::vault::{self, Error, Opened, Remote, Vault};
+
+const PASSWORD: &str = "correct horse battery staple";
+const NEXT_PASSWORD: &str = "a whole new master password";
+const LAST_PASSWORD: &str = "yet another master password";
+
+fn login(title: &str) -> VaultItem {
+    let mut login = Login::default();
+    login.title = title.into();
+    login.username = "someone@example.com".into();
+    login.password = "hunter2-is-not-a-password".into();
+    VaultItem::Login(login)
+}
+
+fn save(remote: &Remote, vault: &mut Vault, id: Option<&str>, item: &VaultItem) -> Result<String, Error> {
+    let entry = id.and_then(|id| vault.entry(id).cloned());
+    let pending = vault.prepare(entry.as_ref(), item)?;
+    match vault::save(remote, &pending) {
+        Ok(sealed) => Ok(vault.accept(sealed)),
+        Err((error, newer)) => {
+            if let Some(newer) = newer {
+                vault.accept(newer);
+            }
+            Err(error)
+        }
+    }
+}
+
+fn title_of(vault: &Vault, id: &str) -> String {
+    vault
+        .entry(id)
+        .and_then(|entry| entry.item.as_ref())
+        .map(|item| item.title().to_string())
+        .unwrap_or_default()
+}
+
+fn kdf_for(door: &Client, email: &str) -> KdfParams {
+    let answer = door
+        .send(
+            Method::Post,
+            "/api/vault/sign-in/start",
+            Some(json!({ "email": email })),
+        )
+        .unwrap();
+    serde_json::from_value(answer["kdf"].clone()).unwrap()
+}
+
+#[test]
+#[ignore = "needs the real API and a database: sh scripts/api-test.sh"]
+fn real_api_takes_a_new_vault_through_its_whole_life() {
+    let base = std::env::var("EVEN_TEST_API").expect("EVEN_TEST_API");
+    let door = Client::at(&base, "");
+    let even = Remote::new(Client::at(&base, "test-even-session-new"));
+    let user = even.client().session().unwrap();
+    assert_eq!(user.email, "sam@example.nl");
+    assert!(!vault::account(&even).unwrap().exists);
+
+    // An address without a vault gets an answer shaped like any other, the same every time.
+    let made_up = kdf_for(&door, &user.email);
+    assert!(made_up.own_lock() && keys::valid_kdf(&made_up));
+    assert_eq!(kdf_for(&door, &user.email), made_up);
+    assert_ne!(kdf_for(&door, "nobody@example.nl").salt, made_up.salt);
+    assert!(matches!(
+        vault::sign_in(&door, &user.email, &new_secret_key(), PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+
+    // A vault with its own lock; the Even session that said whose it is, is ended.
+    let (first, recovery_key) = vault::setup(&even, &door, &user, PASSWORD, false, |_| {}).unwrap();
+    let secret_key = parse_secret_key(&first.link().secret_key).unwrap();
+    assert!(matches!(vault::account(&even), Err(Error::Api(api::Error::SignedOut))));
+    assert_ne!(kdf_for(&door, &user.email).salt, made_up.salt);
+    let Opened {
+        remote: here,
+        mut vault,
+        ..
+    } = first;
+    assert!(vault.kdf().own_lock());
+    assert_eq!(*vault.recovery_key().unwrap(), *recovery_key);
+
+    // A new device: the address however it is typed, the secret key and the master password.
+    let id = save(&here, &mut vault, None, &login("GitHub")).unwrap();
+    assert!(matches!(
+        vault::sign_in(&door, &user.email, &secret_key, "not the master password", false),
+        Err(Error::WrongKey)
+    ));
+    assert!(matches!(
+        vault::sign_in(&door, &user.email, &new_secret_key(), PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    let second = vault::sign_in(&door, " Sam@Example.NL ", &secret_key, PASSWORD, false).unwrap();
+    let link = second.link();
+    assert_eq!(link.email, "sam@example.nl");
+    assert_eq!(link.user_id, user.id);
+    let Opened {
+        remote: there,
+        vault: mut other,
+        ..
+    } = second;
+    assert_eq!(title_of(&other, &id), "GitHub");
+
+    // Locked, and open again with the master password alone, on the same vault session.
+    vault::lock(&there);
+    assert!(matches!(vault::items(&there), Err(Error::Locked)));
+    assert!(matches!(
+        vault::unlock(&door, &link, "wrong", false),
+        Err(Error::WrongKey)
+    ));
+    let again = vault::unlock(&door, &link, PASSWORD, false).unwrap();
+    assert_eq!(again.link().token, link.token);
+
+    // Two devices and one item; the bin.
+    save(&here, &mut vault, Some(&id), &login("GitHub (work)")).unwrap();
+    assert!(matches!(
+        save(&there, &mut other, Some(&id), &login("GitHub (mine)")),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(title_of(&other, &id), "GitHub (work)");
+    assert!(vault::remove(&here, &id).is_err());
+    vault::trash(&here, &id).unwrap();
+    vault::restore(&here, &id).unwrap();
+
+    // A new master password: the other device has to prove it.
+    let keys = vault.lock_keys();
+    assert!(matches!(
+        vault::change_password(&here, &keys, "wrong", NEXT_PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    vault.password_changed(vault::change_password(&here, &keys, PASSWORD, NEXT_PASSWORD, false).unwrap());
+    assert!(vault::items(&here).is_ok());
+    assert!(matches!(vault::items(&there), Err(Error::Locked)));
+    assert!(matches!(
+        vault::unlock(&door, &link, PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    assert!(vault::unlock(&door, &link, NEXT_PASSWORD, false).is_ok());
+
+    // A new recovery key, then the vault recovered with it on a device that has nothing.
+    let (renewed, wrapped) = vault::renew_recovery_key(&here, &vault.lock_keys(), NEXT_PASSWORD).unwrap();
+    vault.recovery_renewed(wrapped);
+    assert!(matches!(
+        vault::recover(&door, &user.email, &recovery_key, LAST_PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    let (recovered, newest) = vault::recover(&door, &user.email, &renewed, LAST_PASSWORD, false).unwrap();
+    assert_eq!(parse_secret_key(&recovered.link().secret_key).unwrap(), secret_key);
+    assert_eq!(title_of(&recovered.vault, &id), "GitHub (work)");
+    assert_eq!(*recovered.vault.recovery_key().unwrap(), *newest);
+    assert!(vault::unlock(&door, &link, LAST_PASSWORD, false).is_ok());
+
+    // A device that signs out is forgotten; with the secret key it comes back.
+    vault::sign_out(&there);
+    assert!(matches!(vault::items(&there), Err(Error::Api(api::Error::SignedOut))));
+    assert!(vault::unlock(&door, &link, LAST_PASSWORD, false).is_ok());
+}
+
+#[test]
+#[ignore = "needs the real API and a database: sh scripts/api-test.sh"]
+fn real_api_moves_an_older_vault_and_closes_the_even_door() {
+    let base = std::env::var("EVEN_TEST_API").expect("EVEN_TEST_API");
+    let door = Client::at(&base, "");
+    let web = Remote::new(Client::at(&base, "test-even-session-old-1"));
+    let app = Remote::new(Client::at(&base, "test-even-session-old-2"));
+    let user = web.client().session().unwrap();
+
+    // A vault as the Even app made it: the master password alone, opened by an Even session.
+    let account = keys::create_account(&user.id, PASSWORD, None).unwrap();
+    let vault_id = uuid::Uuid::new_v4().to_string();
+    let vault_key = keys::create_vault_key(&user.id, &vault_id, &account.account_key);
+    let body = Setup {
+        password: account.password.clone(),
+        recovery: account.recovery.clone(),
+        public_key: account.public_key.clone(),
+        wrapped_private_key: account.wrapped_private_key.clone(),
+        vault: NewVault {
+            id: vault_id,
+            wrapped_key: vault_key.wrapped_key,
+        },
+    };
+    web.client()
+        .send(
+            Method::Post,
+            "/api/vault/account",
+            Some(serde_json::to_value(&body).unwrap()),
+        )
+        .unwrap();
+    let state = vault::account(&web).unwrap();
+    let kdf = state.kdf.clone().unwrap();
+    assert!(state.unlocked && !kdf.own_lock());
+    assert!(vault::items(&web).unwrap().is_empty());
+
+    // Not at the door yet, whatever is held.
+    assert!(matches!(
+        vault::sign_in(&door, &user.email, &new_secret_key(), PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    assert!(matches!(
+        vault::recover(&door, &user.email, &account.recovery_key, NEXT_PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+
+    // The app moves it, through its own Even session.
+    assert!(matches!(
+        vault::move_in(&app, &door, &user, &kdf, "wrong", false, |_| {}),
+        Err(Error::WrongKey)
+    ));
+    let moved = vault::move_in(&app, &door, &user, &kdf, PASSWORD, false, |_| {}).unwrap();
+    let secret_key = parse_secret_key(&moved.link().secret_key).unwrap();
+    assert!(moved.vault.kdf().own_lock());
+    assert_eq!(*moved.vault.recovery_key().unwrap(), *account.recovery_key);
+    let mut vault = moved.vault;
+    let id = save(&moved.remote, &mut vault, None, &login("Moneybird")).unwrap();
+
+    // The web's Even session, unlocked a moment ago, opens nothing any more.
+    let state = vault::account(&web).unwrap();
+    assert!(!state.unlocked && state.kdf.unwrap().own_lock());
+    assert!(matches!(vault::items(&web), Err(Error::Locked)));
+    let old_proof = json!({ "authKey": account.password.auth_key });
+    for path in ["/api/vault/unlock", "/api/vault/recover"] {
+        let refused = web
+            .client()
+            .send(Method::Post, path, Some(old_proof.clone()))
+            .unwrap_err();
+        assert_eq!(refused.status(), Some(409), "{path}");
+        assert!(matches!(&refused, api::Error::Refused { body, .. } if body["moved"] == Value::Bool(true)));
+    }
+    assert!(matches!(
+        vault::move_in(&web, &door, &user, &kdf, PASSWORD, false, |_| {}),
+        Err(Error::Moved)
+    ));
+
+    // The way back is closed, even with proof of the recovery key.
+    let proof = keys::derive_from_recovery(&parse_recovery_key(&account.recovery_key).unwrap());
+    let back = json!({
+        "proof": { "by": "recovery", "authKey": to_base64(proof.auth_key.as_slice()) },
+        "password": keys::create_account(&user.id, PASSWORD, None).unwrap().password,
+    });
+    let refused = moved
+        .remote
+        .client()
+        .send(Method::Put, "/api/vault/password", Some(back))
+        .unwrap_err();
+    assert_eq!(refused.status(), Some(400));
+
+    // A new device signs in at the door with the same master password as before.
+    let there = vault::sign_in(&door, &user.email, &secret_key, PASSWORD, false).unwrap();
+    assert_eq!(title_of(&there.vault, &id), "Moneybird");
+    // And the recovery key the person kept still recovers it, secret key included.
+    let (recovered, _) = vault::recover(&door, &user.email, &account.recovery_key, NEXT_PASSWORD, false).unwrap();
+    assert_eq!(parse_secret_key(&recovered.link().secret_key).unwrap(), secret_key);
+
+    // A request without a trusted origin never gets as far as a route.
+    let stranger = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .new_agent()
+        .post(format!("{base}/api/vault/sign-in/start"))
+        .send_json(json!({ "email": user.email }))
+        .unwrap();
+    assert_eq!(stranger.status().as_u16(), 403);
+}

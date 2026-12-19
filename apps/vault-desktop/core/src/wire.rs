@@ -16,6 +16,16 @@ pub struct KdfParams {
     pub p: u32,
     /// Base64, 16 bytes.
     pub salt: String,
+    /// `Some(2)`: a vault with its own lock, whose master key is mixed with the secret key. Absent: the master password alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<u8>,
+}
+
+impl KdfParams {
+    /// Whether this vault opens with its own lock: e-mail address, master password and secret key.
+    pub fn own_lock(&self) -> bool {
+        self.v == Some(2)
+    }
 }
 
 /// What the API keeps for the master password. All of it is replaced when the password changes.
@@ -26,6 +36,9 @@ pub struct PasswordLock {
     /// Base64. The API stores only a hash of it.
     pub auth_key: String,
     pub wrapped_account_key: String,
+    /// Only with an own lock: the secret key, sealed with the account key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrapped_secret_key: Option<String>,
 }
 
 /// What the API keeps for the recovery key.
@@ -89,9 +102,34 @@ pub struct WrappedVault {
 pub struct Unlocked {
     pub wrapped_account_key: String,
     pub wrapped_recovery_key: String,
+    /// Only for a vault with its own lock.
+    #[serde(default)]
+    pub wrapped_secret_key: Option<String>,
     pub public_key: String,
     pub wrapped_private_key: String,
     pub vaults: Vec<WrappedVault>,
+}
+
+/// `POST /sign-in/start`: how the master key of an e-mail address's vault is derived.
+#[derive(Clone, Debug, Deserialize)]
+pub struct SignInStart {
+    pub kdf: KdfParams,
+}
+
+/// Whose vault a device signed in to.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Owner {
+    pub id: String,
+    pub email: String,
+}
+
+/// `POST /sign-in` and `/sign-in/recover`: a token for this device, and what a proven lock hands over.
+#[derive(Clone, Debug, Deserialize)]
+pub struct SignedIn {
+    pub token: String,
+    pub user: Owner,
+    #[serde(flatten)]
+    pub unlocked: Unlocked,
 }
 
 #[derive(Clone, Debug, Deserialize)]

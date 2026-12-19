@@ -8,11 +8,13 @@
 
 pub mod bytes;
 pub mod generator;
+pub mod groups;
 pub mod items;
 pub mod keys;
 pub mod passphrase;
 pub mod recovery;
 pub mod seal;
+pub mod secret;
 pub mod strength;
 pub mod totp;
 pub mod wire;

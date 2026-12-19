@@ -8,18 +8,31 @@ import { describe, expect, it } from "vitest"
 import { fromBase64, toBase64 } from "../src/bytes"
 import { itemSchema, openItem, sealItem, type VaultItem } from "../src/items"
 import {
+  changePassword,
   createAccount,
   createVaultKey,
   deriveFromPassword,
   deriveFromRecovery,
   openAccountKey,
   openAccountKeyByRecovery,
+  openSecretKey,
   openVaultKey,
   readRecoveryKey,
+  readSecretKey,
 } from "../src/keys"
 import { parseRecoveryKey } from "../src/recovery"
 import { open } from "../src/seal"
-import { changePasswordSchema, renewRecoverySchema, saveItemSchema, setupSchema, unlockSchema } from "../src/wire"
+import { formatSecretKey, newSecretKey, parseSecretKey } from "../src/secret"
+import {
+  changePasswordSchema,
+  passwordLockSchema,
+  renewRecoverySchema,
+  saveItemSchema,
+  setupSchema,
+  signInSchema,
+  signInStartSchema,
+  unlockSchema,
+} from "../src/wire"
 
 /**
  * Even inloggen's desktop app (apps/vault-desktop) does this package's work again in
@@ -39,6 +52,8 @@ type Fixture = {
   userId: string
   password: string
   passwordLock: Awaited<ReturnType<typeof createAccount>>["password"]
+  /** The same vault under its own lock: the master password and the secret key together. */
+  ownLock: { secretKey: string; passwordLock: Awaited<ReturnType<typeof createAccount>>["password"] }
   recoveryLock: Awaited<ReturnType<typeof createAccount>>["recovery"]
   publicKey: string
   wrappedPrivateKey: string
@@ -73,12 +88,15 @@ describe("the Rust app and the web keep one format", () => {
     // "é" and a ligature: the master password is normalised (NFKC) before the derivation.
     const password = "correct horse café ﬁn 🔑"
     const account = await createAccount(userId, password)
+    const secretKey = newSecretKey()
+    const ownLock = await changePassword(userId, password, account.accountKey, secretKey)
     const vaultId = crypto.randomUUID()
     const vault = createVaultKey(userId, vaultId, account.accountKey)
     const fixture: Fixture = {
       userId,
       password,
       passwordLock: account.password,
+      ownLock: { secretKey: formatSecretKey(secretKey), passwordLock: ownLock },
       recoveryLock: account.recovery,
       publicKey: account.publicKey,
       wrappedPrivateKey: account.wrappedPrivateKey,
@@ -105,6 +123,18 @@ describe("the Rust app and the web keep one format", () => {
     expect(toBase64(byPassword.authKey)).toBe(made.passwordLock.authKey)
     expect(openAccountKey(made.userId, byPassword.wrapKey, made.passwordLock.wrappedAccountKey)).toEqual(accountKey)
 
+    const own = made.ownLock.passwordLock
+    expect(own.kdf.v).toBe(2)
+    expect(passwordLockSchema.safeParse(own).success).toBe(true)
+    const secretKey = parseSecretKey(made.ownLock.secretKey)!
+    const byBoth = await deriveFromPassword(made.password, own.kdf, secretKey)
+    expect(toBase64(byBoth.authKey)).toBe(own.authKey)
+    expect(openAccountKey(made.userId, byBoth.wrapKey, own.wrappedAccountKey)).toEqual(accountKey)
+    expect(openSecretKey(made.userId, accountKey, own.wrappedSecretKey!)).toEqual(secretKey)
+    expect(readSecretKey(made.userId, accountKey, own.wrappedSecretKey!)).toBe(made.ownLock.secretKey)
+    // Without the secret key the password alone derives nothing for this lock.
+    await expect(deriveFromPassword(made.password, own.kdf)).rejects.toThrow()
+
     const secret = parseRecoveryKey(made.recoveryKey)!
     const byRecovery = deriveFromRecovery(secret)
     expect(toBase64(byRecovery.authKey)).toBe(made.recoveryLock.authKey)
@@ -127,6 +157,8 @@ describe("the Rust app and the web keep one format", () => {
     // The schema each route of apps/api/src/vault/routes.ts reads its body with.
     const routes: [string, RegExp, { safeParse: (body: unknown) => { success: boolean } }][] = [
       ["POST", /^\/api\/vault\/account$/, setupSchema],
+      ["POST", /^\/api\/vault\/sign-in\/start$/, signInStartSchema],
+      ["POST", /^\/api\/vault\/sign-in(\/recover)?$/, signInSchema],
       ["POST", /^\/api\/vault\/(unlock|recover)$/, unlockSchema],
       ["PUT", /^\/api\/vault\/password$/, changePasswordSchema],
       ["PUT", /^\/api\/vault\/recovery$/, renewRecoverySchema],

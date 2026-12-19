@@ -2,9 +2,11 @@ import { x25519 } from "@noble/curves/ed25519.js"
 import { argon2idAsync } from "@noble/hashes/argon2.js"
 import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
-import { fromBase64, randomBytes, toBase64, utf8, wipe } from "./bytes"
+import { concat, fromBase64, randomBytes, toBase64, utf8, wipe } from "./bytes"
 import { formatRecoveryKey, newRecoverySecret } from "./recovery"
+import { formatSecretKey, SECRET_KEY_LENGTH } from "./secret"
 import { KEY_LENGTH, open, seal } from "./seal"
+import { KDF_DEFAULTS } from "./wire"
 
 /**
  * The keys of a vault account, and how they hang together:
@@ -22,6 +24,17 @@ import { KEY_LENGTH, open, seal } from "./seal"
  *
  * The key pair (X25519) is for sharing vaults later: a vault's key can then be sealed
  * to a member's public key. Until then nothing depends on it.
+ *
+ * A vault with its own lock (kdf.v = 2) opens without an Even session, so its master
+ * key takes a second half: the secret key (secret.ts), which only the person's devices
+ * and their emergency sheet hold.
+ *
+ *   master password ──Argon2id──▶ master key ─┐
+ *                                  secret key ─┴─HKDF──▶ wrap key and auth key
+ *
+ * Without the secret key nothing the API stores can be used to guess at the master
+ * password, and the auth key can't be made. The account key also seals the secret key,
+ * so an open vault can show it again and the recovery key brings it back.
  */
 
 export type KdfParams = {
@@ -34,10 +47,11 @@ export type KdfParams = {
   p: number
   /** Base64, 16 bytes. */
   salt: string
+  /** 2: the master key is mixed with the secret key. Absent: the master password alone. */
+  v?: 2
 }
 
-/** 64 MiB and 3 passes: well above OWASP's minimum (19 MiB, 2 passes). */
-export const KDF_DEFAULTS = { alg: "argon2id", m: 65536, t: 3, p: 1 } as const
+export { KDF_DEFAULTS }
 
 /** What a client accepts from the API, so a tampered answer can't weaken or stall the derivation. */
 export function validKdf(kdf: KdfParams) {
@@ -46,27 +60,42 @@ export function validKdf(kdf: KdfParams) {
     Number.isInteger(kdf.m) && kdf.m >= 19456 && kdf.m <= 1048576 &&
     Number.isInteger(kdf.t) && kdf.t >= 2 && kdf.t <= 16 &&
     Number.isInteger(kdf.p) && kdf.p >= 1 && kdf.p <= 4 &&
-    /^[A-Za-z0-9+/]{22}==$/.test(kdf.salt)
+    /^[A-Za-z0-9+/]{22}==$/.test(kdf.salt) &&
+    (kdf.v === undefined || kdf.v === 2)
   )
 }
 
-const info = (purpose: string) => utf8(`even-vault/v1/${purpose}`)
-const branch = (key: Uint8Array, purpose: string) =>
-  hkdf(sha256, key, undefined, info(purpose), KEY_LENGTH)
+const branch = (key: Uint8Array, purpose: string, version = 1) =>
+  hkdf(sha256, key, undefined, utf8(`even-vault/v${version}/${purpose}`), KEY_LENGTH)
 
 export type DerivedKeys = { wrapKey: Uint8Array; authKey: Uint8Array }
 
-/** The slow step, on purpose: every guess at a password costs this much. */
-export async function deriveFromPassword(password: string, kdf: KdfParams): Promise<DerivedKeys> {
+/**
+ * The slow step, on purpose: every guess at a password costs this much. A vault with
+ * its own lock (kdf.v = 2) needs its secret key too.
+ */
+export async function deriveFromPassword(
+  password: string,
+  kdf: KdfParams,
+  secretKey?: Uint8Array
+): Promise<DerivedKeys> {
   if (!validKdf(kdf)) throw new Error("Unsupported key derivation")
+  if (kdf.v === 2 && secretKey?.length !== SECRET_KEY_LENGTH) throw new Error("This vault needs its secret key")
   const masterKey = await argon2idAsync(utf8(password.normalize("NFKC")), fromBase64(kdf.salt), {
     m: kdf.m,
     t: kdf.t,
     p: kdf.p,
     dkLen: KEY_LENGTH,
   })
-  const keys = { wrapKey: branch(masterKey, "password-wrap"), authKey: branch(masterKey, "password-auth") }
-  wipe(masterKey)
+  if (kdf.v !== 2) {
+    const keys = { wrapKey: branch(masterKey, "password-wrap"), authKey: branch(masterKey, "password-auth") }
+    wipe(masterKey)
+    return keys
+  }
+  // Both halves, each of a fixed length, as one input: neither alone gets anywhere.
+  const both = concat(masterKey, secretKey!)
+  const keys = { wrapKey: branch(both, "password-wrap", 2), authKey: branch(both, "password-auth", 2) }
+  wipe(masterKey, both)
   return keys
 }
 
@@ -82,6 +111,7 @@ const context = {
   privateKey: (userId: string) => `private-key/${userId}`,
   recoveryKey: (userId: string) => `recovery-key/${userId}`,
   vaultKey: (userId: string, vaultId: string) => `vault-key/${userId}/${vaultId}`,
+  secretKey: (userId: string) => `secret-key/${userId}`,
 }
 
 /** What the API keeps for the master password. All of it is replaced when the password changes. */
@@ -90,6 +120,8 @@ export type PasswordLock = {
   /** Base64. The API stores only a hash of it. */
   authKey: string
   wrappedAccountKey: string
+  /** Only with kdf.v = 2: the secret key, sealed with the account key. */
+  wrappedSecretKey?: string
 }
 
 /** What the API keeps for the recovery key. */
@@ -111,13 +143,19 @@ export type NewAccount = {
   accountKey: Uint8Array
 }
 
-async function passwordLock(userId: string, password: string, accountKey: Uint8Array): Promise<PasswordLock> {
-  const kdf: KdfParams = { ...KDF_DEFAULTS, salt: toBase64(randomBytes(16)) }
-  const keys = await deriveFromPassword(password, kdf)
-  const lock = {
+async function passwordLock(
+  userId: string,
+  password: string,
+  accountKey: Uint8Array,
+  secretKey?: Uint8Array
+): Promise<PasswordLock> {
+  const kdf: KdfParams = { ...KDF_DEFAULTS, salt: toBase64(randomBytes(16)), ...(secretKey ? { v: 2 } : {}) }
+  const keys = await deriveFromPassword(password, kdf, secretKey)
+  const lock: PasswordLock = {
     kdf,
     authKey: toBase64(keys.authKey),
     wrappedAccountKey: seal(keys.wrapKey, accountKey, context.accountKeyByPassword(userId)),
+    ...(secretKey ? { wrappedSecretKey: seal(accountKey, secretKey, context.secretKey(userId)) } : {}),
   }
   wipe(keys.wrapKey, keys.authKey)
   return lock
@@ -136,13 +174,16 @@ function recoveryLock(userId: string, accountKey: Uint8Array) {
   return { lock, recoveryKey }
 }
 
-/** Sets a vault account up: new keys, sealed under a new master password and a new recovery key. */
-export async function createAccount(userId: string, password: string): Promise<NewAccount> {
+/**
+ * Sets a vault account up: new keys, sealed under a new master password and a new
+ * recovery key. With a `secretKey` the vault gets its own lock (kdf.v = 2).
+ */
+export async function createAccount(userId: string, password: string, secretKey?: Uint8Array): Promise<NewAccount> {
   const accountKey = randomBytes(KEY_LENGTH)
   const privateKey = x25519.utils.randomSecretKey()
   const recovery = recoveryLock(userId, accountKey)
   const account = {
-    password: await passwordLock(userId, password, accountKey),
+    password: await passwordLock(userId, password, accountKey, secretKey),
     recovery: recovery.lock,
     publicKey: toBase64(x25519.getPublicKey(privateKey)),
     wrappedPrivateKey: seal(accountKey, privateKey, context.privateKey(userId)),
@@ -163,9 +204,28 @@ export function openAccountKeyByRecovery(userId: string, wrapKey: Uint8Array, wr
   return open(wrapKey, wrappedAccountKey, context.accountKeyByRecovery(userId))
 }
 
-/** A new master password over the same account key: the vaults and items stay as they are. */
-export function changePassword(userId: string, newPassword: string, accountKey: Uint8Array) {
-  return passwordLock(userId, newPassword, accountKey)
+/**
+ * A new master password over the same account key: the vaults and items stay as they
+ * are. With a `secretKey` the lock is the vault's own (kdf.v = 2): that is also how a
+ * vault that opened after signing in to Even moves to its own lock.
+ */
+export function changePassword(userId: string, newPassword: string, accountKey: Uint8Array, secretKey?: Uint8Array) {
+  return passwordLock(userId, newPassword, accountKey, secretKey)
+}
+
+/** The secret key of an open vault: for the next device, or after the recovery key opened it. */
+export function openSecretKey(userId: string, accountKey: Uint8Array, wrappedSecretKey: string) {
+  const secretKey = open(accountKey, wrappedSecretKey, context.secretKey(userId))
+  if (secretKey.length !== SECRET_KEY_LENGTH) throw new Error("Not a secret key")
+  return secretKey
+}
+
+/** The same, as the person reads it. */
+export function readSecretKey(userId: string, accountKey: Uint8Array, wrappedSecretKey: string) {
+  const secretKey = openSecretKey(userId, accountKey, wrappedSecretKey)
+  const text = formatSecretKey(secretKey)
+  wipe(secretKey)
+  return text
 }
 
 /** A new recovery key; the old one stops working once the API has this. */

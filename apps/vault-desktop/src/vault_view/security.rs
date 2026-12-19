@@ -1,13 +1,13 @@
 //! The security page: how the vault is protected, when it locks by itself,
-//! the recovery key, a new master password, and what this app remembers on
-//! this computer. The port of apps/vault-web/src/components/security.tsx.
+//! the emergency sheet with the secret key and the recovery key, a new master
+//! password, and what this app remembers on this computer.
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::VaultView;
-use crate::gate::{self, NewPassword, RecoverySheet, SheetDone, SubmitNewPassword};
+use crate::gate::{self, NewPassword, Sheet, SheetDone, SubmitNewPassword};
 use crate::i18n::{self, t, Lang};
 use crate::ui::{self, Variant};
 use crate::vault;
@@ -120,9 +120,11 @@ impl VaultView {
         .detach();
     }
 
-    /// Shows a recovery key over the whole vault until it is read.
-    pub(super) fn show_sheet(&mut self, key: zeroize::Zeroizing<String>, fresh: bool, cx: &mut Context<Self>) {
-        let sheet = cx.new(|_| RecoverySheet::new(key, self.session.user.email.clone(), fresh));
+    /// Shows the emergency sheet over the whole vault until it is read: the
+    /// secret key, and this recovery key.
+    pub(super) fn show_sheet(&mut self, recovery_key: zeroize::Zeroizing<String>, fresh: bool, cx: &mut Context<Self>) {
+        let (email, secret_key) = (self.session.user.email.clone(), self.vault.secret_key());
+        let sheet = cx.new(|_| Sheet::new(email, secret_key, recovery_key, fresh));
         self._sheet = Some(cx.subscribe(&sheet, |this, _, _: &SheetDone, cx| {
             this.sheet = None;
             this._sheet = None;
@@ -259,20 +261,20 @@ impl VaultView {
 
         let how = [
             t(
-                "Everything in your vault is encrypted on this device, with a key made from your master password.",
-                "Alles in je kluis wordt op dit apparaat versleuteld, met een sleutel die uit je hoofdwachtwoord wordt gemaakt.",
+                "Everything in your vault is encrypted on this device, with a key made from your master password and your secret key together.",
+                "Alles in je kluis wordt op dit apparaat versleuteld, met een sleutel die uit je hoofdwachtwoord en je geheime sleutel samen wordt gemaakt.",
             ),
             t(
-                "Even's servers only store the encrypted result. They never see your master password, your recovery key or what is in your vault.",
-                "De servers van Even bewaren alleen het versleutelde resultaat. Ze zien nooit je hoofdwachtwoord, je herstelsleutel of wat er in je kluis staat.",
+                "Even's servers only store the encrypted result. They never see your master password, your secret key, your recovery key or what is in your vault.",
+                "De servers van Even bewaren alleen het versleutelde resultaat. Ze zien nooit je hoofdwachtwoord, je geheime sleutel, je herstelsleutel of wat er in je kluis staat.",
             ),
             t(
-                "Your Even sign-in alone doesn't open the vault: the master password is asked for on every device.",
-                "Met alleen je Even-login gaat de kluis niet open: op elk apparaat wordt om het hoofdwachtwoord gevraagd.",
+                "Your vault has its own lock. Your Even account doesn't open it, so your Even password, codes and passkeys can live in here too.",
+                "Je kluis heeft een eigen slot. Je Even-account opent hem niet, dus je Even-wachtwoord, codes en passkeys kunnen hier ook in.",
             ),
             t(
-                "This app keeps the keys in memory only. Locking or quitting wipes them; nothing of your vault is written to this computer.",
-                "Deze app houdt de sleutels alleen in het geheugen. Vergrendelen of afsluiten wist ze; niets van je kluis wordt op deze computer weggeschreven.",
+                "This computer keeps your secret key, so it only asks for your master password. The keys that open your vault stay in memory: locking or quitting wipes them, and nothing of your vault is written to this computer.",
+                "Deze computer bewaart je geheime sleutel, zodat hij alleen om je hoofdwachtwoord vraagt. De sleutels die je kluis openen blijven in het geheugen: vergrendelen of afsluiten wist ze, en niets van je kluis wordt op deze computer weggeschreven.",
             ),
         ];
 
@@ -395,26 +397,36 @@ impl VaultView {
                         auto_lock,
                     )
                     .into_any_element(),
+                ],
+            ))
+            .child(ui::settings_section(
+                t("Emergency sheet", "Noodblad"),
+                None,
+                vec![
                     ui::settings_row(
-                        t("Recovery key", "Herstelsleutel"),
+                        t("Your two keys", "Je twee sleutels"),
                         Some(
                             t(
-                                "Opens your vault when you forget your master password.",
-                                "Opent je kluis als je je hoofdwachtwoord vergeet.",
+                                "The secret key signs a new device in, together with your master password. The recovery key opens your vault when you forget your master password.",
+                                "Met de geheime sleutel log je in op een nieuw apparaat, samen met je hoofdwachtwoord. De herstelsleutel opent je kluis als je je hoofdwachtwoord vergeet.",
                             )
                             .into(),
                         ),
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .child(
-                                ui::button("show-key", t("Show recovery key", "Herstelsleutel tonen"), Variant::Outline)
-                                    .on_click(cx.listener(|this, _, window, cx| this.show_recovery_key(window, cx))),
+                        ui::button("show-key", t("Show emergency sheet", "Noodblad tonen"), Variant::Outline)
+                            .on_click(cx.listener(|this, _, window, cx| this.show_recovery_key(window, cx))),
+                    )
+                    .into_any_element(),
+                    ui::settings_row(
+                        t("New recovery key", "Nieuwe herstelsleutel"),
+                        Some(
+                            t(
+                                "For when the one you kept may have been seen. The old one stops working.",
+                                "Voor als iemand de sleutel die je bewaarde gezien kan hebben. De oude werkt dan niet meer.",
                             )
-                            .child(
-                                ui::button("new-key", t("Make a new one", "Nieuwe maken"), Variant::Outline)
-                                    .on_click(cx.listener(|this, _, window, cx| this.ask_renew(window, cx))),
-                            ),
+                            .into(),
+                        ),
+                        ui::button("new-key", t("Make a new one", "Nieuwe maken"), Variant::Outline)
+                            .on_click(cx.listener(|this, _, window, cx| this.ask_renew(window, cx))),
                     )
                     .into_any_element(),
                 ],
@@ -447,10 +459,14 @@ impl VaultView {
                     )
                     .into_any_element(),
                     ui::settings_row(
-                        t("Even account", "Even-account"),
+                        t("Signed in as", "Ingelogd als"),
                         Some(self.session.user.email.clone().into()),
-                        ui::button("security-sign-out", t("Sign out", "Uitloggen"), Variant::Outline)
-                            .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
+                        ui::button(
+                            "security-sign-out",
+                            t("Sign out on this device", "Uitloggen op dit apparaat"),
+                            Variant::Outline,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
                     )
                     .into_any_element(),
                 ],

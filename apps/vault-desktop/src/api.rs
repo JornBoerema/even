@@ -1,5 +1,9 @@
-//! The Even API, with the session token. Blocking calls: run them on the
-//! background executor, never on the thread that draws.
+//! The Even API. Blocking calls: run them on the background executor, never
+//! on the thread that draws.
+//!
+//! A client asks as one of three: nobody yet (signing in to the vault's own
+//! lock), this device's vault session, or an Even session (only to set a vault
+//! up or to move an older one to its own lock).
 //!
 //! What goes out to /api/vault is sealed already: nothing in a body here can
 //! be read by the API, a proxy or a log. Nothing here may print a body either.
@@ -38,7 +42,7 @@ pub const CLIENT: &str = concat!("inloggen/", env!("CARGO_PKG_VERSION"));
 /// The most an answer may be: a full vault of sealed items stays far under it.
 const MAX_ANSWER: u64 = 256 * 1024 * 1024;
 
-/// The signed-in person.
+/// Whose vault this is.
 #[derive(Clone, Debug, Deserialize)]
 pub struct User {
     pub id: String,
@@ -47,7 +51,7 @@ pub struct User {
 
 #[derive(Clone, Debug)]
 pub enum Error {
-    /// The API said there is no session (any more): back to signing in.
+    /// The API doesn't know this device (any more): it signs in again.
     SignedOut,
     /// This version of the app is too old for the API.
     UpdateRequired,
@@ -162,6 +166,20 @@ impl Client {
         }
     }
 
+    /// A client that is nobody yet: for signing in to the vault's own lock.
+    pub fn anonymous() -> Self {
+        Self::new(String::new())
+    }
+
+    /// The same API, asked as whoever holds `token`.
+    pub fn with_token(&self, token: &str) -> Self {
+        Self {
+            agent: self.agent.clone(),
+            base: self.base.clone(),
+            token: token.to_string(),
+        }
+    }
+
     /// A client for an API somewhere else: the tests' stand-in.
     #[cfg(any(test, debug_assertions))]
     pub fn at(base: &str, token: &str) -> Self {
@@ -181,32 +199,42 @@ impl Client {
     /// Asks `path` (starting with /api/…) and answers the JSON. A change sends `body`, or `{}` without one.
     pub fn send(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value, Error> {
         let url = format!("{}{path}", self.base);
-        let bearer = format!("Bearer {}", self.token);
+        // Nobody yet sends no token at all.
+        let bearer = if self.token.is_empty() {
+            String::new()
+        } else {
+            format!("Bearer {}", self.token)
+        };
         let language = i18n::lang().code();
         let response = match method {
-            Method::Get => self
-                .agent
-                .get(&url)
-                .header("Authorization", &bearer)
-                .header("Accept-Language", language)
-                .header("X-Even-Client", CLIENT)
-                .call(),
-            Method::Delete => self
-                .agent
-                .delete(&url)
-                .header("Authorization", &bearer)
-                .header("Accept-Language", language)
-                .header("X-Even-Client", CLIENT)
-                .header("Origin", DESKTOP_ORIGIN)
-                .call(),
+            Method::Get | Method::Delete => {
+                let request = if method == Method::Get {
+                    self.agent.get(&url)
+                } else {
+                    self.agent.delete(&url).header("Origin", DESKTOP_ORIGIN)
+                };
+                let request = if bearer.is_empty() {
+                    request
+                } else {
+                    request.header("Authorization", &bearer)
+                };
+                request
+                    .header("Accept-Language", language)
+                    .header("X-Even-Client", CLIENT)
+                    .call()
+            }
             Method::Post | Method::Put => {
                 let request = if method == Method::Post {
                     self.agent.post(&url)
                 } else {
                     self.agent.put(&url)
                 };
+                let request = if bearer.is_empty() {
+                    request
+                } else {
+                    request.header("Authorization", &bearer)
+                };
                 request
-                    .header("Authorization", &bearer)
                     .header("Accept-Language", language)
                     .header("X-Even-Client", CLIENT)
                     .header("Origin", DESKTOP_ORIGIN)
@@ -220,7 +248,7 @@ impl Client {
         parse(self.send(Method::Get, path, None)?)
     }
 
-    /// Who is signed in. [`Error::SignedOut`] when the session lapsed.
+    /// Who is signed in to Even. [`Error::SignedOut`] when the session lapsed.
     pub fn session(&self) -> Result<User, Error> {
         #[derive(Deserialize)]
         struct Session {
@@ -230,7 +258,7 @@ impl Client {
         session.map(|session| session.user).ok_or(Error::SignedOut)
     }
 
-    /// Ends the session on the server. The app forgets its token either way.
+    /// Ends the Even session on the server. The app forgets its token either way.
     pub fn sign_out(&self) -> Result<(), Error> {
         self.send(Method::Post, "/api/auth/sign-out", None).map(|_| ())
     }

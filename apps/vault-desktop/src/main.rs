@@ -11,7 +11,10 @@ mod clipboard;
 mod fake_api;
 mod gate;
 mod i18n;
+mod link;
 mod prefs;
+#[cfg(test)]
+mod real_api;
 mod shell;
 mod theme;
 mod ui;

@@ -2,9 +2,15 @@
 //! else: not on disk, not in the preferences, not in a log. Locking drops this
 //! and wipes them; so does quitting the app.
 //!
-//! The port of apps/vault-web/src/lib/store.ts. The calls to the API block:
-//! the free functions here run on the background executor, and what they
-//! bring back is taken in on the main thread by the [`Vault`]'s own methods.
+//! The calls to the API block: the free functions here run on the background
+//! executor, and what they bring back is taken in on the main thread by the
+//! [`Vault`]'s own methods.
+//!
+//! The vault has its own lock: it opens with the e-mail address of its owner,
+//! the master password and the secret key this device keeps (src/link.rs),
+//! and no Even session comes into it. An Even session is used twice at most,
+//! both times to end up at that lock: to set a vault up ([`setup`]), and to
+//! move a vault from before the lock of its own ([`move_in`], [`recover_in`]).
 
 use std::sync::{Arc, Mutex};
 
@@ -13,19 +19,24 @@ use even_vault_core::bytes::{to_base64, Key};
 use even_vault_core::items::{open_item, seal_item, ItemError, Kind, VaultItem};
 use even_vault_core::keys;
 use even_vault_core::recovery::parse_recovery_key;
+use even_vault_core::secret::{format_secret_key, new_secret_key, SecretKey};
 use even_vault_core::wire::{
-    AccountState, KdfParams, NewVault, Proof, SaveItem, SealedItem, Setup, Unlocked, MAX_ITEM_LENGTH,
+    AccountState, KdfParams, NewVault, Owner, Proof, SaveItem, SealedItem, Setup, SignInStart, SignedIn, Unlocked,
+    MAX_ITEM_LENGTH,
 };
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
-use crate::api::{self, Client, Method};
+use crate::api::{self, Client, Method, User};
 use crate::i18n::{self, t};
+use crate::link::Link;
 
 #[derive(Clone, Debug)]
 pub enum Error {
-    /// The master password or recovery key was not right.
+    /// The master password, the secret key or the recovery key was not right.
     WrongKey,
+    /// This vault has its own lock already: it opens with its secret key, not through Even.
+    Moved,
     /// Another device changed this item first; the newer one is shown now.
     Conflict,
     /// The API wants the master password proven again.
@@ -54,6 +65,10 @@ impl std::fmt::Display for Error {
                 "This item was changed on another device. The newer version is shown; your change was not saved.",
                 "Dit item is op een ander apparaat gewijzigd. Je ziet nu de nieuwere versie; jouw wijziging is niet opgeslagen.",
             )),
+            Error::Moved => f.write_str(t(
+                "This vault has its own lock already. Sign in with your e-mail address, your secret key and your master password.",
+                "Deze kluis heeft al een eigen slot. Log in met je e-mailadres, je geheime sleutel en je hoofdwachtwoord.",
+            )),
             Error::Locked => f.write_str(t("Your vault is locked.", "Je kluis is op slot.")),
             Error::TooLong => f.write_str(t("There is too much in this item to save it.", "Er staat te veel in dit item om het op te slaan.")),
             Error::Damaged => f.write_str(t(
@@ -67,7 +82,7 @@ impl std::fmt::Display for Error {
 
 /// The vault's routes, and what proves the master password to the API again.
 ///
-/// The API lets a session read the vault for half a day after the master
+/// The API lets a device read the vault for half a day after the master
 /// password was proven, then asks again. A vault set never to lock by itself
 /// proves it again with the auth key kept here, in memory like the keys; any
 /// other locks. A master password changed elsewhere in the meantime is
@@ -84,6 +99,12 @@ impl Remote {
             client,
             proof: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// The API as this device asks it, for a request the tests make by hand.
+    #[cfg(test)]
+    pub fn client(&self) -> &Client {
+        &self.client
     }
 
     /// Keeps the proof of a master password just typed (`Some`), or drops what was kept.
@@ -135,6 +156,8 @@ pub struct Vault {
     user_id: String,
     kdf: KdfParams,
     account_key: Key,
+    /// The half of the lock this device keeps; `None` only for a vault that still opens through Even.
+    secret_key: Option<SecretKey>,
     wrapped_recovery_key: String,
     vault_keys: Vec<(String, Key)>,
     pub entries: Vec<Entry>,
@@ -146,6 +169,28 @@ pub struct LockKeys {
     user_id: String,
     kdf: KdfParams,
     account_key: Key,
+    secret_key: Option<SecretKey>,
+}
+
+/// A vault that opened through its own lock, and what this device keeps to open it again.
+pub struct Opened {
+    pub remote: Remote,
+    pub owner: Owner,
+    token: String,
+    secret_key: SecretKey,
+    pub vault: Vault,
+}
+
+impl Opened {
+    /// What makes this device one of the vault's own (src/link.rs).
+    pub fn link(&self) -> Link {
+        Link {
+            email: self.owner.email.clone(),
+            user_id: self.owner.id.clone(),
+            secret_key: format_secret_key(&self.secret_key).to_string(),
+            token: self.token.clone(),
+        }
+    }
 }
 
 /// A saved item on its way to the API: sealed already.
@@ -165,11 +210,12 @@ fn value(body: &impl serde::Serialize) -> Result<Option<Value>, Error> {
         .map_err(|_| Error::Api(api::Error::Unexpected))
 }
 
+/// A refusal to a proof: wrong (403), or made for a door this vault no longer has (409).
 fn wrong_key(error: api::Error) -> Error {
-    if error.status() == Some(403) {
-        Error::WrongKey
-    } else {
-        error.into()
+    match &error {
+        api::Error::Refused { status: 403, .. } => Error::WrongKey,
+        api::Error::Refused { status: 409, body, .. } if body["moved"] == true => Error::Moved,
+        _ => error.into(),
     }
 }
 
@@ -183,7 +229,14 @@ fn fetch(remote: &Remote) -> Result<Vec<SealedItem>, Error> {
 }
 
 /// Takes what the API hands over once a lock is proven, and opens it with the account key.
-fn enter(remote: &Remote, user_id: &str, kdf: KdfParams, account_key: Key, unlocked: Unlocked) -> Result<Vault, Error> {
+fn enter(
+    remote: &Remote,
+    user_id: &str,
+    kdf: KdfParams,
+    account_key: Key,
+    secret_key: Option<SecretKey>,
+    unlocked: Unlocked,
+) -> Result<Vault, Error> {
     let mut vault_keys = Vec::new();
     for vault in &unlocked.vaults {
         if vault.key_kind == "account" {
@@ -196,6 +249,7 @@ fn enter(remote: &Remote, user_id: &str, kdf: KdfParams, account_key: Key, unloc
         user_id: user_id.to_string(),
         kdf,
         account_key,
+        secret_key,
         wrapped_recovery_key: unlocked.wrapped_recovery_key,
         vault_keys,
         entries: Vec::new(),
@@ -204,16 +258,227 @@ fn enter(remote: &Remote, user_id: &str, kdf: KdfParams, account_key: Key, unloc
     Ok(vault)
 }
 
-/// Sets a vault up. Answers it open, with the recovery key to show once.
-pub fn setup(
-    remote: &Remote,
-    user_id: &str,
+// ─── The vault's own lock ────────────────────────────────────────────────────
+
+fn tidy(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
+/// How the master key of this address's vault is derived. An address without
+/// a vault gets an answer that looks the same; the proof then fails.
+fn start(door: &Client, email: &str) -> Result<KdfParams, Error> {
+    let start: SignInStart = api::parse(door.send(
+        Method::Post,
+        "/api/vault/sign-in/start",
+        Some(json!({ "email": email })),
+    )?)?;
+    // Only a lock with a secret key is ever proven this way: anything else is not the API's answer.
+    if !start.kdf.own_lock() || !keys::valid_kdf(&start.kdf) {
+        return Err(Error::Damaged);
+    }
+    Ok(start.kdf)
+}
+
+/// Proves the lock at the door: the answer is a vault session for this device.
+fn prove(door: &Client, email: &str, auth_key: &str) -> Result<SignedIn, Error> {
+    Ok(api::parse(
+        door.send(
+            Method::Post,
+            "/api/vault/sign-in",
+            Some(json!({ "email": email, "authKey": auth_key })),
+        )
+        .map_err(wrong_key)?,
+    )?)
+}
+
+/// Through the door with an account key that is open already.
+fn come_in(
+    door: &Client,
+    signed: SignedIn,
+    kdf: KdfParams,
+    account_key: Key,
+    secret_key: SecretKey,
+    proof: Option<String>,
+) -> Result<Opened, Error> {
+    let remote = Remote::new(door.with_token(&signed.token));
+    let vault = enter(
+        &remote,
+        &signed.user.id,
+        kdf,
+        account_key,
+        Some(secret_key.clone()),
+        signed.unlocked,
+    )?;
+    remote.keep_proof(proof);
+    Ok(Opened {
+        remote,
+        owner: signed.user,
+        token: signed.token,
+        secret_key,
+        vault,
+    })
+}
+
+/// Signs a device in that has no vault session: the e-mail address, the
+/// secret key and the master password. The slow step: about a second.
+pub fn sign_in(
+    door: &Client,
+    email: &str,
+    secret_key: &SecretKey,
     password: &str,
     keep_proof: bool,
-) -> Result<(Vault, Zeroizing<String>), Error> {
-    let account = keys::create_account(user_id, password).map_err(|_| Error::Damaged)?;
+) -> Result<Opened, Error> {
+    let email = tidy(email);
+    let kdf = start(door, &email)?;
+    let derived = keys::derive_from_password(password, &kdf, Some(secret_key)).map_err(|_| Error::Damaged)?;
+    let auth_key = to_base64(derived.auth_key.as_slice());
+    let signed = prove(door, &email, &auth_key)?;
+    let account_key = keys::open_account_key(&signed.user.id, &derived.wrap_key, &signed.unlocked.wrapped_account_key)
+        .map_err(|_| Error::WrongKey)?;
+    come_in(
+        door,
+        signed,
+        kdf,
+        account_key,
+        secret_key.clone(),
+        keep_proof.then_some(auth_key),
+    )
+}
+
+/// Opens the vault on a device that is one of its own: the master password.
+/// A device whose vault session ran out signs in again with the same
+/// password and the secret key it keeps, unseen.
+pub fn unlock(door: &Client, link: &Link, password: &str, keep_proof: bool) -> Result<Opened, Error> {
+    let secret_key = link.secret().ok_or(Error::Damaged)?;
+    let again = || sign_in(door, &link.email, &secret_key, password, keep_proof);
+    if link.token.is_empty() {
+        return again();
+    }
+    let remote = Remote::new(door.with_token(&link.token));
+    let kdf = match account(&remote) {
+        Ok(AccountState { kdf: Some(kdf), .. }) if kdf.own_lock() => kdf,
+        Ok(_) | Err(Error::Api(api::Error::SignedOut)) => return again(),
+        Err(error) => return Err(error),
+    };
+    let derived = keys::derive_from_password(password, &kdf, Some(&secret_key)).map_err(|_| Error::Damaged)?;
+    let auth_key = to_base64(derived.auth_key.as_slice());
+    let unlocked: Unlocked = match remote.send(Method::Post, "/unlock", Some(json!({ "authKey": auth_key }))) {
+        Ok(answer) => api::parse(answer)?,
+        Err(api::Error::SignedOut) => return again(),
+        Err(error) => return Err(wrong_key(error)),
+    };
+    let account_key = keys::open_account_key(&link.user_id, &derived.wrap_key, &unlocked.wrapped_account_key)
+        .map_err(|_| Error::WrongKey)?;
+    let vault = enter(
+        &remote,
+        &link.user_id,
+        kdf,
+        account_key,
+        Some(secret_key.clone()),
+        unlocked,
+    )?;
+    remote.keep_proof(keep_proof.then_some(auth_key));
+    Ok(Opened {
+        remote,
+        owner: Owner {
+            id: link.user_id.clone(),
+            email: link.email.clone(),
+        },
+        token: link.token.clone(),
+        secret_key,
+        vault,
+    })
+}
+
+/// Forgot the master password, or lost the secret key: the e-mail address and
+/// the recovery key open the vault. A new master password goes on it, the
+/// secret key comes back out of the vault, and the recovery key is replaced.
+/// Answers the new recovery key.
+pub fn recover(
+    door: &Client,
+    email: &str,
+    recovery_key: &str,
+    new_password: &str,
+    keep_proof: bool,
+) -> Result<(Opened, Zeroizing<String>), Error> {
+    let email = tidy(email);
+    let secret = parse_recovery_key(recovery_key).ok_or(Error::WrongKey)?;
+    let derived = keys::derive_from_recovery(&secret);
+    let proof = Proof {
+        by: "recovery",
+        auth_key: to_base64(derived.auth_key.as_slice()),
+    };
+    let mut signed: SignedIn = api::parse(
+        door.send(
+            Method::Post,
+            "/api/vault/sign-in/recover",
+            Some(json!({ "email": email, "authKey": proof.auth_key })),
+        )
+        .map_err(wrong_key)?,
+    )?;
+    let user_id = signed.user.id.clone();
+    let account_key =
+        keys::open_account_key_by_recovery(&user_id, &derived.wrap_key, &signed.unlocked.wrapped_account_key)
+            .map_err(|_| Error::WrongKey)?;
+    let wrapped_secret_key = signed.unlocked.wrapped_secret_key.clone().ok_or(Error::Damaged)?;
+    let secret_key = keys::open_secret_key(&user_id, &account_key, &wrapped_secret_key).map_err(|_| Error::Damaged)?;
+    let remote = Remote::new(door.with_token(&signed.token));
+    let password =
+        keys::change_password(&user_id, new_password, &account_key, Some(&secret_key)).map_err(|_| Error::Damaged)?;
+    remote
+        .send(
+            Method::Put,
+            "/password",
+            value(&json!({ "proof": proof, "password": password }))?,
+        )
+        .map_err(wrong_key)?;
+    // Only now, with the new master password in place: if this fails the old recovery key still works.
+    let renewed = keys::renew_recovery_key(&user_id, &account_key);
+    remote
+        .send(
+            Method::Put,
+            "/recovery",
+            value(&json!({ "proof": proof, "recovery": renewed.lock }))?,
+        )
+        .map_err(wrong_key)?;
+    signed.unlocked.wrapped_recovery_key = renewed.lock.wrapped_recovery_key.clone();
+    let opened = come_in(
+        door,
+        signed,
+        password.kdf.clone(),
+        account_key,
+        secret_key,
+        keep_proof.then(|| password.auth_key.clone()),
+    )?;
+    Ok((opened, renewed.recovery_key))
+}
+
+/// This device leaves the vault: its vault session ends at the API. The app
+/// forgets its link either way.
+pub fn sign_out(remote: &Remote) {
+    remote.keep_proof(None);
+    let _ = remote.send(Method::Post, "/sign-out", None);
+}
+
+// ─── With an Even session: towards the vault's own lock ──────────────────────
+
+/// Sets a vault up for who is signed in to Even, with its own lock from the
+/// start. Answers it open, with the recovery key to show once.
+///
+/// `keep` gets the new secret key before the API hears of the lock, so the
+/// key survives the app stopping halfway.
+pub fn setup(
+    even: &Remote,
+    door: &Client,
+    user: &User,
+    password: &str,
+    keep_proof: bool,
+    keep: impl Fn(&SecretKey),
+) -> Result<(Opened, Zeroizing<String>), Error> {
+    let secret_key = new_secret_key();
+    let account = keys::create_account(&user.id, password, Some(&secret_key)).map_err(|_| Error::Damaged)?;
     let vault_id = uuid::Uuid::new_v4().to_string();
-    let vault = keys::create_vault_key(user_id, &vault_id, &account.account_key);
+    let vault = keys::create_vault_key(&user.id, &vault_id, &account.account_key);
     let body = Setup {
         password: account.password.clone(),
         recovery: account.recovery.clone(),
@@ -224,85 +489,130 @@ pub fn setup(
             wrapped_key: vault.wrapped_key,
         },
     };
-    let unlocked: Unlocked = api::parse(remote.send(Method::Post, "/account", value(&body)?)?)?;
-    let opened = enter(
-        remote,
-        user_id,
+    keep(&secret_key);
+    even.send(Method::Post, "/account", value(&body)?)?;
+    let signed = prove(door, &tidy(&user.email), &account.password.auth_key)?;
+    let opened = come_in(
+        door,
+        signed,
         account.password.kdf.clone(),
         account.account_key.clone(),
-        unlocked,
+        secret_key,
+        keep_proof.then(|| account.password.auth_key.clone()),
     )?;
-    remote.keep_proof(keep_proof.then(|| account.password.auth_key.clone()));
+    // The Even session did its one job.
+    let _ = even.client.sign_out();
     Ok((opened, account.recovery_key.clone()))
 }
 
-/// Opens the vault with the master password. The slow step: about a second.
-pub fn unlock(
-    remote: &Remote,
-    user_id: &str,
+/// Moves a vault that opened through Even to its own lock: the master
+/// password opens it one last time that way, a secret key is made, and the
+/// lock is replaced by one that needs both. The master password stays the same.
+pub fn move_in(
+    even: &Remote,
+    door: &Client,
+    user: &User,
     kdf: &KdfParams,
     password: &str,
     keep_proof: bool,
-) -> Result<Vault, Error> {
-    let derived = keys::derive_from_password(password, kdf).map_err(|_| Error::Damaged)?;
-    let auth_key = to_base64(derived.auth_key.as_slice());
+    keep: impl Fn(&SecretKey),
+) -> Result<Opened, Error> {
+    if kdf.own_lock() {
+        return Err(Error::Moved);
+    }
+    let derived = keys::derive_from_password(password, kdf, None).map_err(|_| Error::Damaged)?;
+    let proof = Proof {
+        by: "password",
+        auth_key: to_base64(derived.auth_key.as_slice()),
+    };
     let unlocked: Unlocked = api::parse(
-        remote
-            .send(Method::Post, "/unlock", Some(json!({ "authKey": auth_key })))
+        even.send(Method::Post, "/unlock", Some(json!({ "authKey": proof.auth_key })))
             .map_err(wrong_key)?,
     )?;
-    let account_key = keys::open_account_key(user_id, &derived.wrap_key, &unlocked.wrapped_account_key)
+    let account_key = keys::open_account_key(&user.id, &derived.wrap_key, &unlocked.wrapped_account_key)
         .map_err(|_| Error::WrongKey)?;
-    let vault = enter(remote, user_id, kdf.clone(), account_key, unlocked)?;
-    remote.keep_proof(keep_proof.then_some(auth_key));
-    Ok(vault)
+    let secret_key = new_secret_key();
+    let lock =
+        keys::change_password(&user.id, password, &account_key, Some(&secret_key)).map_err(|_| Error::Damaged)?;
+    keep(&secret_key);
+    even.send(
+        Method::Put,
+        "/password",
+        value(&json!({ "proof": proof, "password": lock }))?,
+    )
+    .map_err(wrong_key)?;
+    let signed = prove(door, &tidy(&user.email), &lock.auth_key)?;
+    let opened = come_in(
+        door,
+        signed,
+        lock.kdf.clone(),
+        account_key,
+        secret_key,
+        keep_proof.then(|| lock.auth_key.clone()),
+    )?;
+    let _ = even.client.sign_out();
+    Ok(opened)
 }
 
-/// Forgot the master password: the recovery key opens the vault, a new master
-/// password goes on it, and the recovery key is replaced. Answers the new one.
-pub fn recover(
-    remote: &Remote,
-    user_id: &str,
+/// The same move for who forgot the master password: the recovery key opens
+/// the vault through Even one last time, and a new master password goes on it
+/// together with a secret key. Answers the new recovery key.
+pub fn recover_in(
+    even: &Remote,
+    door: &Client,
+    user: &User,
     recovery_key: &str,
     new_password: &str,
     keep_proof: bool,
-) -> Result<(Vault, Zeroizing<String>), Error> {
+    keep: impl Fn(&SecretKey),
+) -> Result<(Opened, Zeroizing<String>), Error> {
     let secret = parse_recovery_key(recovery_key).ok_or(Error::WrongKey)?;
     let derived = keys::derive_from_recovery(&secret);
     let proof = Proof {
         by: "recovery",
         auth_key: to_base64(derived.auth_key.as_slice()),
     };
-    let mut unlocked: Unlocked = api::parse(
-        remote
-            .send(Method::Post, "/recover", Some(json!({ "authKey": proof.auth_key })))
+    let unlocked: Unlocked = api::parse(
+        even.send(Method::Post, "/recover", Some(json!({ "authKey": proof.auth_key })))
             .map_err(wrong_key)?,
     )?;
-    let account_key = keys::open_account_key_by_recovery(user_id, &derived.wrap_key, &unlocked.wrapped_account_key)
+    let account_key = keys::open_account_key_by_recovery(&user.id, &derived.wrap_key, &unlocked.wrapped_account_key)
         .map_err(|_| Error::WrongKey)?;
-    let password = keys::change_password(user_id, new_password, &account_key).map_err(|_| Error::Damaged)?;
-    remote
-        .send(
-            Method::Put,
-            "/password",
-            value(&json!({ "proof": proof, "password": password }))?,
-        )
-        .map_err(wrong_key)?;
-    let renewed = keys::renew_recovery_key(user_id, &account_key);
-    remote
+    let secret_key = new_secret_key();
+    let lock =
+        keys::change_password(&user.id, new_password, &account_key, Some(&secret_key)).map_err(|_| Error::Damaged)?;
+    keep(&secret_key);
+    even.send(
+        Method::Put,
+        "/password",
+        value(&json!({ "proof": proof, "password": lock }))?,
+    )
+    .map_err(wrong_key)?;
+    let signed = prove(door, &tidy(&user.email), &lock.auth_key)?;
+    let mut opened = come_in(
+        door,
+        signed,
+        lock.kdf.clone(),
+        account_key.clone(),
+        secret_key,
+        keep_proof.then(|| lock.auth_key.clone()),
+    )?;
+    // The old recovery key is replaced last, through the vault's own lock: if this fails it still works.
+    let renewed = keys::renew_recovery_key(&user.id, &account_key);
+    opened
+        .remote
         .send(
             Method::Put,
             "/recovery",
             value(&json!({ "proof": proof, "recovery": renewed.lock }))?,
         )
         .map_err(wrong_key)?;
-    unlocked.wrapped_recovery_key = renewed.lock.wrapped_recovery_key.clone();
-    let vault = enter(remote, user_id, password.kdf.clone(), account_key, unlocked)?;
-    remote.keep_proof(keep_proof.then(|| password.auth_key.clone()));
-    Ok((vault, renewed.recovery_key))
+    opened.vault.recovery_renewed(renewed.lock.wrapped_recovery_key.clone());
+    let _ = even.client.sign_out();
+    Ok((opened, renewed.recovery_key))
 }
 
-/// Tells the API to forget that this session proved the master password. If
+/// Tells the API to forget that this device proved the master password. If
 /// this doesn't arrive, the API's own time limit does it.
 pub fn lock(remote: &Remote) {
     remote.keep_proof(None);
@@ -351,7 +661,8 @@ pub fn remove(remote: &Remote, id: &str) -> Result<(), Error> {
 }
 
 fn proof_by_password(keys: &LockKeys, password: &str) -> Result<Proof, Error> {
-    let derived = keys::derive_from_password(password, &keys.kdf).map_err(|_| Error::Damaged)?;
+    let derived =
+        keys::derive_from_password(password, &keys.kdf, keys.secret_key.as_ref()).map_err(|_| Error::Damaged)?;
     Ok(Proof {
         by: "password",
         auth_key: to_base64(derived.auth_key.as_slice()),
@@ -367,7 +678,8 @@ pub fn change_password(
     keep_proof: bool,
 ) -> Result<KdfParams, Error> {
     let proof = proof_by_password(keys, current)?;
-    let password = keys::change_password(&keys.user_id, next, &keys.account_key).map_err(|_| Error::Damaged)?;
+    let password = keys::change_password(&keys.user_id, next, &keys.account_key, keys.secret_key.as_ref())
+        .map_err(|_| Error::Damaged)?;
     remote
         .send(
             Method::Put,
@@ -484,11 +796,17 @@ impl Vault {
             .map_err(|_| Error::Damaged)
     }
 
+    /// The secret key as the person reads it, for the emergency sheet and the next device.
+    pub fn secret_key(&self) -> Option<Zeroizing<String>> {
+        self.secret_key.as_ref().map(|secret_key| format_secret_key(secret_key))
+    }
+
     pub fn lock_keys(&self) -> LockKeys {
         LockKeys {
             user_id: self.user_id.clone(),
             kdf: self.kdf.clone(),
             account_key: self.account_key.clone(),
+            secret_key: self.secret_key.clone(),
         }
     }
 
@@ -517,6 +835,7 @@ impl Vault {
             t: 3,
             p: 1,
             salt: to_base64(&random_bytes::<16>()),
+            v: Some(2),
         };
         let login = |title: &str, username: &str, url: &str, totp: &str, favorite: bool| {
             let mut login = Login::default();
@@ -575,6 +894,7 @@ impl Vault {
             user_id: "demo".into(),
             kdf,
             account_key: key(),
+            secret_key: Some(new_secret_key()),
             wrapped_recovery_key: String::new(),
             vault_keys: vec![("demo".into(), key())],
             entries,

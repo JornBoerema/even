@@ -22,6 +22,7 @@
     "bundle:capture:native": "sh apps/capture-desktop/native/scripts/bundle.sh",
     "dev:inloggen": "cargo run --manifest-path apps/vault-desktop/Cargo.toml",
     "test:inloggen": "cargo test --workspace --manifest-path apps/vault-desktop/Cargo.toml",
+    "test:inloggen:api": "sh apps/vault-desktop/scripts/api-test.sh",
     "bundle:inloggen": "sh apps/vault-desktop/scripts/bundle.sh",
     "dev:desktop": "turbo dev app --filter=@even/api --filter=@even/app-web --filter=@even/desktop"
   },

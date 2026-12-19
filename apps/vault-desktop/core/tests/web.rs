@@ -12,10 +12,12 @@ use std::path::PathBuf;
 use even_vault_core::bytes::{key_from_base64, to_base64};
 use even_vault_core::items::{open_item, seal_item, Card, Field, Login, Note, PastPassword, VaultItem};
 use even_vault_core::keys::{
-    create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
-    open_account_key_by_recovery, open_private_key, open_vault_key, public_key_of, read_recovery_key,
+    change_password, create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
+    open_account_key_by_recovery, open_private_key, open_secret_key, open_vault_key, public_key_of, read_recovery_key,
 };
 use even_vault_core::recovery::parse_recovery_key;
+use even_vault_core::secret::{format_secret_key, new_secret_key, parse_secret_key};
+use even_vault_core::wire::KdfParams;
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> PathBuf {
@@ -37,8 +39,9 @@ fn opens_a_vault_the_web_made() {
     let user = text(&made, &["userId"]);
     let account_key = key_from_base64(text(&made, &["accountKey"])).unwrap();
 
-    let kdf = serde_json::from_value(made["passwordLock"]["kdf"].clone()).unwrap();
-    let by_password = derive_from_password(text(&made, &["password"]), &kdf).unwrap();
+    let kdf: KdfParams = serde_json::from_value(made["passwordLock"]["kdf"].clone()).unwrap();
+    assert!(!kdf.own_lock());
+    let by_password = derive_from_password(text(&made, &["password"]), &kdf, None).unwrap();
     assert_eq!(
         to_base64(by_password.auth_key.as_slice()),
         text(&made, &["passwordLock", "authKey"])
@@ -51,6 +54,38 @@ fn opens_a_vault_the_web_made() {
         )
         .unwrap(),
         account_key
+    );
+
+    // The same vault under its own lock: the master password and the secret key together.
+    let own: KdfParams = serde_json::from_value(made["ownLock"]["passwordLock"]["kdf"].clone()).unwrap();
+    assert!(own.own_lock());
+    let secret_key = parse_secret_key(text(&made, &["ownLock", "secretKey"])).unwrap();
+    let by_both = derive_from_password(text(&made, &["password"]), &own, Some(&secret_key)).unwrap();
+    assert_eq!(
+        to_base64(by_both.auth_key.as_slice()),
+        text(&made, &["ownLock", "passwordLock", "authKey"])
+    );
+    assert_eq!(
+        open_account_key(
+            user,
+            &by_both.wrap_key,
+            text(&made, &["ownLock", "passwordLock", "wrappedAccountKey"])
+        )
+        .unwrap(),
+        account_key
+    );
+    assert_eq!(
+        open_secret_key(
+            user,
+            &account_key,
+            text(&made, &["ownLock", "passwordLock", "wrappedSecretKey"])
+        )
+        .unwrap(),
+        secret_key
+    );
+    assert_eq!(
+        format_secret_key(&secret_key).as_str(),
+        text(&made, &["ownLock", "secretKey"])
     );
 
     let secret = parse_recovery_key(text(&made, &["recoveryKey"])).unwrap();
@@ -136,7 +171,9 @@ fn writes_a_vault_for_the_web_tests_to_open() {
     let user = "wXb3kQ9mZr2LpT7vN5cY8dJf";
     // "é" and a ligature: the master password is normalised (NFKC) before the derivation.
     let password = "correct horse café ﬁn 🔑";
-    let account = create_account(user, password).unwrap();
+    let account = create_account(user, password, None).unwrap();
+    let secret_key = new_secret_key();
+    let own_lock = change_password(user, password, &account.account_key, Some(&secret_key)).unwrap();
     let vault = "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11";
     let made = create_vault_key(user, vault, &account.account_key);
     let ids = [
@@ -162,6 +199,7 @@ fn writes_a_vault_for_the_web_tests_to_open() {
         "userId": user,
         "password": password,
         "passwordLock": account.password,
+        "ownLock": { "secretKey": format_secret_key(&secret_key).as_str(), "passwordLock": own_lock },
         "recoveryLock": account.recovery,
         "publicKey": account.public_key,
         "wrappedPrivateKey": account.wrapped_private_key,

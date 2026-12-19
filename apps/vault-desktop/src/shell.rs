@@ -1,26 +1,29 @@
-//! The window: signing in to Even until there is a session, then the closed
-//! vault (src/gate.rs) until the master password opens it (src/vault_view).
+//! The window: the closed vault (src/gate.rs) until the master password opens
+//! it, then the vault (src/vault_view).
 //!
-//! The Even session only says whose vault this is. The keys that open it are
-//! made from the master password and live in the open vault alone: this file
-//! never sees them.
+//! The vault has its own lock, so this app holds no Even session. Signing in
+//! to Even in the browser is asked once at most: to set a vault up, or to
+//! bring a vault from before that lock to it. That session lives here in
+//! memory until the vault has its lock, and is ended then.
+//!
+//! The keys that open the vault are made from the master password and the
+//! secret key and live in the open vault alone: this file never sees them.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use even_vault_core::items::Kind;
-use even_vault_core::wire::KdfParams;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::api::{self, Client, User};
-use crate::gate::{Gate, GateEvent};
+use crate::gate::{Gate, GateEvent, Start};
 use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, clipboard, theme, window as app_window};
+use crate::{auth, clipboard, link, theme, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewLogin, SignOut]);
 
@@ -32,7 +35,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Who is signed in, and the way to their vault at the API.
+/// Whose vault, and the way to it at the API.
 #[derive(Clone)]
 pub struct Session {
     pub remote: Remote,
@@ -40,19 +43,32 @@ pub struct Session {
 }
 
 enum Screen {
-    SignIn { waiting: Option<String>, error: bool },
+    /// Signing in to Even in the browser: `waiting` with the address while it is open there.
+    Browser {
+        waiting: Option<String>,
+        error: bool,
+    },
     Loading,
-    Failed { message: SharedString, retry: bool },
+    Failed {
+        message: SharedString,
+        retry: bool,
+    },
     Gate(Entity<Gate>),
     Open(Entity<VaultView>),
 }
 
 pub struct Shell {
     screen: Screen,
+    /// The API as nobody yet: where the vault's own lock is proven.
+    door: Client,
     /// Stops a sign-in that waits for the browser.
     cancel: Arc<AtomicBool>,
-    client: Option<Client>,
+    /// The Even session's token while a vault is set up or moved. In memory only.
+    even: Option<String>,
+    /// The open vault's session through its own lock.
     session: Option<Session>,
+    /// Asks before this device forgets its secret key.
+    forgetting: bool,
     /// Counts loads, so the answer for an earlier session is dropped.
     turn: u64,
     _subscriptions: Vec<Subscription>,
@@ -67,13 +83,12 @@ impl Shell {
         app_window::remember(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, window, cx| app_window::remember(window, cx));
         let mut shell = Self {
-            screen: Screen::SignIn {
-                waiting: None,
-                error: false,
-            },
+            screen: Screen::Loading,
+            door: Client::anonymous(),
             cancel: Arc::new(AtomicBool::new(false)),
-            client: None,
+            even: None,
             session: None,
+            forgetting: false,
             turn: 0,
             _subscriptions: vec![appearance, bounds],
             _screen: Vec::new(),
@@ -84,27 +99,50 @@ impl Shell {
             shell.demo(&demo, window, cx);
             return shell;
         }
-        if let Some(token) = auth::stored_token() {
-            shell.load(token, window, cx);
+        match (link::stored(), link::take_legacy_token()) {
+            (Some(link), _) => shell.show_gate(Start::Linked(link), window, cx),
+            // An earlier version kept an Even session: it goes on from there, once.
+            (None, Some(token)) => shell.load(token, window, cx),
+            (None, None) => shell.show_sign_in(String::new(), None, window, cx),
         }
         shell
     }
 
     #[cfg(debug_assertions)]
     fn demo(&mut self, demo: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let client = Client::offline();
-        self.client = Some(client.clone());
-        self.session = Some(Session {
-            remote: Remote::new(client),
+        use even_vault_core::secret::{format_secret_key, new_secret_key};
+        self.door = Client::offline();
+        let session = Session {
+            remote: Remote::new(Client::offline()),
             user: User {
                 id: "demo".into(),
                 email: "demo@example.com".into(),
             },
-        });
+        };
+        let link = || link::Link {
+            email: "demo@example.com".into(),
+            user_id: "demo".into(),
+            secret_key: format_secret_key(&new_secret_key()).to_string(),
+            token: "demo".into(),
+        };
         match demo {
-            "signin" => {}
+            "signin" => self.gate(
+                Start::SignIn {
+                    email: String::new(),
+                    secret_key: None,
+                    notice: None,
+                },
+                window,
+                cx,
+            ),
+            "browser" => {
+                self.screen = Screen::Browser {
+                    waiting: None,
+                    error: false,
+                }
+            }
             "waiting" => {
-                self.screen = Screen::SignIn {
+                self.screen = Screen::Browser {
                     waiting: Some(api::auth_url()),
                     error: false,
                 }
@@ -116,17 +154,137 @@ impl Shell {
                     retry: true,
                 }
             }
-            "setup" => self.show_gate(None, window, cx),
-            "unlock" | "recover" => self.show_gate(Some(Vault::demo().kdf().clone()), window, cx),
-            _ => self.show_vault(Vault::demo(), window, cx),
+            "setup" => self.gate(Start::Setup(session), window, cx),
+            "move" => {
+                let mut kdf = Vault::demo().kdf().clone();
+                kdf.v = None;
+                self.gate(Start::Move(session, kdf), window, cx)
+            }
+            "unlock" | "recover" | "sheet" => self.gate(Start::Linked(link()), window, cx),
+            "forget" => {
+                self.gate(Start::Linked(link()), window, cx);
+                self.forgetting = true;
+            }
+            _ => {
+                self.session = Some(session.clone());
+                self.show_vault(session, Vault::demo(), window, cx)
+            }
         }
     }
 
-    /// With a session token: who is this, and do they have a vault yet?
+    // The closed vault.
+
+    fn gate(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        let door = self.door.clone();
+        let gate = cx.new(|cx| Gate::new(start, door, window, cx));
+        self._screen = vec![
+            cx.subscribe_in(&gate, window, |this, gate, event: &GateEvent, window, cx| match event {
+                GateEvent::Opened => {
+                    if let Some((session, vault)) = gate.update(cx, |gate, _| gate.take_opened()) {
+                        // The vault has its own lock now: whatever Even session led here is done.
+                        this.even = None;
+                        this.session = Some(session.clone());
+                        this.show_vault(session, vault, window, cx);
+                    }
+                }
+                GateEvent::UseEven => this.start_sign_in(window, cx),
+                GateEvent::LeaveEven => this.leave_even(window, cx),
+                GateEvent::Forget => {
+                    this.forgetting = true;
+                    cx.notify();
+                }
+            }),
+        ];
+        self.screen = Screen::Gate(gate);
+        cx.notify();
+    }
+
+    fn show_gate(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        self.turn += 1;
+        self.session = None;
+        self.gate(start, window, cx);
+    }
+
+    /// A device that is not one of a vault's own: the e-mail address, the secret key and the master password.
+    fn show_sign_in(
+        &mut self,
+        email: String,
+        notice: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A secret key this device made and the app never got to link: offered again, never lost.
+        let pending = link::pending().filter(|pending| email.is_empty() || pending.email.eq_ignore_ascii_case(&email));
+        let start = Start::SignIn {
+            email: pending.as_ref().map(|pending| pending.email.clone()).unwrap_or(email),
+            secret_key: pending.map(|pending| zeroize::Zeroizing::new(pending.secret_key.clone())),
+            notice,
+        };
+        self.show_gate(start, window, cx);
+    }
+
+    /// The vault closed: back to the master password, or to signing in when this device has no link.
+    fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.clear_notifications(cx);
+        match link::stored() {
+            Some(link) => self.show_gate(Start::Linked(link), window, cx),
+            None => self.show_sign_in(String::new(), None, window, cx),
+        }
+    }
+
+    fn show_vault(&mut self, session: Session, vault: Vault, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| VaultView::new(session, vault, window, cx));
+        self._screen = vec![
+            cx.subscribe_in(&view, window, |this, _, event: &VaultEvent, window, cx| match event {
+                // Dropping the view drops the vault, and wipes its keys and items. A device the
+                // API forgot signs in again with the master password, like any lock.
+                VaultEvent::Locked | VaultEvent::SignedOut => this.closed(window, cx),
+                VaultEvent::SignOut => {
+                    this.forgetting = true;
+                    cx.notify();
+                }
+            }),
+        ];
+        self.screen = Screen::Open(view);
+        cx.notify();
+    }
+
+    /// Signs out on this device: the API forgets its vault session, and this
+    /// computer forgets whose vault it was and the secret key. The vault locks with it.
+    fn forget_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forgetting = false;
+        let remote = self
+            .session
+            .take()
+            .map(|session| session.remote)
+            .or_else(|| link::stored().map(|link| Remote::new(self.door.with_token(&link.token))));
+        // This computer forgets at once, offline or not.
+        link::forget();
+        clipboard::clear(cx);
+        window.clear_notifications(cx);
+        if let Some(remote) = remote {
+            cx.background_executor()
+                .spawn(async move { vault::sign_out(&remote) })
+                .detach();
+        }
+        self.show_sign_in(String::new(), None, window, cx);
+    }
+
+    /// Asks first: signing out takes the secret key off this device.
+    fn ask_forget(&mut self, cx: &mut Context<Self>) {
+        if self.session.is_some() || link::stored().is_some() {
+            self.forgetting = true;
+            cx.notify();
+        }
+    }
+
+    // With the Even account: a new vault, or one from before the lock of its own.
+
+    /// With an Even session: who is this, and do they have a vault yet?
     fn load(&mut self, token: String, window: &mut Window, cx: &mut Context<Self>) {
-        let client = Client::new(token);
+        let client = self.door.with_token(&token);
         let remote = Remote::new(client.clone());
-        self.client = Some(client.clone());
+        self.even = Some(token);
         self.session = None;
         self._screen.clear();
         self.screen = Screen::Loading;
@@ -147,14 +305,27 @@ impl Shell {
                 }
                 match result {
                     Ok((user, account)) => {
-                        this.session = Some(Session { remote, user });
+                        let session = Session { remote, user };
                         match (account.exists, account.kdf) {
-                            (false, _) => this.show_gate(None, window, cx),
-                            (true, Some(kdf)) => this.show_gate(Some(kdf), window, cx),
+                            (false, _) => this.show_gate(Start::Setup(session), window, cx),
+                            // It has its own lock already: Even has nothing to add.
+                            (true, Some(kdf)) if kdf.own_lock() => {
+                                let email = session.user.email.clone();
+                                this.end_even(cx);
+                                this.show_sign_in(email, Some(vault::Error::Moved.to_string().into()), window, cx);
+                            }
+                            (true, Some(kdf)) => this.show_gate(Start::Move(session, kdf), window, cx),
                             (true, None) => this.fail(api::Error::Unexpected.to_string(), true, cx),
                         }
                     }
-                    Err(vault::Error::Api(api::Error::SignedOut)) => this.signed_out(window, cx),
+                    Err(vault::Error::Api(api::Error::SignedOut)) => {
+                        this.even = None;
+                        this.screen = Screen::Browser {
+                            waiting: None,
+                            error: true,
+                        };
+                        cx.notify();
+                    }
                     Err(vault::Error::Api(api::Error::UpdateRequired)) => {
                         this.fail(api::Error::UpdateRequired.to_string(), false, cx)
                     }
@@ -173,83 +344,27 @@ impl Shell {
         cx.notify();
     }
 
-    /// The closed vault: setting one up (no `kdf` yet), or the master password.
-    fn show_gate(&mut self, kdf: Option<KdfParams>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone() else { return };
-        let gate = cx.new(|cx| Gate::new(session, kdf, window, cx));
-        self._screen = vec![
-            cx.subscribe_in(&gate, window, |this, gate, event: &GateEvent, window, cx| match event {
-                GateEvent::Opened => {
-                    if let Some(vault) = gate.update(cx, |gate, _| gate.take_vault()) {
-                        this.show_vault(vault, window, cx);
-                    }
-                }
-                GateEvent::SignedOut => this.signed_out(window, cx),
-                GateEvent::SignOut => this.sign_out(window, cx),
-            }),
-        ];
-        self.screen = Screen::Gate(gate);
-        cx.notify();
+    /// Ends the Even session at the API; this app forgets its token either way.
+    fn end_even(&mut self, cx: &mut Context<Self>) {
+        if let Some(token) = self.even.take() {
+            let client = self.door.with_token(&token);
+            cx.background_executor()
+                .spawn(async move { drop(client.sign_out()) })
+                .detach();
+        }
     }
 
-    fn show_vault(&mut self, vault: Vault, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone() else { return };
-        let view = cx.new(|cx| VaultView::new(session, vault, window, cx));
-        self._screen = vec![cx.subscribe_in(
-            &view,
-            window,
-            |this, view, event: &VaultEvent, window, cx| match event {
-                VaultEvent::Locked => {
-                    // Dropping the view drops the vault, and wipes its keys and items.
-                    let kdf = view.read(cx).kdf();
-                    window.clear_notifications(cx);
-                    this.show_gate(Some(kdf), window, cx);
-                }
-                VaultEvent::SignedOut => this.signed_out(window, cx),
-                VaultEvent::SignOut => this.sign_out(window, cx),
-            },
-        )];
-        self.screen = Screen::Open(view);
-        cx.notify();
-    }
-
-    // Signing in and out.
-
-    /// The session is gone (signed out here, or the API said so): forget it,
-    /// drop the vault with its keys, and show the sign-in screen.
-    fn signed_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        auth::forget_token();
-        clipboard::clear(cx);
-        window.clear_notifications(cx);
-        self.turn += 1;
-        self.client = None;
-        self.session = None;
-        self._screen.clear();
-        self.screen = Screen::SignIn {
-            waiting: None,
-            error: false,
-        };
-        cx.notify();
-    }
-
-    /// Signs out on the server too, then here. The vault locks with it.
-    fn sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(client) = self.client.clone() else { return };
-        let remote = self.session.as_ref().map(|session| session.remote.clone());
-        let task = cx.background_executor().spawn(async move {
-            if let Some(remote) = remote {
-                vault::lock(&remote);
-            }
-            client.sign_out()
-        });
-        // This computer forgets the session at once, offline or not.
-        self.signed_out(window, cx);
-        cx.background_executor().spawn(async move { drop(task.await) }).detach();
+    /// Back from the Even account to signing in.
+    fn leave_even(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel.store(true, Ordering::SeqCst);
+        self.end_even(cx);
+        self.show_sign_in(String::new(), None, window, cx);
     }
 
     fn start_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self._screen.clear();
         let Ok(attempt) = auth::Attempt::start() else {
-            self.screen = Screen::SignIn {
+            self.screen = Screen::Browser {
                 waiting: None,
                 error: true,
             };
@@ -260,7 +375,7 @@ impl Shell {
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = cancel.clone();
         cx.open_url(&attempt.url);
-        self.screen = Screen::SignIn {
+        self.screen = Screen::Browser {
             waiting: Some(attempt.url.clone()),
             error: false,
         };
@@ -269,18 +384,17 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                if !matches!(this.screen, Screen::SignIn { waiting: Some(_), .. }) {
+                if !matches!(this.screen, Screen::Browser { waiting: Some(_), .. }) {
                     return;
                 }
                 match result {
                     Ok(token) => {
-                        auth::store_token(&token);
                         this.load(token, window, cx);
                         cx.activate(true);
                     }
                     Err(error) if error.to_string() == "cancelled" => {}
                     Err(_) => {
-                        this.screen = Screen::SignIn {
+                        this.screen = Screen::Browser {
                             waiting: None,
                             error: true,
                         };
@@ -292,19 +406,10 @@ impl Shell {
         .detach();
     }
 
-    fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
-        self.cancel.store(true, Ordering::SeqCst);
-        self.screen = Screen::SignIn {
-            waiting: None,
-            error: false,
-        };
-        cx.notify();
-    }
-
     fn retry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match auth::stored_token() {
+        match self.even.clone() {
             Some(token) => self.load(token, window, cx),
-            None => self.signed_out(window, cx),
+            None => self.closed(window, cx),
         }
     }
 
@@ -318,8 +423,12 @@ impl Shell {
 
     // The screens before the vault.
 
-    fn render_sign_in(&self, waiting: Option<String>, error: bool, cx: &mut Context<Self>) -> Div {
+    fn render_browser(&self, waiting: Option<String>, error: bool, cx: &mut Context<Self>) -> Div {
         let tall = |button: Stateful<Div>| button.h(px(42.));
+        let back = |cx: &mut Context<Self>| {
+            tall(ui::button("back", t("Back", "Terug"), Variant::Ghost))
+                .on_click(cx.listener(|this, _, window, cx| this.leave_even(window, cx)))
+        };
         div()
             .flex()
             .flex_col()
@@ -335,15 +444,15 @@ impl Shell {
                             .text_size(px(28.))
                             .line_height(px(35.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(t("Sign in to Even", "Log in bij Even")),
+                            .child(t("Go on with your Even account", "Ga verder met je Even-account")),
                     )
                     .child(div().text_size(px(14.)).line_height(px(24.)).text_color(theme::muted()).child(
                         if waiting.is_some() {
                             t("Finish signing in in your browser.", "Rond het inloggen af in je browser.")
                         } else {
                             t(
-                                "Sign in with your Even account, in your browser. That only says whose vault this is: it opens with your master password, which only you know.",
-                                "Log in met je Even-account, via je browser. Dat zegt alleen van wie deze kluis is: hij gaat open met je hoofdwachtwoord, dat alleen jij kent.",
+                                "Sign in to Even in your browser. That says whose vault this is, and it is asked this once: afterwards your vault opens with its own lock, without your Even account.",
+                                "Log in bij Even via je browser. Dat zegt van wie deze kluis is, en het wordt deze ene keer gevraagd: daarna gaat je kluis open met zijn eigen slot, zonder je Even-account.",
                             )
                         },
                     )),
@@ -381,16 +490,20 @@ impl Shell {
                                         .flex_1()
                                         .on_click(move |_, _, cx| cx.open_url(&url)),
                                 )
-                                .child(
-                                    tall(ui::button("cancel", t("Cancel", "Annuleren"), Variant::Ghost))
-                                        .on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))),
-                                ),
+                                .child(back(cx)),
                         ),
                 ),
                 None => el.child(
-                    tall(ui::button("sign-in", t("Sign in with your browser", "Inloggen via je browser"), Variant::Primary))
-                        .child(theme::hi("arrow-up-right-01").text_color(theme::primary_foreground()))
-                        .on_click(cx.listener(|this, _, window, cx| this.start_sign_in(window, cx))),
+                    div()
+                        .flex()
+                        .gap(px(12.))
+                        .child(
+                            tall(ui::button("sign-in", t("Sign in with your browser", "Inloggen via je browser"), Variant::Primary))
+                                .flex_1()
+                                .child(theme::hi("arrow-up-right-01").text_color(theme::primary_foreground()))
+                                .on_click(cx.listener(|this, _, window, cx| this.start_sign_in(window, cx))),
+                        )
+                        .child(back(cx)),
                 ),
             })
             .child(
@@ -446,10 +559,44 @@ impl Shell {
                         )
                     })
                     .child(
-                        ui::button("sign-out", t("Sign out", "Uitloggen"), Variant::Ghost)
-                            .on_click(cx.listener(|this, _, window, cx| this.sign_out(window, cx))),
+                        ui::button("back", t("Back", "Terug"), Variant::Ghost)
+                            .on_click(cx.listener(|this, _, window, cx| this.leave_even(window, cx))),
                     ),
             )
+    }
+
+    /// The question before this device forgets its secret key.
+    fn render_forget(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        ui::modal(
+            "forget",
+            ui::dialog_panel("forget-panel", window)
+                .child(ui::dialog_header(
+                    t("Sign out on this device?", "Uitloggen op dit apparaat?"),
+                    Some(
+                        t(
+                            "This device forgets your secret key. To sign in again you need your e-mail address, your secret key and your master password. Check first that you have your emergency sheet.",
+                            "Dit apparaat vergeet je geheime sleutel. Om opnieuw in te loggen heb je je e-mailadres, je geheime sleutel en je hoofdwachtwoord nodig. Controleer eerst of je je noodblad hebt.",
+                        )
+                        .into(),
+                    ),
+                    true,
+                ))
+                .child(
+                    ui::dialog_footer()
+                        .child(
+                            ui::button("forget-cancel", t("Cancel", "Annuleren"), Variant::Outline).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.forgetting = false;
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                        .child(
+                            ui::button("forget-confirm", t("Sign out", "Uitloggen"), Variant::Destructive)
+                                .on_click(cx.listener(|this, _, window, cx| this.forget_device(window, cx))),
+                        ),
+                ),
+        )
     }
 }
 
@@ -482,7 +629,7 @@ fn page(content: impl IntoElement) -> Div {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = app_window::title_bar(div())
             .size_full()
             .relative()
@@ -490,7 +637,7 @@ impl Render for Shell {
             .text_size(px(14.))
             .bg(theme::background())
             .text_color(theme::foreground())
-            .on_action(cx.listener(|this, _: &SignOut, window, cx| this.sign_out(window, cx)))
+            .on_action(cx.listener(|this, _: &SignOut, _, cx| this.ask_forget(cx)))
             .on_action(cx.listener(|this, _: &LockVault, _, cx| this.with_vault(cx, |view, cx| view.lock(cx))))
             .on_action(
                 cx.listener(|this, _: &OpenSettings, _, cx| this.with_vault(cx, |view, cx| view.show_security(cx))),
@@ -500,8 +647,8 @@ impl Render for Shell {
                     view.update(cx, |view, cx| view.new_item(Kind::Login, window, cx));
                 }
             }));
-        match &self.screen {
-            Screen::SignIn { waiting, error } => root.child(page(self.render_sign_in(waiting.clone(), *error, cx))),
+        let root = match &self.screen {
+            Screen::Browser { waiting, error } => root.child(page(self.render_browser(waiting.clone(), *error, cx))),
             Screen::Loading => root.child(page(
                 div()
                     .flex()
@@ -514,6 +661,13 @@ impl Render for Shell {
             Screen::Failed { message, retry } => root.child(page(self.render_failed(message.clone(), *retry, cx))),
             Screen::Gate(gate) => root.child(gate.clone()),
             Screen::Open(view) => root.child(view.clone()),
-        }
+        };
+        root.when(self.forgetting, |el| el.child(self.render_forget(window, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.forgetting && event.keystroke.key == "escape" {
+                    this.forgetting = false;
+                    cx.notify();
+                }
+            }))
     }
 }

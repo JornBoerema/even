@@ -3,7 +3,8 @@
 # every other window, waits, saves a picture of its window, and quits it.
 #   scripts/shot.sh out.png [seconds]
 # With made-up content and no API, pick the screen with EVEN_DEMO (signin,
-# waiting, loading, failed, setup, unlock, recover, open) and, for the open
+# browser, waiting, loading, failed, setup, move, unlock, recover, sheet,
+# forget, open) and, for the open
 # vault, EVEN_DEMO_VIEW (item, edit, new, generator, bin, delete, security, renew, key, lock):
 #   EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 # Needs `cargo build` first. Never click or type on the screen to test.

@@ -1,9 +1,11 @@
-//! Signing in through the browser, as the Even desktop app does: the account
-//! site hands a one-time code to http://127.0.0.1:<port>/callback, and the app
-//! redeems it with its PKCE verifier for a session token of its own.
+//! Signing in to Even through the browser, as the Even desktop app does: the
+//! account site hands a one-time code to http://127.0.0.1:<port>/callback, and
+//! the app redeems it with its PKCE verifier for a session token of its own.
 //!
-//! The Even session only says who you are. It never opens the vault: that
-//! takes the master password, on every device.
+//! This is asked once in a vault's life: to say whose vault a new one becomes,
+//! or to move an older vault to its own lock. The token stays in memory and
+//! the session is ended as soon as the vault has its own lock; from then on
+//! the vault opens without Even (src/link.rs, src/vault.rs).
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -18,47 +20,9 @@ use base64::Engine as _;
 use sha2::{Digest, Sha256};
 
 use crate::api::{auth_url, redeem_sign_in};
-use crate::prefs::data_dir;
 
 /// How long a sign-in waits for the browser.
 const WAIT: Duration = Duration::from_secs(10 * 60);
-
-/// The session lives in a file only this user can read, as the Even desktop
-/// app keeps its own in its window's storage.
-fn session_file() -> Option<std::path::PathBuf> {
-    Some(data_dir()?.join("session"))
-}
-
-pub fn stored_token() -> Option<String> {
-    let token = std::fs::read_to_string(session_file()?).ok()?;
-    let token = token.trim().to_string();
-    (!token.is_empty()).then_some(token)
-}
-
-pub fn store_token(token: &str) {
-    let Some(path) = session_file() else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    match options.open(&path) {
-        Ok(mut file) => {
-            if let Err(error) = file.write_all(token.as_bytes()) {
-                eprintln!("Could not keep the session: {error}");
-            }
-        }
-        Err(error) => eprintln!("Could not keep the session: {error}"),
-    }
-}
-
-pub fn forget_token() {
-    if let Some(path) = session_file() {
-        let _ = std::fs::remove_file(path);
-    }
-}
 
 fn random_value(bytes: usize) -> String {
     let mut buffer = vec![0u8; bytes];

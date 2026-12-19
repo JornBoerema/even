@@ -1,15 +1,22 @@
-//! The closed vault: setting it up, the master password, the recovery key
-//! for when that is forgotten, and the sheet that shows a recovery key.
-//! The port of apps/vault-web/src/components/gate.tsx, with its words.
+//! The closed vault: signing a device in to it, the master password, the
+//! recovery key for when that is forgotten, setting a vault up, and the
+//! emergency sheet with the two keys to keep.
+//!
+//! The vault has its own lock: the e-mail address, the secret key and the
+//! master password, without an Even session. Even is asked once at most, to
+//! set a vault up or to bring an older one to that lock.
 //!
 //! What is typed here goes to the key derivation on this device and nowhere
-//! else. The API gets a proof made from it, never the password or the key.
+//! else. The API gets a proof made from it, never the password or a key.
 
 use std::io::Write as _;
 use std::path::PathBuf;
 
 use even_vault_core::bytes::js_length;
+use even_vault_core::groups::typed_length;
 use even_vault_core::passphrase::generate_passphrase;
+use even_vault_core::recovery::parse_recovery_key;
+use even_vault_core::secret::{format_secret_key, parse_secret_key, SecretKey};
 use even_vault_core::strength::{password_score, MIN_MASTER_LENGTH};
 use even_vault_core::wire::KdfParams;
 use gpui_kit::component::checkbox::Checkbox;
@@ -18,11 +25,13 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::Zeroizing;
 
+use crate::api::{Client, User};
 use crate::i18n::t;
+use crate::link::{self, Link};
 use crate::shell::Session;
 use crate::ui::{self, Variant};
-use crate::vault::{self, Vault};
-use crate::{api, clipboard, theme};
+use crate::vault::{self, Opened, Vault};
+use crate::{clipboard, theme};
 
 /// The page a closed vault shows: one column in the middle.
 pub fn page(
@@ -294,12 +303,16 @@ impl Render for NewPassword {
     }
 }
 
-// ─── The recovery key, shown ────────────────────────────────────────────────
+// ─── The emergency sheet ────────────────────────────────────────────────────
 
-/// Shows a recovery key: once after setting up or recovering, and again from the security page.
-pub struct RecoverySheet {
-    key: Zeroizing<String>,
+/// Shows the two keys to keep: once after setting up, moving or recovering,
+/// and again from the security page.
+pub struct Sheet {
     email: String,
+    /// For a new device, with the master password.
+    secret_key: Option<Zeroizing<String>>,
+    /// For when the master password is forgotten.
+    recovery_key: Zeroizing<String>,
     /// Asks to tick that it was kept, before going on.
     confirm: bool,
     kept: bool,
@@ -308,23 +321,24 @@ pub struct RecoverySheet {
 /// The sheet was read and can go.
 pub struct SheetDone;
 
-impl EventEmitter<SheetDone> for RecoverySheet {}
+impl EventEmitter<SheetDone> for Sheet {}
 
-fn file_text(key: &str, email: &str) -> String {
+fn file_text(email: &str, secret_key: Option<&str>, recovery_key: &str) -> String {
+    let secret_key = secret_key.unwrap_or("-");
     t(
         format!(
-            "Even inloggen: recovery key for {email}\n\n{key}\n\nThis key opens your vault when you have forgotten your master password.\nKeep it somewhere safe. Whoever has this key and your Even account can open your vault.\n"
+            "Even inloggen: emergency sheet\n\nE-mail address\n{email}\n\nSecret key\n{secret_key}\nFor signing in on a new device, together with your master password.\n\nRecovery key\n{recovery_key}\nOpens your vault when you have forgotten your master password.\n\nMaster password\nNot on this sheet. Write it here by hand if you want it kept with the keys.\n\nKeep this sheet somewhere safe, away from your devices: print it and delete the file.\nWhoever has it can get into your vault.\n"
         ),
         format!(
-            "Even inloggen: herstelsleutel voor {email}\n\n{key}\n\nMet deze sleutel open je je kluis als je je hoofdwachtwoord bent vergeten.\nBewaar hem op een veilige plek. Wie deze sleutel en je Even-account heeft, kan je kluis openen.\n"
+            "Even inloggen: noodblad\n\nE-mailadres\n{email}\n\nGeheime sleutel\n{secret_key}\nOm in te loggen op een nieuw apparaat, samen met je hoofdwachtwoord.\n\nHerstelsleutel\n{recovery_key}\nOpent je kluis als je je hoofdwachtwoord bent vergeten.\n\nHoofdwachtwoord\nStaat niet op dit blad. Schrijf het er met de hand bij als je het bij de sleutels wilt bewaren.\n\nBewaar dit blad op een veilige plek, niet bij je apparaten: print het en verwijder het bestand.\nWie het heeft, kan in je kluis komen.\n"
         ),
     )
 }
 
-/// Writes the key to a new file in Downloads, readable by this user only. Never over a file that is there.
+/// Writes the sheet to a new file in Downloads, readable by this user only. Never over a file that is there.
 fn save_in_downloads(text: &str) -> std::io::Result<PathBuf> {
     let dir = dirs::download_dir().ok_or_else(|| std::io::Error::other("no Downloads folder"))?;
-    let name = t("even-recovery-key", "even-herstelsleutel");
+    let name = t("even-emergency-sheet", "even-noodblad");
     for copy in 1..100 {
         let path = dir.join(if copy == 1 {
             format!("{name}.txt")
@@ -357,25 +371,32 @@ fn reveal(path: &std::path::Path) {
     }
 }
 
-impl RecoverySheet {
-    pub fn new(key: Zeroizing<String>, email: String, confirm: bool) -> Self {
+impl Sheet {
+    pub fn new(
+        email: String,
+        secret_key: Option<Zeroizing<String>>,
+        recovery_key: Zeroizing<String>,
+        confirm: bool,
+    ) -> Self {
         Self {
-            key,
             email,
+            secret_key,
+            recovery_key,
             confirm,
             kept: false,
         }
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = Zeroizing::new(file_text(&self.key, &self.email));
+        let text = Zeroizing::new(file_text(
+            &self.email,
+            self.secret_key.as_ref().map(|key| key.as_str()),
+            &self.recovery_key,
+        ));
         match save_in_downloads(&text) {
             Ok(path) => {
                 ui::toast(
-                    t(
-                        "Recovery key saved in Downloads",
-                        "Herstelsleutel opgeslagen in Downloads",
-                    ),
+                    t("Emergency sheet saved in Downloads", "Noodblad opgeslagen in Downloads"),
                     window,
                     cx,
                 );
@@ -383,77 +404,144 @@ impl RecoverySheet {
             }
             Err(_) => ui::toast_error(
                 t(
-                    "Saving the recovery key didn't work.",
-                    "De herstelsleutel opslaan is niet gelukt.",
+                    "Saving the emergency sheet didn't work.",
+                    "Het noodblad opslaan is niet gelukt.",
                 ),
                 window,
                 cx,
             ),
         }
     }
-}
 
-impl Render for RecoverySheet {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_go = !self.confirm || self.kept;
-        let content = form()
+    /// One key: what it is for, its groups, and a button that copies it.
+    fn key(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        purpose: &'static str,
+        key: &Zeroizing<String>,
+        copied: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let value = key.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(14.))
+            .rounded(theme::RADIUS)
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::card())
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .gap_x(px(8.))
-                    .gap_y(px(10.))
-                    .px(px(12.))
-                    .py(px(16.))
-                    .rounded(theme::RADIUS)
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::card())
-                    .font_family(theme::MONO)
-                    .text_size(px(15.))
-                    .children(
-                        self.key
-                            .split('-')
-                            .map(|group| div().w(px(66.)).text_center().child(group.to_string())),
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().font_weight(FontWeight::MEDIUM).child(name))
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .line_height(px(18.))
+                                    .text_color(theme::muted())
+                                    .child(purpose),
+                            ),
+                    )
+                    .child(
+                        ui::icon_button(id, "copy-01")
+                            .tooltip(ui::tip(t("Copy", "Kopiëren")))
+                            .on_click(cx.listener(move |_, _, window, cx| {
+                                clipboard::copy(&value, cx);
+                                ui::toast(copied, window, cx);
+                            })),
                     ),
             )
             .child(
+                // The recovery key's ten groups do not fit on one line: two even rows read better
+                // than nine groups and a stray one.
                 div()
                     .flex()
-                    .gap(px(8.))
-                    .child(
-                        ui::button_with_icon("copy-key", "copy-01", t("Copy", "Kopiëren"), Variant::Outline).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                clipboard::copy(&this.key, cx);
-                                ui::toast(
-                                    t(
-                                        "Recovery key copied. The clipboard clears in 30 seconds.",
-                                        "Herstelsleutel gekopieerd. Het klembord wordt na 30 seconden gewist.",
-                                    ),
-                                    window,
-                                    cx,
-                                );
-                            }),
-                        ),
-                    )
-                    .child(
-                        ui::button_with_icon(
-                            "save-key",
-                            "download-04",
-                            t("Save in Downloads", "Opslaan in Downloads"),
-                            Variant::Outline,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                    .flex_col()
+                    .gap(px(6.))
+                    .font_family(theme::MONO)
+                    .text_size(px(14.))
+                    .children({
+                        let groups: Vec<&str> = key.split('-').collect();
+                        let row = if groups.len() > 8 {
+                            groups.len().div_ceil(2)
+                        } else {
+                            groups.len().max(1)
+                        };
+                        groups
+                            .chunks(row)
+                            .map(|groups| {
+                                div()
+                                    .flex()
+                                    .gap(px(8.))
+                                    .children(groups.iter().map(|group| div().child(group.to_string())))
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+            )
+    }
+}
+
+impl Render for Sheet {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let can_go = !self.confirm || self.kept;
+        let content = form()
+            .children(self.secret_key.clone().map(|key| {
+                self.key(
+                    "copy-secret-key",
+                    t("Secret key", "Geheime sleutel"),
+                    t(
+                        "For signing in on a new device, together with your master password.",
+                        "Om in te loggen op een nieuw apparaat, samen met je hoofdwachtwoord.",
                     ),
+                    &key,
+                    t(
+                        "Secret key copied. The clipboard clears in 30 seconds.",
+                        "Geheime sleutel gekopieerd. Het klembord wordt na 30 seconden gewist.",
+                    ),
+                    cx,
+                )
+            }))
+            .child(self.key(
+                "copy-recovery-key",
+                t("Recovery key", "Herstelsleutel"),
+                t(
+                    "Opens your vault when you have forgotten your master password.",
+                    "Opent je kluis als je je hoofdwachtwoord bent vergeten.",
+                ),
+                &self.recovery_key.clone(),
+                t(
+                    "Recovery key copied. The clipboard clears in 30 seconds.",
+                    "Herstelsleutel gekopieerd. Het klembord wordt na 30 seconden gewist.",
+                ),
+                cx,
+            ))
+            .child(
+                div().flex().child(
+                    ui::button_with_icon(
+                        "save-sheet",
+                        "download-04",
+                        t("Save in Downloads", "Opslaan in Downloads"),
+                        Variant::Outline,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+                ),
             )
             .when(self.confirm, |el| {
                 el.child(check(
                     "kept",
                     self.kept,
                     t(
-                        "I have kept my recovery key somewhere safe.",
-                        "Ik heb mijn herstelsleutel op een veilige plek bewaard.",
+                        "I have kept both keys somewhere safe.",
+                        "Ik heb beide sleutels op een veilige plek bewaard.",
                     ),
                     cx.listener(|this, kept: &bool, _, cx| {
                         this.kept = *kept;
@@ -475,12 +563,12 @@ impl Render for RecoverySheet {
                 .when(can_go, |el| el.on_click(cx.listener(|_, _, _, cx| cx.emit(SheetDone)))),
             );
         page(
-            "recovery-key",
+            "emergency-sheet",
             "key-01",
-            t("Keep your recovery key", "Bewaar je herstelsleutel"),
+            t("Keep your emergency sheet", "Bewaar je noodblad"),
             t(
-                "This key opens your vault if you ever forget your master password. Write it down or print the saved file, and keep it somewhere safe, away from this device. Without it and without your master password, your vault is gone for good.",
-                "Met deze sleutel open je je kluis als je je hoofdwachtwoord ooit vergeet. Schrijf hem op of print het opgeslagen bestand, en bewaar hem op een veilige plek, niet op dit apparaat. Zonder deze sleutel en zonder je hoofdwachtwoord is je kluis voorgoed weg.",
+                "These two keys are your way back in. Write them down or print the saved file, and keep them somewhere safe, away from this device. Without the recovery key and without your master password, your vault is gone for good.",
+                "Deze twee sleutels zijn je weg terug naar binnen. Schrijf ze op of print het opgeslagen bestand, en bewaar ze op een veilige plek, niet op dit apparaat. Zonder de herstelsleutel en zonder je hoofdwachtwoord is je kluis voorgoed weg.",
             ),
             content,
         )
@@ -489,52 +577,86 @@ impl Render for RecoverySheet {
 
 // ─── The gate ───────────────────────────────────────────────────────────────
 
+/// Where a closed vault starts from.
+pub enum Start {
+    /// This device is not one of a vault's own: the e-mail address, the secret key and the master password.
+    SignIn {
+        email: String,
+        secret_key: Option<Zeroizing<String>>,
+        notice: Option<SharedString>,
+    },
+    /// This device is one of the vault's own: the master password.
+    Linked(Link),
+    /// Signed in to Even, and there is no vault yet.
+    Setup(Session),
+    /// Signed in to Even, with a vault from before the lock of its own.
+    Move(Session, KdfParams),
+}
+
 pub enum GateEvent {
-    /// The vault is open: take it with [`Gate::take_vault`].
+    /// The vault is open: take it with [`Gate::take_opened`].
     Opened,
-    /// The API said the session is gone.
-    SignedOut,
-    /// The person asked to sign out.
-    SignOut,
+    /// Go on with the Even account: a new vault, or one from before the lock of its own.
+    UseEven,
+    /// Back from the Even account to signing in.
+    LeaveEven,
+    /// The person asked to sign out on this device.
+    Forget,
 }
 
 impl EventEmitter<GateEvent> for Gate {}
 
 enum Mode {
-    Setup,
+    SignIn,
     Unlock,
+    Setup,
+    Move,
     Recover,
-    /// The vault is open already; the fresh recovery key shows first.
-    Key(Entity<RecoverySheet>),
+    /// The vault is open already; the emergency sheet shows first.
+    Sheet(Entity<Sheet>),
 }
 
 pub struct Gate {
-    session: Session,
-    kdf: Option<KdfParams>,
+    start: Start,
+    /// The API as nobody yet: where the vault's own lock is proven.
+    door: Client,
     mode: Mode,
+    email: Entity<InputState>,
+    secret_key: Entity<InputState>,
     password: Entity<InputState>,
     new_password: Entity<NewPassword>,
     recovery_key: Entity<TextareaState>,
     understood: bool,
     busy: bool,
     error: Option<SharedString>,
-    opened: Option<Vault>,
+    opened: Option<(Session, Vault)>,
     _subscriptions: Vec<Subscription>,
 }
 
+/// Keeps a secret key that was just made, before the API hears of its lock (src/link.rs).
+fn keeper(user: &User) -> impl Fn(&SecretKey) {
+    let (email, id) = (user.email.clone(), user.id.clone());
+    move |secret_key| link::keep_pending(&email, &id, &format_secret_key(secret_key))
+}
+
 impl Gate {
-    /// With `kdf`: the vault exists and asks for its master password. Without: there is none yet.
-    pub fn new(session: Session, kdf: Option<KdfParams>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(start: Start, door: Client, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let email = cx.new(|cx| InputState::new(window, cx).placeholder(t("you@example.com", "jij@voorbeeld.nl")));
+        let secret_key = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")
+        });
         let password = secret_input(window, cx);
-        let (first, second) = if kdf.is_some() {
-            (
-                t("New master password", "Nieuw hoofdwachtwoord"),
-                t("Repeat new master password", "Herhaal nieuw hoofdwachtwoord"),
-            )
-        } else {
+        let (first, second) = if matches!(start, Start::Setup(_)) {
             (
                 t("Master password", "Hoofdwachtwoord"),
                 t("Repeat master password", "Herhaal hoofdwachtwoord"),
+            )
+        } else {
+            (
+                t("New master password", "Nieuw hoofdwachtwoord"),
+                t("Repeat new master password", "Herhaal nieuw hoofdwachtwoord"),
             )
         };
         let new_password = cx.new(|cx| NewPassword::new(first, second, window, cx));
@@ -543,41 +665,70 @@ impl Gate {
                 .rows(2)
                 .placeholder("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")
         });
+        let typed = |this: &mut Self,
+                     _: &Entity<InputState>,
+                     event: &InputEvent,
+                     window: &mut Window,
+                     cx: &mut Context<Self>| {
+            match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => this.submit(window, cx),
+                _ => {}
+            }
+        };
         let subscriptions = vec![
-            cx.subscribe_in(
-                &password,
-                window,
-                |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::Change => cx.notify(),
-                    InputEvent::PressEnter { .. } => this.unlock(window, cx),
-                    _ => {}
-                },
-            ),
+            cx.subscribe_in(&email, window, typed),
+            cx.subscribe_in(&secret_key, window, typed),
+            cx.subscribe_in(&password, window, typed),
             cx.subscribe_in(&recovery_key, window, |_, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
                     cx.notify()
                 }
             }),
             cx.observe(&new_password, |_, _, cx| cx.notify()),
-            cx.subscribe_in(
-                &new_password,
-                window,
-                |this, _, _: &SubmitNewPassword, window, cx| match this.mode {
-                    Mode::Setup => this.set_up(window, cx),
-                    Mode::Recover => this.recover(window, cx),
-                    _ => {}
-                },
-            ),
+            cx.subscribe_in(&new_password, window, |this, _, _: &SubmitNewPassword, window, cx| {
+                this.submit(window, cx)
+            }),
         ];
-        let mode = if kdf.is_some() { Mode::Unlock } else { Mode::Setup };
-        match mode {
-            Mode::Unlock => password.update(cx, |input, cx| input.focus(window, cx)),
-            _ => new_password.update(cx, |fields, cx| fields.focus(window, cx)),
-        }
+        let mode = match &start {
+            Start::SignIn {
+                email: known,
+                secret_key: kept,
+                ..
+            } => {
+                email.update(cx, |input, cx| input.set_value(known.clone(), window, cx));
+                if let Some(kept) = kept {
+                    secret_key.update(cx, |input, cx| input.set_value(kept.to_string(), window, cx));
+                }
+                let first = if known.is_empty() {
+                    &email
+                } else if kept.is_none() {
+                    &secret_key
+                } else {
+                    &password
+                };
+                first.update(cx, |input, cx| input.focus(window, cx));
+                Mode::SignIn
+            }
+            Start::Linked(_) => {
+                password.update(cx, |input, cx| input.focus(window, cx));
+                Mode::Unlock
+            }
+            Start::Setup(_) => {
+                new_password.update(cx, |fields, cx| fields.focus(window, cx));
+                Mode::Setup
+            }
+            Start::Move(..) => {
+                password.update(cx, |input, cx| input.focus(window, cx));
+                Mode::Move
+            }
+        };
         let mut gate = Self {
-            session,
-            kdf,
+            start,
+            door,
             mode,
+            email,
+            secret_key,
             password,
             new_password,
             recovery_key,
@@ -588,98 +739,285 @@ impl Gate {
             _subscriptions: subscriptions,
         };
         #[cfg(debug_assertions)]
-        if std::env::var("EVEN_DEMO").as_deref() == Ok("recover") {
-            gate.mode = Mode::Recover;
+        match std::env::var("EVEN_DEMO").as_deref() {
+            Ok("recover") => gate.mode = Mode::Recover,
+            Ok("sheet") => {
+                let vault = Vault::demo();
+                let sheet = cx.new(|_| {
+                    Sheet::new(
+                        "demo@example.com".into(),
+                        vault.secret_key(),
+                        Zeroizing::new("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789-ABCD-EFGH".into()),
+                        true,
+                    )
+                });
+                gate.mode = Mode::Sheet(sheet);
+            }
+            _ => {}
         }
         #[cfg(not(debug_assertions))]
         let _ = &mut gate;
         gate
     }
 
-    /// The vault this gate opened, once.
-    pub fn take_vault(&mut self) -> Option<Vault> {
+    /// The vault this gate opened and whose it is, once.
+    pub fn take_opened(&mut self) -> Option<(Session, Vault)> {
         self.opened.take()
+    }
+
+    /// The Even session this gate works with, while a vault is set up or moved.
+    fn even(&self) -> Option<&Session> {
+        match &self.start {
+            Start::Setup(session) | Start::Move(session, _) => Some(session),
+            _ => None,
+        }
+    }
+
+    /// Whose vault, when that is known without asking.
+    fn known_email(&self) -> Option<String> {
+        match &self.start {
+            Start::Linked(link) => Some(link.email.clone()),
+            Start::Setup(session) | Start::Move(session, _) => Some(session.user.email.clone()),
+            Start::SignIn { .. } => None,
+        }
+    }
+
+    fn email_typed(&self, cx: &App) -> String {
+        self.email.read(cx).value().trim().to_string()
     }
 
     fn failed(&mut self, error: vault::Error, wrong: &'static str, cx: &mut Context<Self>) {
         self.busy = false;
-        match error {
-            vault::Error::Api(api::Error::SignedOut) => cx.emit(GateEvent::SignedOut),
-            vault::Error::WrongKey => self.error = Some(wrong.into()),
-            other => self.error = Some(other.to_string().into()),
-        }
+        self.error = Some(match error {
+            vault::Error::WrongKey => wrong.into(),
+            other => other.to_string().into(),
+        });
         cx.notify();
     }
 
-    /// The vault is open; its fresh recovery key shows before anything else.
-    fn opened_with_key(&mut self, vault: Vault, key: Zeroizing<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The vault is open through its own lock: this device keeps its link, and
+    /// the emergency sheet shows first when there are keys the person has not kept yet.
+    fn entered(
+        &mut self,
+        opened: Opened,
+        new_recovery_key: Option<Zeroizing<String>>,
+        sheet: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.busy = false;
-        self.opened = Some(vault);
+        self.error = None;
+        link::store(&opened.link());
+        let Opened {
+            remote, owner, vault, ..
+        } = opened;
+        let secret_key = vault.secret_key();
+        let recovery_key = new_recovery_key.or_else(|| vault.recovery_key().ok());
+        let email = owner.email.clone();
+        self.opened = Some((
+            Session {
+                remote,
+                user: User {
+                    id: owner.id,
+                    email: owner.email,
+                },
+            },
+            vault,
+        ));
+        // Right or wrong, the fields forget what was typed.
         self.new_password.update(cx, |fields, cx| fields.clear(window, cx));
-        let sheet = cx.new(|_| RecoverySheet::new(key, self.session.user.email.clone(), true));
-        self._subscriptions
-            .push(cx.subscribe(&sheet, |_, _, _: &SheetDone, cx| cx.emit(GateEvent::Opened)));
-        self.mode = Mode::Key(sheet);
-        cx.notify();
+        for input in [&self.password, &self.secret_key] {
+            input.update(cx, |input, cx| {
+                input.set_value("", window, cx);
+                input.set_masked(true, window, cx);
+            });
+        }
+        self.recovery_key
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        match recovery_key.filter(|_| sheet) {
+            Some(recovery_key) => {
+                let sheet = cx.new(|_| Sheet::new(email, secret_key, recovery_key, true));
+                self._subscriptions
+                    .push(cx.subscribe(&sheet, |_, _, _: &SheetDone, cx| cx.emit(GateEvent::Opened)));
+                self.mode = Mode::Sheet(sheet);
+                cx.notify();
+            }
+            None => cx.emit(GateEvent::Opened),
+        }
     }
 
-    fn set_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy || !self.understood || !self.new_password.read(cx).ready(cx) {
-            return;
+    /// Enter in a field: what the page's button does.
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.mode {
+            Mode::SignIn => self.sign_in(window, cx),
+            Mode::Unlock => self.unlock(window, cx),
+            Mode::Setup => self.set_up(window, cx),
+            Mode::Move => self.move_in(window, cx),
+            Mode::Recover => self.recover(window, cx),
+            Mode::Sheet(_) => {}
         }
+    }
+
+    fn begin(&mut self, cx: &mut Context<Self>) {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let password = self.new_password.read(cx).value(cx);
-        let remote = self.session.remote.clone();
-        let user_id = self.session.user.id.clone();
+    }
+
+    fn can_sign_in(&self, cx: &App) -> bool {
+        self.email_typed(cx).contains('@')
+            && typed_length(&self.secret_key.read(cx).value()) > 0
+            && !self.password.read(cx).value().is_empty()
+    }
+
+    fn sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy || !self.can_sign_in(cx) {
+            return;
+        }
+        let typed = secret_of(&self.secret_key, cx);
+        let Some(secret_key) = parse_secret_key(&typed) else {
+            // Said here, before anything is asked of the API: a typing mistake is not a try.
+            self.error = Some(
+                if parse_recovery_key(&typed).is_some() {
+                    t(
+                        "That is your recovery key. The secret key is the shorter one of the two: 8 groups of 4 characters.",
+                        "Dat is je herstelsleutel. De geheime sleutel is de kortste van de twee: 8 groepjes van 4 tekens.",
+                    )
+                } else {
+                    t(
+                        "That can't be a secret key: it has 8 groups of 4 characters. Check it for a typing mistake.",
+                        "Dat kan geen geheime sleutel zijn: die heeft 8 groepjes van 4 tekens. Controleer hem op een typefout.",
+                    )
+                }
+                .into(),
+            );
+            cx.notify();
+            return;
+        };
+        self.begin(cx);
+        let email = self.email_typed(cx);
+        let password = secret_of(&self.password, cx);
+        let door = self.door.clone();
         let task = cx
             .background_executor()
-            .spawn(async move { vault::setup(&remote, &user_id, &password, vault::keeps_proof()) });
+            .spawn(async move { vault::sign_in(&door, &email, &secret_key, &password, vault::keeps_proof()) });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok((vault, key)) => this.opened_with_key(vault, key, window, cx),
+                Ok(opened) => this.entered(opened, None, false, window, cx),
+                Err(error) => {
+                    this.forget_password(window, cx);
+                    this.failed(
+                        error,
+                        t(
+                            "That e-mail address, secret key or master password isn't right.",
+                            "Dat e-mailadres, die geheime sleutel of dat hoofdwachtwoord klopt niet.",
+                        ),
+                        cx,
+                    )
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn forget_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.password.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.set_masked(true, window, cx);
+            input.focus(window, cx);
+        });
+    }
+
+    fn unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Start::Linked(link) = &self.start else { return };
+        let password = secret_of(&self.password, cx);
+        if self.busy || password.is_empty() {
+            return;
+        }
+        let link = link.clone();
+        self.begin(cx);
+        let door = self.door.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { vault::unlock(&door, &link, &password, vault::keeps_proof()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(opened) => this.entered(opened, None, false, window, cx),
+                Err(error) => {
+                    this.forget_password(window, cx);
+                    this.failed(
+                        error,
+                        t("That master password isn't right.", "Dat hoofdwachtwoord klopt niet."),
+                        cx,
+                    )
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn set_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.even().cloned() else { return };
+        if self.busy || !self.understood || !self.new_password.read(cx).ready(cx) {
+            return;
+        }
+        self.begin(cx);
+        let password = self.new_password.read(cx).value(cx);
+        let door = self.door.clone();
+        let task = cx.background_executor().spawn(async move {
+            vault::setup(
+                &session.remote,
+                &door,
+                &session.user,
+                &password,
+                vault::keeps_proof(),
+                keeper(&session.user),
+            )
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok((opened, recovery_key)) => this.entered(opened, Some(recovery_key), true, window, cx),
                 Err(error) => this.failed(error, "", cx),
             });
         })
         .detach();
     }
 
-    fn unlock(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn move_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Start::Move(session, kdf) = &self.start else { return };
         let password = secret_of(&self.password, cx);
-        let Some(kdf) = self.kdf.clone() else { return };
         if self.busy || password.is_empty() {
             return;
         }
-        self.busy = true;
-        self.error = None;
-        cx.notify();
-        let remote = self.session.remote.clone();
-        let user_id = self.session.user.id.clone();
-        let task = cx
-            .background_executor()
-            .spawn(async move { vault::unlock(&remote, &user_id, &kdf, &password, vault::keeps_proof()) });
+        let (session, kdf) = (session.clone(), kdf.clone());
+        self.begin(cx);
+        let door = self.door.clone();
+        let task = cx.background_executor().spawn(async move {
+            vault::move_in(
+                &session.remote,
+                &door,
+                &session.user,
+                &kdf,
+                &password,
+                vault::keeps_proof(),
+                keeper(&session.user),
+            )
+        });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                // Right or wrong, the field forgets what was typed.
-                this.password.update(cx, |input, cx| {
-                    input.set_value("", window, cx);
-                    input.set_masked(true, window, cx);
-                    input.focus(window, cx);
-                });
-                match result {
-                    Ok(vault) => {
-                        this.busy = false;
-                        this.opened = Some(vault);
-                        cx.emit(GateEvent::Opened);
-                    }
-                    Err(error) => this.failed(
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                // The recovery key stays the one that was kept; the sheet shows it beside the new secret key.
+                Ok(opened) => this.entered(opened, None, true, window, cx),
+                Err(error) => {
+                    this.forget_password(window, cx);
+                    this.failed(
                         error,
                         t("That master password isn't right.", "Dat hoofdwachtwoord klopt niet."),
                         cx,
-                    ),
+                    )
                 }
             });
         })
@@ -691,40 +1029,66 @@ impl Gate {
     }
 
     fn can_recover(&self, cx: &App) -> bool {
-        let key = self.recovery_key_typed(cx);
-        key.chars().filter(|c| !c.is_whitespace() && *c != '-').count() == 40 && self.new_password.read(cx).ready(cx)
+        (self.known_email().is_some() || self.email_typed(cx).contains('@'))
+            && typed_length(&self.recovery_key_typed(cx)) == 40
+            && self.new_password.read(cx).ready(cx)
     }
 
     fn recover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || !self.can_recover(cx) {
             return;
         }
-        self.busy = true;
-        self.error = None;
-        cx.notify();
+        self.begin(cx);
         let key = self.recovery_key_typed(cx);
         let password = self.new_password.read(cx).value(cx);
-        let remote = self.session.remote.clone();
-        let user_id = self.session.user.id.clone();
-        let task = cx
-            .background_executor()
-            .spawn(async move { vault::recover(&remote, &user_id, &key, &password, vault::keeps_proof()) });
+        let door = self.door.clone();
+        let email = self.known_email().unwrap_or_else(|| self.email_typed(cx));
+        let even = self.even().cloned();
+        let task = cx.background_executor().spawn(async move {
+            match even {
+                // A vault from before the lock of its own: recovered through Even, straight into that lock.
+                Some(session) => vault::recover_in(
+                    &session.remote,
+                    &door,
+                    &session.user,
+                    &key,
+                    &password,
+                    vault::keeps_proof(),
+                    keeper(&session.user),
+                ),
+                None => vault::recover(&door, &email, &key, &password, vault::keeps_proof()),
+            }
+        });
+        let typed_email = self.known_email().is_none();
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
-                Ok((vault, key)) => {
-                    this.recovery_key
-                        .update(cx, |input, cx| input.set_value("", window, cx));
-                    this.opened_with_key(vault, key, window, cx)
-                }
+                Ok((opened, recovery_key)) => this.entered(opened, Some(recovery_key), true, window, cx),
                 Err(error) => this.failed(
                     error,
-                    t("That recovery key isn't right.", "Die herstelsleutel klopt niet."),
+                    if typed_email {
+                        t(
+                            "That e-mail address or recovery key isn't right.",
+                            "Dat e-mailadres of die herstelsleutel klopt niet.",
+                        )
+                    } else {
+                        t("That recovery key isn't right.", "Die herstelsleutel klopt niet.")
+                    },
                     cx,
                 ),
             });
         })
         .detach();
+    }
+
+    /// The page this gate starts from, to come back to.
+    fn home(&self) -> Mode {
+        match self.start {
+            Start::SignIn { .. } => Mode::SignIn,
+            Start::Linked(_) => Mode::Unlock,
+            Start::Setup(_) => Mode::Setup,
+            Start::Move(..) => Mode::Move,
+        }
     }
 
     fn show(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
@@ -733,6 +1097,9 @@ impl Gate {
         }
         self.error = None;
         match mode {
+            Mode::Recover if self.known_email().is_none() && self.email_typed(cx).is_empty() => {
+                self.email.update(cx, |input, cx| input.focus(window, cx))
+            }
             Mode::Recover => self.recovery_key.update(cx, |input, cx| input.focus(window, cx)),
             _ => self.password.update(cx, |input, cx| input.focus(window, cx)),
         }
@@ -740,22 +1107,129 @@ impl Gate {
         cx.notify();
     }
 
-    /// Who is signed in, and the way out: under every form.
-    fn account(&self, cx: &mut Context<Self>) -> Div {
-        div()
-            .mt(px(10.))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_center()
-            .gap(px(2.))
-            .text_size(px(12.5))
-            .text_color(theme::faint())
-            .child(self.session.user.email.clone())
+    /// Whose vault, and the way out: under the forms that know.
+    fn account(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let (way_out, event): (_, fn() -> GateEvent) = match self.start {
+            Start::Linked(_) => (t("Sign out on this device", "Uitloggen op dit apparaat"), || {
+                GateEvent::Forget
+            }),
+            Start::Setup(_) | Start::Move(..) => (t("Cancel", "Annuleren"), || GateEvent::LeaveEven),
+            Start::SignIn { .. } => return None,
+        };
+        Some(
+            div()
+                .mt(px(10.))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_center()
+                .gap(px(2.))
+                .text_size(px(12.5))
+                .text_color(theme::faint())
+                .children(self.known_email())
+                .child(
+                    ui::link("gate-way-out", None, way_out).on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.busy {
+                            cx.emit(event())
+                        }
+                    })),
+                ),
+        )
+    }
+
+    fn render_sign_in(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ready = self.can_sign_in(cx);
+        let notice = match &self.start {
+            Start::SignIn { notice, .. } => notice.clone(),
+            _ => None,
+        };
+        let content = form()
+            .children(notice.map(|notice| ui::alert(None, div().line_height(px(20.)).child(notice), false)))
+            .child(ui::vault_field(
+                t("E-mail address", "E-mailadres"),
+                ui::field(&self.email, window, cx).h(px(36.)),
+            ))
+            .child(ui::vault_field(
+                t("Secret key", "Geheime sleutel"),
+                ui::secret_field(&self.secret_key, window, cx),
+            ))
+            .child(ui::hint(t(
+                "On your emergency sheet, and under Security in Even inloggen on a device that is signed in.",
+                "Op je noodblad, en bij Beveiliging in Even inloggen op een apparaat dat al is ingelogd.",
+            )))
+            .child(ui::vault_field(
+                t("Master password", "Hoofdwachtwoord"),
+                ui::secret_field(&self.password, window, cx),
+            ))
+            .children(self.error.clone().map(ui::error))
             .child(
-                ui::link("gate-sign-out", None, t("Sign out", "Uitloggen"))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(GateEvent::SignOut))),
+                submit(
+                    "sign-in",
+                    if self.busy {
+                        t("Signing in…", "Inloggen…")
+                    } else {
+                        t("Sign in", "Inloggen")
+                    },
+                    self.busy,
+                    ready,
+                )
+                .when(ready && !self.busy, |el| {
+                    el.on_click(cx.listener(|this, _, window, cx| this.sign_in(window, cx)))
+                }),
             )
+            .child(
+                div().flex().justify_center().child(
+                    ui::link(
+                        "forgot",
+                        None,
+                        t(
+                            "Forgot your master password or lost your secret key?",
+                            "Hoofdwachtwoord vergeten of geheime sleutel kwijt?",
+                        ),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| this.show(Mode::Recover, window, cx))),
+                ),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .pt(px(16.))
+                    .border_t_1()
+                    .border_color(theme::border())
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(2.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(theme::muted())
+                    .child(t(
+                        "No vault yet, or one from the Even app without a secret key?",
+                        "Nog geen kluis, of een uit de Even-app zonder geheime sleutel?",
+                    ))
+                    .child(
+                        ui::link(
+                            "use-even",
+                            Some("arrow-up-right-01"),
+                            t("Go on with your Even account", "Ga verder met je Even-account"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.busy {
+                                cx.emit(GateEvent::UseEven)
+                            }
+                        })),
+                    ),
+            );
+        page(
+            "sign-in",
+            "square-lock-02",
+            t("Sign in to your vault", "Log in bij je kluis"),
+            t(
+                "A new device needs three things: your e-mail address, your secret key and your master password. After that this device only asks for your master password.",
+                "Een nieuw apparaat heeft drie dingen nodig: je e-mailadres, je geheime sleutel en je hoofdwachtwoord. Daarna vraagt dit apparaat alleen nog om je hoofdwachtwoord.",
+            ),
+            content,
+        )
     }
 
     fn render_setup(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -790,21 +1264,28 @@ impl Gate {
                     el.on_click(cx.listener(|this, _, window, cx| this.set_up(window, cx)))
                 }),
             )
-            .child(self.account(cx));
+            .children(self.account(cx));
         page(
             "setup",
             "square-lock-02",
             t("Set up your vault", "Stel je kluis in"),
             t(
-                "Your vault is locked with a master password that only you know. Everything in it is encrypted on this device before it is stored, so nobody else can read it. Not even us.",
-                "Je kluis gaat op slot met een hoofdwachtwoord dat alleen jij kent. Alles erin wordt op dit apparaat versleuteld voordat het wordt opgeslagen, dus niemand anders kan het lezen. Wij ook niet.",
+                "Your vault is locked with a master password that only you know, and a secret key that this app makes and keeps on your devices. Everything in it is encrypted on this device before it is stored, so nobody else can read it. Not even us.",
+                "Je kluis gaat op slot met een hoofdwachtwoord dat alleen jij kent, en een geheime sleutel die deze app maakt en op je apparaten bewaart. Alles erin wordt op dit apparaat versleuteld voordat het wordt opgeslagen, dus niemand anders kan het lezen. Wij ook niet.",
             ),
             content,
         )
     }
 
-    fn render_unlock(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The master password alone: on a device of the vault's own, or to move an older vault.
+    fn render_password(&self, moving: bool, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let ready = !self.password.read(cx).value().is_empty();
+        let label = match (moving, self.busy) {
+            (false, false) => t("Unlock", "Ontgrendelen"),
+            (false, true) => t("Unlocking…", "Ontgrendelen…"),
+            (true, false) => t("Give it its own lock", "Geef hem een eigen slot"),
+            (true, true) => t("Making your secret key…", "Je geheime sleutel wordt gemaakt…"),
+        };
         let content = form()
             .child(ui::vault_field(
                 t("Master password", "Hoofdwachtwoord"),
@@ -812,18 +1293,8 @@ impl Gate {
             ))
             .children(self.error.clone().map(ui::error))
             .child(
-                submit(
-                    "unlock",
-                    if self.busy {
-                        t("Unlocking…", "Ontgrendelen…")
-                    } else {
-                        t("Unlock", "Ontgrendelen")
-                    },
-                    self.busy,
-                    ready,
-                )
-                .when(ready && !self.busy, |el| {
-                    el.on_click(cx.listener(|this, _, window, cx| this.unlock(window, cx)))
+                submit("unlock", label, self.busy, ready).when(ready && !self.busy, |el| {
+                    el.on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))
                 }),
             )
             .child(
@@ -836,22 +1307,45 @@ impl Gate {
                     .on_click(cx.listener(|this, _, window, cx| this.show(Mode::Recover, window, cx))),
                 ),
             )
-            .child(self.account(cx));
-        page(
-            "unlock",
-            "square-lock-02",
-            t("Your vault is locked", "Je kluis is op slot"),
-            t(
-                "Enter your master password to open it.",
-                "Vul je hoofdwachtwoord in om hem te openen.",
-            ),
-            content,
-        )
+            .children(self.account(cx));
+        if moving {
+            page(
+                "move",
+                "key-01",
+                t("Give your vault its own lock", "Geef je kluis een eigen slot"),
+                t(
+                    "Until now this vault opened after signing in to Even. From here on it opens with your e-mail address, your master password and a secret key that this app makes now, without your Even account. The Even app and the browser extension can't open it after this. Enter your master password to go on; it stays the same.",
+                    "Tot nu toe ging deze kluis open na inloggen bij Even. Vanaf nu gaat hij open met je e-mailadres, je hoofdwachtwoord en een geheime sleutel die deze app nu maakt, zonder je Even-account. De Even-app en de browserextensie kunnen hem hierna niet meer openen. Vul je hoofdwachtwoord in om door te gaan; dat blijft hetzelfde.",
+                ),
+                content,
+            )
+        } else {
+            page(
+                "unlock",
+                "square-lock-02",
+                t("Your vault is locked", "Je kluis is op slot"),
+                t(
+                    "Enter your master password to open it.",
+                    "Vul je hoofdwachtwoord in om hem te openen.",
+                ),
+                content,
+            )
+        }
     }
 
     fn render_recover(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let ready = self.can_recover(cx);
+        let back = match self.start {
+            Start::SignIn { .. } => t("Back to signing in", "Terug naar inloggen"),
+            _ => t("Back to master password", "Terug naar hoofdwachtwoord"),
+        };
         let content = form()
+            .when(self.known_email().is_none(), |el| {
+                el.child(ui::vault_field(
+                    t("E-mail address", "E-mailadres"),
+                    ui::field(&self.email, window, cx).h(px(36.)),
+                ))
+            })
             .child(ui::vault_field(
                 t("Recovery key", "Herstelsleutel"),
                 ui::area(&self.recovery_key, window, cx)
@@ -876,18 +1370,23 @@ impl Gate {
                 }),
             )
             .child(
-                div().flex().justify_center().child(
-                    ui::link("back", None, t("Back to master password", "Terug naar hoofdwachtwoord"))
-                        .on_click(cx.listener(|this, _, window, cx| this.show(Mode::Unlock, window, cx))),
-                ),
+                div()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        ui::link("back", None, back).on_click(cx.listener(|this, _, window, cx| {
+                            let home = this.home();
+                            this.show(home, window, cx)
+                        })),
+                    ),
             );
         page(
             "recover",
             "key-01",
             t("Open with your recovery key", "Openen met je herstelsleutel"),
             t(
-                "Enter the recovery key you kept when you set your vault up, and choose a new master password. You get a new recovery key afterwards; the old one stops working.",
-                "Vul de herstelsleutel in die je bewaarde toen je je kluis instelde, en kies een nieuw hoofdwachtwoord. Daarna krijg je een nieuwe herstelsleutel; de oude werkt dan niet meer.",
+                "Enter the recovery key from your emergency sheet, and choose a new master password. You get a new recovery key afterwards; the old one stops working. Your secret key stays the same and comes back with your vault.",
+                "Vul de herstelsleutel van je noodblad in, en kies een nieuw hoofdwachtwoord. Daarna krijg je een nieuwe herstelsleutel; de oude werkt dan niet meer. Je geheime sleutel blijft dezelfde en komt met je kluis terug.",
             ),
             content,
         )
@@ -897,10 +1396,12 @@ impl Gate {
 impl Render for Gate {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().relative().child(match &self.mode {
+            Mode::SignIn => self.render_sign_in(window, cx).into_any_element(),
             Mode::Setup => self.render_setup(cx).into_any_element(),
-            Mode::Unlock => self.render_unlock(window, cx).into_any_element(),
+            Mode::Unlock => self.render_password(false, window, cx).into_any_element(),
+            Mode::Move => self.render_password(true, window, cx).into_any_element(),
             Mode::Recover => self.render_recover(window, cx).into_any_element(),
-            Mode::Key(sheet) => sheet.clone().into_any_element(),
+            Mode::Sheet(sheet) => sheet.clone().into_any_element(),
         })
     }
 }
@@ -911,9 +1412,10 @@ mod tests {
     use super::file_text;
 
     #[test]
-    fn writes_the_key_and_whose_it_is() {
-        let text = file_text("AAAA-BBBB", "someone@example.com");
+    fn writes_both_keys_and_whose_they_are() {
+        let text = file_text("someone@example.com", Some("AAAA-BBBB"), "CCCC-DDDD");
         assert!(text.contains("AAAA-BBBB"));
+        assert!(text.contains("CCCC-DDDD"));
         assert!(text.contains("someone@example.com"));
     }
 }

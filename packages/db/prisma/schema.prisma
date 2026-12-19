@@ -36,6 +36,7 @@ model User {
   twoFactors             TwoFactor[]
   passkeys               Passkey[]
   vaultAccount           VaultAccount?
+  vaultSessions          VaultSession[]
   vaultMembers           VaultMember[]
   lists                  List[]
   members                Member[]
@@ -1281,11 +1282,15 @@ model VaultAccount {
   userId                    String   @id @map("user_id")
   user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// How the master key is derived from the master password: { alg, m, t, p, salt }. Not secret.
+  /// With v: 2 the vault has its own lock: the master key is mixed with the secret key, and the
+  /// vault opens through vault_session, no longer through an Even session.
   kdf                       Json
   /// SHA-256 of the auth key, which proves the master password without revealing it.
   authHash                  String   @map("auth_hash")
   /// The account key, sealed under the master password.
   wrappedAccountKey         String   @map("wrapped_account_key")
+  /// The secret key, sealed under the account key: only for a vault with its own lock.
+  wrappedSecretKey          String?  @map("wrapped_secret_key")
   recoveryAuthHash          String   @map("recovery_auth_hash")
   /// The account key again, sealed under the recovery key.
   recoveryWrappedAccountKey String   @map("recovery_wrapped_account_key")
@@ -1342,6 +1347,24 @@ model VaultItem {
 
   @@index([vaultId], map: "vault_item_vault_idx")
   @@map("vault_item")
+}
+
+/// A device signed in to a vault's own lock: e-mail address, master password and secret key,
+/// without an Even session. The token only says which device this is; sealed data still
+/// needs the master password proven, for half a day at a time.
+model VaultSession {
+  id            String    @id
+  userId        String    @map("user_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token the device keeps.
+  tokenHash     String    @unique @map("token_hash")
+  /// Until when this device may read sealed data; null or past: the master password again.
+  unlockedUntil DateTime? @map("unlocked_until")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastUsedAt    DateTime  @default(now()) @map("last_used_at")
+
+  @@index([userId], map: "vault_session_user_idx")
+  @@map("vault_session")
 }
 
 /// A session that proved the master password. Without it the API hands out no sealed data, so a stolen session alone gets nothing to guess passwords against.

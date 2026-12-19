@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
 use even_vault_core::items::{Kind, VaultItem};
-use even_vault_core::wire::{KdfParams, SealedItem};
+use even_vault_core::wire::SealedItem;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -25,7 +25,7 @@ use gpui_kit::*;
 
 use self::editor::{EditorEvent, ItemEditor};
 use self::security::Security;
-use crate::gate::RecoverySheet;
+use crate::gate::Sheet;
 use crate::i18n::t;
 use crate::shell::Session;
 use crate::ui::{self, Variant};
@@ -35,7 +35,7 @@ use crate::{api, clipboard, theme};
 pub enum VaultEvent {
     /// The vault was locked: drop this view and ask for the master password.
     Locked,
-    /// The API said the session is gone.
+    /// The API no longer knows this device: it signs in again with the master password.
     SignedOut,
     /// The person asked to sign out.
     SignOut,
@@ -56,8 +56,8 @@ pub struct VaultView {
     /// The item asked to be deleted for good, until that is confirmed.
     deleting: Option<String>,
     security: Security,
-    /// A recovery key, shown over everything until it is read.
-    sheet: Option<Entity<RecoverySheet>>,
+    /// The emergency sheet, shown over everything until it is read.
+    sheet: Option<Entity<Sheet>>,
     /// When the vault was last used, by the wall clock: a computer that slept counts too.
     last_used: SystemTime,
     locked: bool,
@@ -163,11 +163,6 @@ impl VaultView {
             Ok("item") => self.selected = first,
             _ => {}
         }
-    }
-
-    /// How the master key is derived: what the gate needs to ask for the password again.
-    pub fn kdf(&self) -> KdfParams {
-        self.vault.kdf().clone()
     }
 
     fn touch(&mut self) {
@@ -630,7 +625,7 @@ impl VaultView {
                         )
                         .child(
                             ui::icon_button("sign-out", "logout-01")
-                                .tooltip(ui::tip(t("Sign out", "Uitloggen")))
+                                .tooltip(ui::tip(t("Sign out on this device", "Uitloggen op dit apparaat")))
                                 .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
                         ),
                 ),

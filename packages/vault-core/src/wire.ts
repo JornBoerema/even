@@ -13,19 +13,28 @@ const sealed = (max: number) =>
 const key = z.string().regex(/^[A-Za-z0-9+/]{43}=$/)
 const id = z.uuid()
 
+/** 64 MiB and 3 passes: well above OWASP's minimum (19 MiB, 2 passes). */
+export const KDF_DEFAULTS = { alg: "argon2id", m: 65536, t: 3, p: 1 } as const
+
 export const kdfSchema = z.object({
   alg: z.literal("argon2id"),
   m: z.number().int().min(19456).max(1048576),
   t: z.number().int().min(2).max(16),
   p: z.number().int().min(1).max(4),
   salt: z.string().regex(/^[A-Za-z0-9+/]{22}==$/),
+  /** 2: a vault with its own lock, whose master key is mixed with the secret key (keys.ts). */
+  v: z.literal(2).optional(),
 })
 
-export const passwordLockSchema = z.object({
-  kdf: kdfSchema,
-  authKey: key,
-  wrappedAccountKey: sealed(200),
-})
+export const passwordLockSchema = z
+  .object({
+    kdf: kdfSchema,
+    authKey: key,
+    wrappedAccountKey: sealed(200),
+    /** The secret key, sealed with the account key: there with kdf.v = 2, and only then. */
+    wrappedSecretKey: sealed(200).optional(),
+  })
+  .refine((lock) => (lock.kdf.v === 2) === (lock.wrappedSecretKey !== undefined))
 
 export const recoveryLockSchema = z.object({
   authKey: key,
@@ -42,6 +51,15 @@ export const setupSchema = z.object({
 })
 
 export const unlockSchema = z.object({ authKey: key })
+
+/**
+ * A vault's own lock: signing in to Even inloggen without an Even session. The e-mail
+ * address says whose vault; the auth key proves the master password and the secret key
+ * together (or, to recover, the recovery key).
+ */
+const email = z.string().trim().toLowerCase().min(3).max(254).regex(/^[^\s@]+@[^\s@]+$/)
+export const signInStartSchema = z.object({ email })
+export const signInSchema = z.object({ email, authKey: key })
 
 /** An open vault passed on to another of the person's sessions on the same computer (bridge.ts). */
 export const shareUnlockSchema = z.object({ grant: key })
@@ -72,10 +90,18 @@ export type AccountState = { exists: false } | { exists: true; unlocked: boolean
 export type Unlocked = {
   wrappedAccountKey: string
   wrappedRecoveryKey: string
+  /** Only for a vault with its own lock. */
+  wrappedSecretKey?: string
   publicKey: string
   wrappedPrivateKey: string
   vaults: { id: string; wrappedKey: string; keyKind: string }[]
 }
+
+/** How the master key of this e-mail address's vault is derived; made up when there is no such vault. */
+export type SignInStart = { kdf: z.infer<typeof kdfSchema> }
+
+/** Signed in through the vault's own lock: a token for this device, and the open answer. */
+export type SignedIn = Unlocked & { token: string; user: { id: string; email: string } }
 
 export type SealedItem = {
   id: string
