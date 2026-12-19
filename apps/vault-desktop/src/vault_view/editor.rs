@@ -1,0 +1,647 @@
+//! Making an item, or changing one: the port of ItemEditor and the password
+//! generator in apps/vault-web/src/components/{items,generator}.tsx.
+//!
+//! The editor only builds the item. Sealing and sending it is the open
+//! vault's work (super::VaultView), which hears [`EditorEvent::Save`].
+
+use even_vault_core::generator::{generate_password, GeneratorOptions};
+use even_vault_core::items::{Kind, PastPassword, VaultItem};
+use even_vault_core::totp::parse_totp;
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::prelude::*;
+use gpui_kit::*;
+use zeroize::{Zeroize as _, Zeroizing};
+
+use crate::i18n::t;
+use crate::ui::{self, Variant};
+use crate::vault::{self, Entry};
+use crate::{prefs, theme};
+
+/// As many web addresses as a login holds.
+const MAX_URLS: usize = 10;
+/// As many replaced passwords as stay with a login.
+const MAX_HISTORY: usize = 20;
+
+pub enum EditorEvent {
+    /// The item as it should be saved.
+    Save(Box<VaultItem>),
+    Cancel,
+}
+
+impl EventEmitter<EditorEvent> for ItemEditor {}
+
+pub struct ItemEditor {
+    /// The item being changed; `None` for a new one.
+    pub entry: Option<Entry>,
+    /// What it was, or the blank it started as: keeps what this form doesn't show.
+    start: VaultItem,
+    title: Entity<InputState>,
+    username: Entity<InputState>,
+    password: Entity<InputState>,
+    urls: Vec<Entity<InputState>>,
+    totp: Entity<InputState>,
+    holder: Entity<InputState>,
+    number: Entity<InputState>,
+    expiry: Entity<InputState>,
+    code: Entity<InputState>,
+    pin: Entity<InputState>,
+    notes: Entity<TextareaState>,
+    generator: Option<Generator>,
+    error: Option<SharedString>,
+    busy: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// The password generator, open under the password field.
+struct Generator {
+    options: GeneratorOptions,
+    password: Zeroizing<String>,
+    length: Entity<SliderState>,
+    _length: Subscription,
+}
+
+const GENERATOR_PREF: &str = "generator";
+
+/// The choices made last time; they say nothing about any password.
+fn stored_options() -> GeneratorOptions {
+    let defaults = GeneratorOptions::default();
+    let Some(stored) = prefs::get(GENERATOR_PREF) else {
+        return defaults;
+    };
+    let parts: Vec<usize> = stored.split(',').filter_map(|part| part.parse().ok()).collect();
+    let [length, lower, upper, digits, symbols, no_lookalikes] = parts[..] else {
+        return defaults;
+    };
+    let options = GeneratorOptions {
+        length,
+        lower: lower == 1,
+        upper: upper == 1,
+        digits: digits == 1,
+        symbols: symbols == 1,
+        no_lookalikes: no_lookalikes == 1,
+    };
+    let any = options.lower || options.upper || options.digits || options.symbols;
+    if any && (8..=64).contains(&options.length) {
+        options
+    } else {
+        defaults
+    }
+}
+
+fn store_options(options: &GeneratorOptions) {
+    let flags = [
+        options.lower,
+        options.upper,
+        options.digits,
+        options.symbols,
+        options.no_lookalikes,
+    ];
+    let flags: Vec<&str> = flags.iter().map(|on| if *on { "1" } else { "0" }).collect();
+    prefs::set(GENERATOR_PREF, &format!("{},{}", options.length, flags.join(",")));
+}
+
+fn text(input: &Entity<InputState>, cx: &App) -> String {
+    input.read(cx).value().to_string()
+}
+
+impl ItemEditor {
+    pub fn new(entry: Option<Entry>, start: VaultItem, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut subscriptions = Vec::new();
+        let mut input = |value: &str, masked: bool, cx: &mut Context<Self>| {
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(value.to_string())
+                    .masked(masked)
+            });
+            subscriptions.push(cx.subscribe(&input, |this, _, event: &InputEvent, cx| match event {
+                InputEvent::Change => {
+                    this.error = None;
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => this.submit(cx),
+                _ => {}
+            }));
+            input
+        };
+        let title = input(start.title(), false, cx);
+        let (username, password, urls, totp) = match &start {
+            VaultItem::Login(login) => {
+                // A new login shows its password while it is typed; a kept one stays dots until asked.
+                let password = input(&login.password, entry.is_some(), cx);
+                let mut urls: Vec<_> = login.urls.iter().map(|url| input(url, false, cx)).collect();
+                if urls.is_empty() {
+                    urls.push(input("", false, cx));
+                }
+                (
+                    input(&login.username, false, cx),
+                    password,
+                    urls,
+                    input(&login.totp, false, cx),
+                )
+            }
+            _ => (
+                input("", false, cx),
+                input("", false, cx),
+                Vec::new(),
+                input("", false, cx),
+            ),
+        };
+        let (holder, number, expiry, code, pin) = match &start {
+            VaultItem::Card(card) => (
+                input(&card.holder, false, cx),
+                input(&card.number, false, cx),
+                input(&card.expiry, false, cx),
+                input(&card.code, true, cx),
+                input(&card.pin, true, cx),
+            ),
+            _ => (
+                input("", false, cx),
+                input("", false, cx),
+                input("", false, cx),
+                input("", false, cx),
+                input("", false, cx),
+            ),
+        };
+        let notes = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(4, 14)
+                .default_value(start.notes().to_string())
+        });
+        title.update(cx, |input, cx| input.focus(window, cx));
+        Self {
+            entry,
+            start,
+            title,
+            username,
+            password,
+            urls,
+            totp,
+            holder,
+            number,
+            expiry,
+            code,
+            pin,
+            notes,
+            generator: None,
+            error: None,
+            busy: false,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// The save didn't go through: say why, and let it be tried again.
+    pub fn fail(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.busy = false;
+        self.error = Some(message.into());
+        cx.notify();
+    }
+
+    fn totp_wrong(&self, cx: &App) -> bool {
+        let totp = text(&self.totp, cx);
+        self.start.kind() == Kind::Login && !totp.trim().is_empty() && parse_totp(&totp).is_none()
+    }
+
+    /// The item as the form has it now.
+    fn item(&self, cx: &App) -> Result<VaultItem, SharedString> {
+        let title = text(&self.title, cx).trim().to_string();
+        if title.is_empty() {
+            return Err(t("Give it a title.", "Geef het een titel.").into());
+        }
+        if self.totp_wrong(cx) {
+            return Err(t("This isn't a two-factor secret.", "Dit is geen tweestapsgeheim.").into());
+        }
+        let notes = self.notes.read(cx).value().to_string();
+        let mut item = self.start.clone();
+        match &mut item {
+            VaultItem::Login(login) => {
+                let password = text(&self.password, cx);
+                // The password that was replaced stays with the item, so a mistaken change can be undone.
+                if self.entry.is_some() && !login.password.is_empty() && login.password != password {
+                    let replaced = std::mem::take(&mut login.password);
+                    login.history.insert(
+                        0,
+                        PastPassword {
+                            password: replaced,
+                            until: vault::now_iso(),
+                        },
+                    );
+                    login.history.truncate(MAX_HISTORY);
+                }
+                login.password.zeroize();
+                login.password = password;
+                login.title = title;
+                login.notes = notes;
+                login.username = text(&self.username, cx);
+                login.urls = self
+                    .urls
+                    .iter()
+                    .map(|url| text(url, cx).trim().to_string())
+                    .filter(|url| !url.is_empty())
+                    .collect();
+                login.totp = text(&self.totp, cx).trim().to_string();
+            }
+            VaultItem::Note(note) => {
+                note.title = title;
+                note.notes = notes;
+            }
+            VaultItem::Card(card) => {
+                card.title = title;
+                card.notes = notes;
+                card.holder = text(&self.holder, cx);
+                card.number = text(&self.number, cx);
+                card.expiry = text(&self.expiry, cx);
+                card.code = text(&self.code, cx);
+                card.pin = text(&self.pin, cx);
+            }
+        }
+        if !item.within_limits() {
+            return Err(vault::Error::TooLong.to_string().into());
+        }
+        Ok(item)
+    }
+
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        match self.item(cx) {
+            Ok(item) => {
+                self.busy = true;
+                self.error = None;
+                cx.emit(EditorEvent::Save(Box::new(item)));
+            }
+            Err(message) => self.error = Some(message),
+        }
+        cx.notify();
+    }
+
+    fn add_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.urls.len() >= MAX_URLS {
+            return;
+        }
+        let input = cx.new(|cx| InputState::new(window, cx));
+        self._subscriptions
+            .push(cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.submit(cx)
+                }
+            }));
+        input.update(cx, |input, cx| input.focus(window, cx));
+        self.urls.push(input);
+        cx.notify();
+    }
+
+    fn remove_url(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.urls.len() && self.urls.len() > 1 {
+            self.urls.remove(index);
+            cx.notify();
+        }
+    }
+
+    // The generator.
+
+    pub(super) fn toggle_generator(&mut self, cx: &mut Context<Self>) {
+        if self.generator.take().is_none() {
+            let options = stored_options();
+            let length = cx.new(|_| {
+                SliderState::new()
+                    .min(8.)
+                    .max(64.)
+                    .step(1.)
+                    .default_value(options.length as f32)
+            });
+            let subscription = cx.subscribe(&length, |this, _, event: &SliderEvent, cx| {
+                if let SliderEvent::Change(value) = event {
+                    let length = value.start().round() as usize;
+                    this.generate(|options| options.length = length.clamp(8, 64), cx);
+                }
+            });
+            self.generator = Some(Generator {
+                options,
+                password: generate_password(&options).unwrap_or_default(),
+                length,
+                _length: subscription,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Changes the choices and makes a password with them. One kind of character always stays on.
+    fn generate(&mut self, change: impl FnOnce(&mut GeneratorOptions), cx: &mut Context<Self>) {
+        let Some(generator) = &mut self.generator else { return };
+        let mut next = generator.options;
+        change(&mut next);
+        if let Some(password) = generate_password(&next) {
+            generator.options = next;
+            generator.password = password;
+            store_options(&next);
+        }
+        cx.notify();
+    }
+
+    fn use_generated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(generator) = self.generator.take() else { return };
+        self.password.update(cx, |input, cx| {
+            input.set_value(generator.password.to_string(), window, cx);
+            // Shown, so what will be saved can be seen.
+            input.set_masked(false, window, cx);
+        });
+        self.error = None;
+        cx.notify();
+    }
+
+    fn render_generator(&self, generator: &Generator, cx: &mut Context<Self>) -> Div {
+        let options = generator.options;
+        let kind = |id: &'static str, label: &'static str, on: bool, flip: fn(&mut GeneratorOptions)| {
+            div()
+                .id(id)
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .h(px(28.))
+                .rounded(theme::RADIUS_SM)
+                .border_1()
+                .text_size(px(12.5))
+                .cursor_pointer()
+                .map(|el| {
+                    if on {
+                        el.border_color(theme::mix(theme::primary_mark(), 40.))
+                            .bg(theme::mix(theme::primary_mark(), 10.))
+                            .text_color(theme::foreground())
+                    } else {
+                        el.border_color(theme::border())
+                            .text_color(theme::muted())
+                            .hover(|el| el.bg(theme::muted_bg()))
+                    }
+                })
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.generate(flip, cx)))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(12.))
+            .rounded(theme::RADIUS)
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::card())
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(
+                        // Letter by letter, so a long one wraps and digits and signs stand out.
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h(px(28.))
+                            .items_center()
+                            .font_family(theme::MONO)
+                            .text_size(px(14.))
+                            .children(generator.password.chars().map(|c| {
+                                div()
+                                    .text_color(if c.is_ascii_digit() {
+                                        theme::primary_mark()
+                                    } else if !c.is_ascii_alphanumeric() {
+                                        theme::danger()
+                                    } else {
+                                        theme::foreground()
+                                    })
+                                    .child(c.to_string())
+                            })),
+                    )
+                    .child(
+                        ui::icon_button("generate-again", "refresh")
+                            .tooltip(ui::tip(t("Another", "Andere")))
+                            .on_click(cx.listener(|this, _, _, cx| this.generate(|_| {}, cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .text_size(px(12.5))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::muted())
+                            .child(t("Length", "Lengte")),
+                    )
+                    .child(div().flex_1().child(Slider::new(&generator.length)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(20.))
+                            .text_right()
+                            .child(options.length.to_string()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(kind("kind-lower", "a–z", options.lower, |options| {
+                        options.lower = !options.lower
+                    }))
+                    .child(kind("kind-upper", "A–Z", options.upper, |options| {
+                        options.upper = !options.upper
+                    }))
+                    .child(kind("kind-digits", "0–9", options.digits, |options| {
+                        options.digits = !options.digits
+                    }))
+                    .child(kind("kind-symbols", "!@#", options.symbols, |options| {
+                        options.symbols = !options.symbols
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .text_size(px(12.5))
+                    .child(t("No look-alikes (0 O 1 l)", "Geen lijkende tekens (0 O 1 l)"))
+                    .child(
+                        Switch::new("no-lookalikes")
+                            .checked(options.no_lookalikes)
+                            .on_click(cx.listener(|this, on: &bool, _, cx| {
+                                let on = *on;
+                                this.generate(move |options| options.no_lookalikes = on, cx)
+                            })),
+                    ),
+            )
+            .child(
+                ui::button(
+                    "use-generated",
+                    t("Use this password", "Dit wachtwoord gebruiken"),
+                    Variant::Primary,
+                )
+                .w_full()
+                .on_click(cx.listener(|this, _, window, cx| this.use_generated(window, cx))),
+            )
+    }
+
+    fn render_login(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut fields = vec![
+            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
+            ui::vault_field(
+                t("Password", "Wachtwoord"),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(ui::secret_field(&self.password, window, cx))
+                    .child(
+                        ui::icon_button("generate-password", "magic-wand-01")
+                            .tooltip(ui::tip(t("Generate password", "Wachtwoord genereren")))
+                            .when(self.generator.is_some(), |el| el.bg(theme::muted_bg()))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_generator(cx))),
+                    ),
+            )
+            .into_any_element(),
+        ];
+        if let Some(generator) = &self.generator {
+            fields.push(self.render_generator(generator, cx).into_any_element());
+        }
+        let removable = self.urls.len() > 1;
+        fields.push(
+            ui::vault_field(
+                t("Website", "Website"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .children(self.urls.iter().enumerate().map(|(index, url)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(ui::field(url, window, cx))
+                            .when(removable, |el| {
+                                el.child(
+                                    ui::icon_button(("remove-url", index), "cancel-01")
+                                        .tooltip(ui::tip(t("Remove", "Weghalen")))
+                                        .on_click(cx.listener(move |this, _, _, cx| this.remove_url(index, cx))),
+                                )
+                            })
+                    }))
+                    .when(self.urls.len() < MAX_URLS, |el| {
+                        el.child(
+                            div().flex().child(
+                                ui::link("add-url", Some("add-01"), t("Add website", "Website toevoegen"))
+                                    .ml(px(-6.))
+                                    .on_click(cx.listener(|this, _, window, cx| this.add_url(window, cx))),
+                            ),
+                        )
+                    }),
+            )
+            .into_any_element(),
+        );
+        fields.push(
+            ui::vault_field(
+                t("Two-factor secret", "Tweestapsgeheim"),
+                ui::mono_field(&self.totp, window, cx),
+            )
+            .child(if self.totp_wrong(cx) {
+                ui::error(t("This isn't a two-factor secret.", "Dit is geen tweestapsgeheim."))
+            } else {
+                ui::hint(t(
+                    "The secret key or otpauth:// address the site shows when you turn on two-factor.",
+                    "De geheime sleutel of het otpauth://-adres dat de site toont als je tweestapsverificatie aanzet.",
+                ))
+            })
+            .into_any_element(),
+        );
+        fields
+    }
+
+    fn render_card(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        vec![
+            ui::vault_field(t("Cardholder", "Kaarthouder"), ui::field(&self.holder, window, cx)).into_any_element(),
+            ui::vault_field(
+                t("Card number", "Kaartnummer"),
+                ui::mono_field(&self.number, window, cx),
+            )
+            .into_any_element(),
+            div()
+                .flex()
+                .gap(px(12.))
+                .child(ui::vault_field(t("Expires", "Geldig tot"), ui::mono_field(&self.expiry, window, cx)).flex_1())
+                .child(
+                    ui::vault_field(
+                        t("Security code", "Beveiligingscode"),
+                        ui::secret_field(&self.code, window, cx),
+                    )
+                    .flex_1(),
+                )
+                .into_any_element(),
+            ui::vault_field(t("PIN", "Pincode"), ui::secret_field(&self.pin, window, cx)).into_any_element(),
+        ]
+    }
+}
+
+impl Render for ItemEditor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let heading = match (self.entry.is_some(), self.start.kind()) {
+            (true, _) => t("Edit", "Bewerken"),
+            (false, Kind::Login) => t("New login", "Nieuwe login"),
+            (false, Kind::Note) => t("New secure note", "Nieuwe veilige notitie"),
+            (false, Kind::Card) => t("New card", "Nieuwe kaart"),
+        };
+        let fields = match self.start.kind() {
+            Kind::Login => self.render_login(window, cx),
+            Kind::Card => self.render_card(window, cx),
+            Kind::Note => Vec::new(),
+        };
+        let save = ui::button("save", t("Save", "Opslaan"), Variant::Primary);
+        div().id("editor").size_full().overflow_y_scroll().child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .w_full()
+                .max_w(px(560.))
+                .mx_auto()
+                .px(px(32.))
+                .pt(px(28.))
+                .pb(px(40.))
+                .child(
+                    div()
+                        .text_size(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(heading),
+                )
+                .child(ui::vault_field(t("Title", "Titel"), ui::field(&self.title, window, cx)))
+                .children(fields)
+                .child(ui::vault_field(
+                    t("Notes", "Notities"),
+                    ui::area(&self.notes, window, cx),
+                ))
+                .children(self.error.clone().map(ui::error))
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(8.))
+                        .pt(px(4.))
+                        .child(
+                            ui::button("cancel", t("Cancel", "Annuleren"), Variant::Ghost)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Cancel))),
+                        )
+                        .child(if self.busy {
+                            ui::disabled(save.child(ui::spinner()))
+                        } else {
+                            save.on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
+                        }),
+                ),
+        )
+    }
+}

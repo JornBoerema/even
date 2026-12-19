@@ -1,0 +1,89 @@
+{
+  "userId": "wXb3kQ9mZr2LpT7vN5cY8dJf",
+  "password": "correct horse café ﬁn 🔑",
+  "passwordLock": {
+    "kdf": {
+      "alg": "argon2id",
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "salt": "6a07pGisi6fHlG6R72VzKA=="
+    },
+    "authKey": "AVkgWLzs+R/q1y08FIPYGbb0sfGGG7vbAF2cm7UdfiA=",
+    "wrappedAccountKey": "AbeOhRWUrujYCkbqUqDPwcQchPf0GPkZiN2/km6G96WdLqGI4+ySCB1fR6wH3VCnearGmpHmfI9PjkSSaJaSEQgir7h2HUNm1A=="
+  },
+  "recoveryLock": {
+    "authKey": "S4bK4v26zwGr4DBewhBV8dbCIQvr+T34erL8UOxiV04=",
+    "wrappedAccountKey": "AfqRACDNOg2i4DNltZouo8rcJVGiLmm8itaSy8uMXw39EBFnwapJyKxrCxYh3tg+btktqoDMOu+g4B76bEzjvn5jBUIVLq/Z0Q==",
+    "wrappedRecoveryKey": "AYBHkWHF3a28bzJ611FYndSMw83T0lPT0JtZ2cgQvJjUQUTjTv0QvCFlYJTNNmXupUXwjG/4/xrZaSBor8z+WQ=="
+  },
+  "publicKey": "tS6mlN35/qPX273cZ9IvfiXa4dyCZEX9l6x+Fgi9EVg=",
+  "wrappedPrivateKey": "AfB4oJrEpNVr3rsWlLRWzXnQ89izQfkzlUjgWLj9PtcLRm5/5eFuJNaKCaQe/MsA1/uhMEk1TWkG17cVtezehkU+L7Ne0tdD4g==",
+  "recoveryKey": "V5MX-CA8W-TJ59-2SBM-CXWZ-PTMB-S41V-Y5ZS-6Y2V-5T3F",
+  "accountKey": "jzHg3vTKvnRpR9ywg5vH+VLbwhdG2euoldhhXaNetlA=",
+  "vaultId": "8034c0ff-3cce-40df-841d-7d90dcb13bcb",
+  "wrappedVaultKey": "AUm0OWkeWTLNvJOzbVV61TgpweGZaocgZBSD0e9KVq5Gg2bMTdsMUGSrA55fpieHaqfc1uFrVMbWTEAFica9tXbq/YezWJlkpQ==",
+  "vaultKey": "lPEm2Ekb0uuU9ooyZSdTvF7jaDBWoEmNwOJEromRcDA=",
+  "items": [
+    {
+      "id": "88e351c4-84fb-4b48-8a91-5a2bf343b350",
+      "revision": 1,
+      "sealed": "AfHotSnNRrULW2/sEQTwfJdbMrMN3lAXwV4xNZp7fxbQLC7723La6MW8fmS5kO/Uz7XfYtk3YIGjdGBMcGBnMAeu9jdGiQIMEEf3hrMHTXrnKY+2oQ7tqmTL7QOZwqsZ8AiK/lodUUEPT68VIB7y8mD3oTN9NdHPEZianp3ig8adCrLHZqQP4QNrVU133tAhxamhHliG9Nv7adj6GrKyOhhIlFdVEQrcZhv4sk1cc0iQ5h9CQo6ZH8/ckqCf0wjMh3LXFSSLrkAZqzcm+hO0r6yODaPBggJSBVifaaunbvhg7fsnCGpyAVgle8W9PtlaLTwQQjLV1NBxVW3fcjMefdkY9j2xVCEeZ9ICAUuspoNKJfmtnwjoSZMTWz/DML7EyOR1bqsx5bJc+cd8HERkdS0iOMu7qGJ+jZoUkZBFhEp0LtXHhc58Crj7eN+DT7HbOf6pswcshbHTFCBeLbboG0yfBH/9k+5ixXGUsDk5uIyGMULw/yjBz83co5gp+JGTl/J21E02roc1vkQMZ9GhCBeO36JA7H8zrP4cigPmZorU/X0xL7oOR5DmTWCcwQ2IHhiV6wq6GQSj1iSREQPNXxS6hmKHmVfSJcuf676H0axLtA8ffjosYWbFeX+gpqRkrxUV/C/mDaTnCiFT5tRpnsXOps8vnqYUkY5ANuzF9PL/y++xIYC5jpx+0aWyHwTTIEVLUhUahgWEjn0iKuuiToSKTRmyRF2FKw==",
+      "item": {
+        "type": "login",
+        "title": "GitHub 👍",
+        "notes": "Line one\nLine two",
+        "fields": [
+          {
+            "label": "Herstelcode",
+            "value": "1234-5678",
+            "hidden": true
+          }
+        ],
+        "favorite": true,
+        "username": "sam@example.nl",
+        "password": "s3cret-påsswörd \"quoted\" \\ end",
+        "urls": [
+          "https://github.com/login",
+          "github.com"
+        ],
+        "totp": "otpauth://totp/GitHub:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
+        "history": [
+          {
+            "password": "the one before",
+            "until": "2026-12-01T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b15b995c-ea92-4939-888c-576c8d37a1e2",
+      "revision": 2,
+      "sealed": "AZBLocegAPafmnWTebQFwrH3STgRNENY+kGpo2P7HsA7dAdAkfv1bsPUKDPZsFrzFC7GirQwY5Ien4Axs+pu9EwUz9+zsJskp/lEIOWtLdtqe4JdU1ojdyUCaUr2nAwVROHKRrZ6/JN/pcAhlMdST4fvvEWvAaKRYqTgkevcOG0PU86gPaH8z9/tAdhb4RahgeG+GFNfiJFSWUdj8zQsbx7FZRLFUXhPDcx1F3zCOPuD1Q8NWXw58dnoHRO5qEOOMHrpp6r4pnnz7SFN2oedenXWlgx3MCsLgKfWs66DvTirK08wxEYvnQjglG6HMcb0WEp/Zfz9J10wcINXHE1HZdg0pGEnZYtgxm6mWhE2fUTpD2qK/ZvmkP7TJi+vgcgIbzwdzLJrYUYqUNfrhmAoPhcXhcz43q/lByNwPsWFlmebYACjP3EWsCP25JmusTgSs/yEY1BjKyy5BPV4ZNP7miazP0riY6G3UjFNyUCPzBXk6hgqZOPIhnsPK/bXb8RsRubiXRelNblwogV9G7y5BKzV+lT49BIVm9yOKNgFlLJx3yfwGBTZVcB2KSD4igTjnvHh4SB8akLR5fSrjjkZVR9iJPGvEZUwg/u1TEhIwUPB5+AAfnUVJq+mQZF1cyLU/fiko2a91DS+mB3XB18i3YkxfQDKoJ0Lm1ctQHe7UwnHtYrjZ2ETs/6CC0QYlpJgWV5il8RAa/i3XqzH/g3sCexJIFEyQCt0uAFvMXNv6eUxoAbdMTZ0KIaZpesXdgl99rHsbv5gGMA1klYg6LlwMKhKsOVnqzTZR9N/bkmtIKiDAPo7aH0pz9ksQa1Db49IAJZs7g0mWhalOhJQBr7xQGZgVJL2LCmLtvTSpZLiG/AbGNBc/Mj2L4yM89QwvpKzGuPcxqhkAym+QN0upWGgp/+QQPOV8CAZsnZlX2sl4pzTQ2b4XwoDnSWm5z+XuCok10TmxJMVPkl8WqiK8mU29Uq4QoGJL+qK4Uuw+dawpk2uSfxfu8AjvWRONv1ExJkvg2SR20WigGhpNy5dB9LNlOBPg0uZvI/ZKd7XQlAaguToEW9Wb/AApzor37XIdCfjGc1gfAVvT16gDO+PNs2fHEVlbtGOYrTfE7Axvv7ozv2u8QmyMml+KTZ5/5m0JSvzK6pxlfj6RvNYfBgVG9RLvgeia7SfsxmhE432kJ/BzA1mhe0uZQF02ATnVEMuP2+fhDFAWCMEdP/zM15bxq9FCnADhN1HTSAZW/5L9wvIN5zhXENG2nemCik9amgUd3oi7J0NVg8m5c+uqIfAWI4ulsh5Fn7Np3jQoYRDI9DiKahC2cPKB5bC/AEKe/I/rfkP1I2Nph+WdwiLqKkAcqthv3kv0l8BHpmTijVwYBX8aUBPjwhMSUF8s3WxeO1n9TCDyVpQOewgNpVq",
+      "item": {
+        "type": "note",
+        "title": "Wifi thuis",
+        "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "fields": [],
+        "favorite": false
+      }
+    },
+    {
+      "id": "1bdc535d-028e-4019-9f12-17d6b636b8bf",
+      "revision": 3,
+      "sealed": "ASRHd1zSKponulXrmMjaM9b/Syrj1iPIrYEP3zMpWhNe/gRRtC0vMhMoa/rVDKS8q9PUEvnfToRrvzE+ZpatyT4Gtk3MjEiVEPuI2cO2hHNCumR3QWHe+VjeLemccRxLwuJC1Y03j95L7Ng62LgNXSVm2C+uGyUxK1EIVHZXSX9gLD9IApqPSwBd3d3XQQsMADeUwbHod/D+kSPies1kxveIqq76U3/3pAmI08RSt9PshvjITtaxGr6jjyVr2rHJwPaScAo9MNeMoEuqe+TaeEU+toFwF6sgpzsXl6Yq+2cB9k/78WdCfg3UTQNc+0rMMxLjRq3LZRrhpumow3kn5s4YaCCs/V8Qo/HyBjbC/Y2RQXbZmgaU8OEMzAHvNQqYHjFYs4AYbxuz",
+      "item": {
+        "type": "card",
+        "title": "Bankpas",
+        "notes": "",
+        "fields": [],
+        "favorite": false,
+        "holder": "S. de Vries",
+        "number": "4111 1111 1111 1111",
+        "expiry": "12/29",
+        "code": "123",
+        "pin": "0000"
+      }
+    }
+  ]
+}

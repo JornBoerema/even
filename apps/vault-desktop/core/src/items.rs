@@ -1,0 +1,341 @@
+//! What a vault holds. An item is sealed whole: its title and web addresses
+//! too, so the API can't tell which sites someone has accounts on. The API
+//! sees an id, a revision, times, and a length rounded up to a block.
+//!
+//! The shape and its limits are those of packages/vault-core/src/items.ts: an
+//! item saved here must open on the web, and the web refuses what is over a limit.
+
+use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+
+use crate::bytes::js_length;
+use crate::seal::{open, seal, SealError, KEY_LENGTH};
+
+/// A field of the person's own making.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Field {
+    pub label: String,
+    pub value: String,
+    /// Shown as dots until asked for.
+    pub hidden: bool,
+}
+
+/// An earlier password of a login, and until when it was the password.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct PastPassword {
+    pub password: String,
+    pub until: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Login {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub urls: Vec<String>,
+    /// An otpauth:// address or a bare base32 secret.
+    #[serde(default)]
+    pub totp: String,
+    /// Earlier passwords, newest first, so a mistaken change can be undone.
+    #[serde(default)]
+    pub history: Vec<PastPassword>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Note {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Card {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub holder: String,
+    #[serde(default)]
+    pub number: String,
+    #[serde(default)]
+    pub expiry: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub pin: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Login,
+    Note,
+    Card,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum VaultItem {
+    Login(Login),
+    Note(Note),
+    Card(Card),
+}
+
+impl VaultItem {
+    /// An empty item of a kind, to fill in.
+    pub fn blank(kind: Kind) -> Self {
+        match kind {
+            Kind::Login => VaultItem::Login(Login::default()),
+            Kind::Note => VaultItem::Note(Note::default()),
+            Kind::Card => VaultItem::Card(Card::default()),
+        }
+    }
+
+    pub fn kind(&self) -> Kind {
+        match self {
+            VaultItem::Login(_) => Kind::Login,
+            VaultItem::Note(_) => Kind::Note,
+            VaultItem::Card(_) => Kind::Card,
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        match self {
+            VaultItem::Login(item) => &item.title,
+            VaultItem::Note(item) => &item.title,
+            VaultItem::Card(item) => &item.title,
+        }
+    }
+
+    pub fn notes(&self) -> &str {
+        match self {
+            VaultItem::Login(item) => &item.notes,
+            VaultItem::Note(item) => &item.notes,
+            VaultItem::Card(item) => &item.notes,
+        }
+    }
+
+    pub fn fields(&self) -> &[Field] {
+        match self {
+            VaultItem::Login(item) => &item.fields,
+            VaultItem::Note(item) => &item.fields,
+            VaultItem::Card(item) => &item.fields,
+        }
+    }
+
+    pub fn favorite(&self) -> bool {
+        match self {
+            VaultItem::Login(item) => item.favorite,
+            VaultItem::Note(item) => item.favorite,
+            VaultItem::Card(item) => item.favorite,
+        }
+    }
+
+    pub fn set_favorite(&mut self, favorite: bool) {
+        match self {
+            VaultItem::Login(item) => item.favorite = favorite,
+            VaultItem::Note(item) => item.favorite = favorite,
+            VaultItem::Card(item) => item.favorite = favorite,
+        }
+    }
+
+    /// Whether the item keeps to the limits the web and the API hold it to.
+    pub fn within_limits(&self) -> bool {
+        let text = |value: &str, max: usize| js_length(value) <= max;
+        let base = text(self.title(), 500)
+            && text(self.notes(), 100_000)
+            && self.fields().len() <= 100
+            && self
+                .fields()
+                .iter()
+                .all(|field| text(&field.label, 200) && text(&field.value, 10_000));
+        base && match self {
+            VaultItem::Login(item) => {
+                text(&item.username, 1000)
+                    && text(&item.password, 10_000)
+                    && item.urls.len() <= 50
+                    && item.urls.iter().all(|url| text(url, 2000))
+                    && text(&item.totp, 2000)
+                    && item.history.len() <= 20
+                    && item.history.iter().all(|past| text(&past.password, 10_000))
+            }
+            VaultItem::Note(_) => true,
+            VaultItem::Card(item) => {
+                text(&item.holder, 500)
+                    && text(&item.number, 100)
+                    && text(&item.expiry, 20)
+                    && text(&item.code, 20)
+                    && text(&item.pin, 20)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemError {
+    /// The wrong key, the wrong place, or the value was changed.
+    Seal,
+    /// Opened, but not an item this app knows: made by a newer version, or over a limit.
+    Shape,
+}
+
+impl From<SealError> for ItemError {
+    fn from(_: SealError) -> Self {
+        ItemError::Seal
+    }
+}
+
+impl std::fmt::Display for ItemError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ItemError::Seal => "Could not open sealed value",
+            ItemError::Shape => "Not an item this app can read",
+        })
+    }
+}
+
+impl std::error::Error for ItemError {}
+
+const BLOCK: usize = 256;
+
+/// The revision is part of the seal: an older copy of an item can't pass for a newer one.
+fn context(vault_id: &str, item_id: &str, revision: u32) -> String {
+    format!("item/{vault_id}/{item_id}/{revision}")
+}
+
+pub fn seal_item(
+    vault_key: &[u8; KEY_LENGTH],
+    vault_id: &str,
+    item_id: &str,
+    revision: u32,
+    item: &VaultItem,
+) -> Result<String, ItemError> {
+    if !item.within_limits() {
+        return Err(ItemError::Shape);
+    }
+    let mut padded = Zeroizing::new(serde_json::to_vec(item).map_err(|_| ItemError::Shape)?);
+    // Trailing spaces up to the next block: hides the exact length, and JSON ignores them.
+    let length = (padded.len() + 1).div_ceil(BLOCK) * BLOCK;
+    padded.resize(length, 0x20);
+    Ok(seal(vault_key, &padded, &context(vault_id, item_id, revision)))
+}
+
+pub fn open_item(
+    vault_key: &[u8; KEY_LENGTH],
+    vault_id: &str,
+    item_id: &str,
+    revision: u32,
+    sealed: &str,
+) -> Result<VaultItem, ItemError> {
+    let json = open(vault_key, sealed, &context(vault_id, item_id, revision))?;
+    let item: VaultItem = serde_json::from_slice(&json).map_err(|_| ItemError::Shape)?;
+    if item.within_limits() {
+        Ok(item)
+    } else {
+        Err(ItemError::Shape)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bytes::from_base64;
+
+    fn login() -> VaultItem {
+        // Filled in after making it: a type that wipes itself can't be built from parts of another.
+        let mut login = Login::default();
+        login.title = "GitHub".into();
+        login.username = "sam".into();
+        login.password = "s3cret-påsswörd".into();
+        login.urls = vec!["https://github.com".into()];
+        VaultItem::Login(login)
+    }
+
+    #[test]
+    fn opens_an_item_only_where_and_as_it_was_sealed() {
+        let sealed = seal_item(&[3; 32], "vault-1", "item-1", 1, &login()).unwrap();
+        assert_eq!(open_item(&[3; 32], "vault-1", "item-1", 1, &sealed).unwrap(), login());
+        assert_eq!(
+            open_item(&[3; 32], "vault-1", "item-2", 1, &sealed),
+            Err(ItemError::Seal)
+        );
+        assert_eq!(
+            open_item(&[3; 32], "vault-2", "item-1", 1, &sealed),
+            Err(ItemError::Seal)
+        );
+        // An old revision handed back as the newest.
+        assert_eq!(
+            open_item(&[3; 32], "vault-1", "item-1", 2, &sealed),
+            Err(ItemError::Seal)
+        );
+    }
+
+    #[test]
+    fn hides_the_title_the_address_and_the_exact_length() {
+        let short = from_base64(&seal_item(&[3; 32], "v", "i", 1, &login()).unwrap()).unwrap();
+        let mut longer = login();
+        if let VaultItem::Login(item) = &mut longer {
+            item.password = "x".repeat(60);
+        }
+        let longer = from_base64(&seal_item(&[3; 32], "v", "i", 1, &longer).unwrap()).unwrap();
+        assert_eq!(short.len(), longer.len());
+        assert!(!short.windows(6).any(|window| window == b"github"));
+    }
+
+    #[test]
+    fn writes_the_shape_the_web_reads() {
+        let json: serde_json::Value = serde_json::to_value(login()).unwrap();
+        assert_eq!(json["type"], "login");
+        assert_eq!(json["urls"][0], "https://github.com");
+        assert_eq!(json["history"], serde_json::json!([]));
+        let card: serde_json::Value = serde_json::to_value(VaultItem::blank(Kind::Card)).unwrap();
+        assert_eq!(card["type"], "card");
+        assert!(card.get("username").is_none());
+    }
+
+    #[test]
+    fn reads_an_item_with_parts_left_out_and_refuses_what_it_does_not_know() {
+        let read = |json: &str| serde_json::from_str::<VaultItem>(json);
+        let mut note = Note::default();
+        note.title = "x".into();
+        assert_eq!(read(r#"{"type":"note","title":"x"}"#).unwrap(), VaultItem::Note(note));
+        assert!(read(r#"{"type":"passkey","title":"x"}"#).is_err());
+        assert!(read(r#"{"type":"note"}"#).is_err());
+        assert!(read(r#"{"type":"login","title":7}"#).is_err());
+    }
+
+    #[test]
+    fn keeps_to_the_limits_of_the_web() {
+        let mut item = login();
+        if let VaultItem::Login(login) = &mut item {
+            login.title = "x".repeat(501);
+        }
+        assert_eq!(seal_item(&[3; 32], "v", "i", 1, &item), Err(ItemError::Shape));
+        // An emoji counts for two, as JavaScript counts it.
+        let mut item = login();
+        if let VaultItem::Login(login) = &mut item {
+            login.title = "👍".repeat(250);
+        }
+        assert!(item.within_limits());
+        if let VaultItem::Login(login) = &mut item {
+            login.title.push('x');
+        }
+        assert!(!item.within_limits());
+    }
+}

@@ -20,6 +20,9 @@
     "dev:capture": "pnpm --filter @even/capture-desktop app",
     "dev:capture:native": "node apps/capture-desktop/native/scripts/dev.mjs",
     "bundle:capture:native": "sh apps/capture-desktop/native/scripts/bundle.sh",
+    "dev:inloggen": "cargo run --manifest-path apps/vault-desktop/Cargo.toml",
+    "test:inloggen": "cargo test --workspace --manifest-path apps/vault-desktop/Cargo.toml",
+    "bundle:inloggen": "sh apps/vault-desktop/scripts/bundle.sh",
     "dev:desktop": "turbo dev app --filter=@even/api --filter=@even/app-web --filter=@even/desktop"
   },
   "devDependencies": {

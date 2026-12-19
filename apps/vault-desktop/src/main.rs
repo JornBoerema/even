@@ -1,0 +1,47 @@
+//! Even inloggen: the password manager, as a desktop app of its own, drawn
+//! by GPUI. It keeps the vault the web app made (apps/vault-web) and talks to
+//! the same API (/api/vault): everything is sealed on this device with keys
+//! from the master password (core/), and the API only ever holds ciphertext.
+
+mod api;
+mod assets;
+mod auth;
+mod clipboard;
+#[cfg(test)]
+mod fake_api;
+mod gate;
+mod i18n;
+mod prefs;
+mod shell;
+mod theme;
+mod ui;
+mod vault;
+mod vault_view;
+mod window;
+
+use gpui_kit::*;
+
+use crate::shell::Shell;
+
+fn main() {
+    let app = gpui_kit::application().with_assets(assets::Assets);
+    // The Dock icon brings the window back.
+    app.on_reopen(|cx| cx.activate(true));
+    app.run(|cx| {
+        gpui_kit::init(cx);
+        assets::load_fonts(cx);
+        theme::apply(cx);
+        shell::bind_keys(cx);
+        window::init(cx);
+        let options = window::options(cx);
+        gpui_kit::open_window(options, cx, |window, cx| {
+            window::keep_running_when_closed(window, cx);
+            cx.new(|cx| Shell::new(window, cx))
+        })
+        .expect("could not open the window");
+        // A run that only checks the look stays behind what the person is doing.
+        if std::env::var_os("EVEN_BACKGROUND").is_none() {
+            cx.activate(true);
+        }
+    });
+}

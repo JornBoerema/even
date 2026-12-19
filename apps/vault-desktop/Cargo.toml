@@ -1,0 +1,51 @@
+[workspace]
+members = ["core"]
+
+[package]
+name = "even-inloggen"
+version = "0.1.0"
+description = "Even inloggen: the password manager, a desktop app of its own in Rust with GPUI."
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "even-inloggen"
+path = "src/main.rs"
+
+[dependencies]
+even-vault-core = { path = "core" }
+gpui-kit = "0.9.1"
+anyhow = "1"
+base64 = "0.22"
+# When an item was changed, in the person's own time zone.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+getrandom = "0.4"
+ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+dirs = "6"
+# The icons and fonts under assets/, built into the binary.
+rust-embed = { version = "8", features = ["include-exclude"] }
+# The computer's language, until the person picks one.
+sys-locale = "0.3"
+
+# The window buttons' strip and the concealed clipboard (src/window.rs, src/clipboard.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+# Shows the folder a recovery key was saved in; on a Mac, Finder does (src/gate.rs).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+open = "5"
+
+# The key derivation is slow on purpose; unoptimised it takes most of a minute.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

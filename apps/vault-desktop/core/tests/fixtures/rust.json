@@ -1,0 +1,89 @@
+{
+  "accountKey": "+YXZNdGqMdu5ObKWVVmNVJcWPs8lYAvsdFOTJgtv1XU=",
+  "items": [
+    {
+      "id": "0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81",
+      "item": {
+        "favorite": true,
+        "fields": [
+          {
+            "hidden": true,
+            "label": "Herstelcode",
+            "value": "1234-5678"
+          }
+        ],
+        "history": [
+          {
+            "password": "the one before",
+            "until": "2026-12-01T10:00:00.000Z"
+          }
+        ],
+        "notes": "Line one\nLine two",
+        "password": "s3cret-påsswörd \"quoted\" \\ end",
+        "title": "GitHub 👍",
+        "totp": "otpauth://totp/GitHub:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
+        "type": "login",
+        "urls": [
+          "https://github.com/login",
+          "github.com"
+        ],
+        "username": "sam@example.nl"
+      },
+      "revision": 1,
+      "sealed": "AfP2FEw7B5MNSmPX9w/MVhNNYinFMiWrZRwHZyz290ABCXYiD9cR2diHN73Ex7cnV2mzTIrSe6nZVjuofcAXdjnNxUvIwx/fuyg2Z6ONUKbkCWWKE0irvADaUyiuXkuBdgt5VEfRqlI+rlp77vZ7ftcCku3ALjj0MkOWDZvurVhWGFXl5Uwx05DHdRY9n42FWL3+Hrww2RWB0YgTim8O6G0lbL+UuhdtEGhatYDOHl9FmVJYCID/sBP/5RUUZ3ujSXZ4jabUMY48SA9iKlJPDv6u4r7to4cCOtMTqAAIdkFljps1uaWItYKXtYWOQZHYB1aEvhS5RkxJFWcx5Je3hyl8FCTbGiI362GvFk3b5misZBDcrx5SU5s7WufemfzAMdFrOJKofrwL2OCS31jLVT3e296C61RVsU4bz1qhtZeUsrIc9mIOUMoORRx4GI7GlVNU60rZd4vmKmQ27c1LjzeLc74cl/UC2YhYjbnjIPckQ+cwvLIaZal0vWSj94YZ4aQW0aMgqdmB8ZUXnmHcT/E5P9i8bJhTBCJo3QgTlZWgIEvsF9snrGBX7YUuZ7Q29fvsCkBMKCmeroIMbjYalGs9xzyLbiSMGFETMIpxrZ1MLqcdYt2ABBSovzmxVfj5f9ferYdpjcwqYwc1Oa5vMzVT0/ZZzQqgO1WE8NezKO6/SPwkZf5lZFTVA+EMgqNat14529819y0H3JfvqO9Zaaa/RYeF++35EQ=="
+    },
+    {
+      "id": "1c1b6e3f-7d68-4b52-9a4c-1d5e6f7a8b92",
+      "item": {
+        "favorite": false,
+        "fields": [],
+        "notes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "title": "Wifi thuis",
+        "type": "note"
+      },
+      "revision": 2,
+      "sealed": "AZateKdialU3FeFtbFdOwuQkbpkUp+n+FV+KmAY/uY3YmtQ9Kms3baqA1FFBm807wnM4q32iYFZ8OcV1rqIuASyA4cWq+wUKlJR6UTibiZgVjPC+8YDY2apRsXD+z0zqby1XvYKOVxcJafsttwaRkRGsygAwI4qisJdsdLBVymqzOzrcVGO1RyPRJO1AunkFDucEzADYTUmGDSHjf0laq1hPqZWbaXBMPQi6W3GlkpPqd7BJcgX+hCNmLG54fq9Vgm47jCUkMMKY0LzNdjzgfcGh39AIAGFSf1zDmwwajxbSCt9tKH5VfodWrrMz0OtQlBfN7qBaAiiJuIwtdZGMeGnQn0SfibFE07pH1v/kpvOeetPU8AW+WP2uvqnum4+dI/1DXZbrFP9J/Up0ohP4n6n1VVya20urAYjnRL4kkBtUGvqgOpZg4X0ecPCWpmcCaZJAa+r5f8fMevTL+Gd3pThZOceIk6mxlx46W5CuqE5srkwW3jFLUseW7P73h/GRaAKdBrcB1opbpY4hHF5EtkR8HlhdD7rxF7MZQpcGfC8jyirCrBeKWNn3thQIVxsM4AhcDTo0l+LRTi5uYybMzJWmDwuhd2OsjLQL5UTAlkHT2pIvwXMo66gDvkVM4KZYnYXyMdcMziSesBkChFADhZZX/nIZ/4zp1JRmxSryj52pRUNaqen2Lqdx5ZZn8LWBcHm4lQY9iBX4hW3euNG4wNo8TwBUZQY/dPesfMsf3v28/Xv0H7z1VWsNW6kTvicU9BQ7e5ZyWUwrnUo0nzC37TXAXeELPxqZ6aDDefpj5UK4/Y4ji8bT8b0ji3rt6wwiSM1KNIeSR+OHdoMBqZg/4JbMNR5UrvaMu6OJ5pBFqAGZa9W1kHAefs/0ywAwB01zg5OXWNhaAOcZFL+wYQQmew7xBp7YlS6/TPe7UdgYGeekfADdE4W6UxgT047dKIWNWsg8znWIaeLvAGZ5HhCKFuUmpyuoqd7R5U2C1M39o0zmXIiNDWKozanrVybfBbUFycgDo9BVCQAJU3o3OUIcSxlJ0uwzg/9H0En/GCfeiLr+M8LvFX+LP7Fs7mJDfwQurrnL7FTnV8o48VsDOQAKhcAdt1lMsGJ8/MzgY65wTIV0klnWVoh1pWFOd7ctLvTuemZxs6cXFpr1f6MLh24O9Fe43hLGecW8xRJLeC/dwke0X13mB0GDBQNSebjGWE7zB6OyGUhATm2tohbkpXp+wEfQ6YOE0Iy7KckJyms+GETDKWdL2A7bFUAwzIEUgImgfeU6J+daKOjoBHUCLpEcTrfv+FrXP+cTCF2+YDtfTgdh/iW4R9stAvJeiDSkp7TpNqJivAEo+kcPBbX+/ArJppmegDKAaGlvEd9nAF8Dv71YXhsy41h/VOmMu76hw86Ni47AwQ3G+YHO"
+    },
+    {
+      "id": "2d2c7f40-8e79-4c63-ab5d-2e6f7a8b9ca3",
+      "item": {
+        "code": "123",
+        "expiry": "12/29",
+        "favorite": false,
+        "fields": [],
+        "holder": "S. de Vries",
+        "notes": "",
+        "number": "4111 1111 1111 1111",
+        "pin": "0000",
+        "title": "Bankpas",
+        "type": "card"
+      },
+      "revision": 3,
+      "sealed": "AWJxmgSGh7rQtTvReB3IT+95bFP+6Q0l/VbM+VYC4tccok5f6D2Vx7fFPZvBvxR4/JbyyrAHH5zyEJKZni1BWgMK1PBCQEVHNsIRysFQzh4HFqfY59bhwJCrYI02BsqcZId55d0cc7QXohSmfOIcJ5IUR4k8weql3tKw4JGtpZUDWachuXPagpdJ5q2daNXMj0Kx31nXpNlM3lcojZsOnGUsHdcEL7H0P70BV1k4AtgXJe+HrotlvGCpi5L3ixHcJ4vTTjlWxMRKse3TR9UJbuQbUWZd8nEMbN+e2KNkshEqZyU9ydRn12JnEvzdW5NgoCB9A1uWso1ehC53EHxVboaRhvb9PKjepCpk3EX9YfQP9NY8QaJ5/0XadRdZP/mAZaifloaZPJ3C"
+    }
+  ],
+  "password": "correct horse café ﬁn 🔑",
+  "passwordLock": {
+    "authKey": "hOAKXjU/Uv8oSKcfBtx4nxazqI4oLaBILSXStAQMWAg=",
+    "kdf": {
+      "alg": "argon2id",
+      "m": 65536,
+      "p": 1,
+      "salt": "OsfEUvlH2aSm2uz1TyeeKg==",
+      "t": 3
+    },
+    "wrappedAccountKey": "Ace2mUOvCvglsysZd9q94dM2/1AqiBmj396kqC6Sg+h6uIuWmryBWcs5iGKccIn6YcSKA+SfEGCpywpF5qEnOfZEcV8hBuZQIg=="
+  },
+  "publicKey": "bG3Hgm4O6Q3VYwmOLe1LB1DjyWAhbhvJQsqdUK4XihQ=",
+  "recoveryKey": "8Z53-T654-154N-YQSE-7QWT-FTP0-TY1Y-5R3G-P6XB-EC2X",
+  "recoveryLock": {
+    "authKey": "8g3IhIJK8DEAW5dqRAGlWIjMbda//rTOiyrzQt4RQ04=",
+    "wrappedAccountKey": "AWngwi2PxkloBnckmj1AHN35cmVoxWHKUFkiDVsDWDj2hu4mvCwCTsfHmYlHzyOC1QhCbefoOh6bVd7m7hxlG431c3oCxJohrQ==",
+    "wrappedRecoveryKey": "AQBKWoAWNGripkoAWfST9eerjitdmncHSUM+/2gl1c/6Lb4N0c/CRRsxO2c/0bsdsiBGAez9m++O72z1zIOCGQ=="
+  },
+  "userId": "wXb3kQ9mZr2LpT7vN5cY8dJf",
+  "vaultId": "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
+  "vaultKey": "aWfPXgLKaG2fsWyR/r28lFwpO/Ax+/tJtYyn/EaS+KI=",
+  "wrappedPrivateKey": "AWb9+CSVk8/CWv6WnbBJgPU/XNbqvi+PrhLVX2VgECdSfIa9g7RSJWiBqwHAAl0Yejg0rOqOtxKLUDgSDuGfFYSq8cEOPLwj9g==",
+  "wrappedVaultKey": "AfjFGLV1c7UfsdZV67puRhL0nYV5ida6A7vfRxiDzL88Fb1SQU0esubvB4qpFWCCQJKJzDAFCtLJ4ux76f1Tl3E8ygBXpso+aA=="
+}

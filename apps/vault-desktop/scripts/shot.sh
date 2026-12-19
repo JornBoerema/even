@@ -1,0 +1,20 @@
+#!/bin/sh
+# Looks at the app without getting in the way: starts the debug build behind
+# every other window, waits, saves a picture of its window, and quits it.
+#   scripts/shot.sh out.png [seconds]
+# With made-up content and no API, pick the screen with EVEN_DEMO (signin,
+# waiting, loading, failed, setup, unlock, recover, open) and, for the open
+# vault, EVEN_DEMO_VIEW (item, edit, new, generator, bin, delete, security, renew, key, lock):
+#   EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
+# Needs `cargo build` first. Never click or type on the screen to test.
+set -e
+cd "$(dirname "$0")/.."
+OUT="$1"; WAIT="${2:-4}"
+BIN=target/winid
+[ "$BIN" -nt scripts/winid.swift ] || swiftc -O -o "$BIN" scripts/winid.swift
+EVEN_BACKGROUND=1 EVEN_DEMO="${EVEN_DEMO:-open}" ./target/debug/even-inloggen >/dev/null 2>&1 &
+PID=$!
+sleep "$WAIT"
+ID=$("$BIN" $PID)
+screencapture -x -o -l"$ID" "$OUT" || true
+kill $PID
