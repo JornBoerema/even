@@ -37,6 +37,7 @@ Even plannen, real today: Outlook, Google and iCloud calendars plus calendars ke
 - Outlook is open to everyone. Gmail is invite-only until Google's verification is done.
 - Even Pro: 25 euro per month or 240 euro per year, VAT included. 14 days free trial.
 - Even doen and Even noteren: free. Even chatten is not built yet and is not on the site.
+- Even inloggen, real today: a free password manager, an app of its own for macOS (no subscription, no organisations) with a browser extension for Chromium browsers, from /download. Encrypted on the computer; Even can't read it.
 - Organisations: members, invitations, one invoice per organisation, seats follow the members.
 - iPhone/iPad app exists on TestFlight only; the site does not offer it yet.
 - Site is plain HTML and CSS in a Vite multi-page app (`apps/home`), with /privacy, /terms and /download beside it (the admin lives at app.jornboerema.nl/admin). Dutch and English; language follows the browser, with a switch.

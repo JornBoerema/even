@@ -294,6 +294,17 @@ main.is-download {
   font-size: 15px;
 }
 
+.download-extra {
+  margin-top: 14px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.download-extra a {
+  color: var(--ink);
+  font-weight: 650;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

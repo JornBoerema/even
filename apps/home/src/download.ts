@@ -26,7 +26,8 @@ export type DownloadApp = {
   tagPrefix: string
   /** Where the installers live under stable names. */
   downloadUrl: (asset: string) => string
-  assets: Record<Platform, string>
+  /** By platform; every app has one for the Mac, which is what others are offered when theirs is missing. */
+  assets: Partial<Record<Platform, string>> & { mac: string }
 }
 
 export type DownloadPage<T extends DownloadTexts> = DownloadApp & {
@@ -71,17 +72,18 @@ export function startDownloadPage<T extends DownloadTexts>(page: DownloadPage<T>
 
     for (const [suffix, app] of apps) {
       // One button for this computer; the other installers as quiet links below.
+      const offered: Platform = app.assets[platform] ? platform : "mac"
       const primary = $<HTMLAnchorElement>(`primary${suffix}`)
       if (primary) {
-        primary.href = app.downloadUrl(app.assets[platform])
-        primary.querySelector(".label")!.textContent = t.download[platform]
-        primary.querySelector(".file")!.textContent = t.file[platform]
+        primary.href = app.downloadUrl(app.assets[offered] ?? app.assets.mac)
+        primary.querySelector(".label")!.textContent = t.download[offered]
+        primary.querySelector(".file")!.textContent = t.file[offered]
       }
-      const others = (Object.keys(app.assets) as Platform[]).filter((p) => p !== platform)
+      const others = (Object.keys(app.assets) as Platform[]).filter((p) => p !== offered)
       $(`others${suffix}`)?.replaceChildren(
         ...others.flatMap((p, i) => {
           const link = Object.assign(document.createElement("a"), {
-            href: app.downloadUrl(app.assets[p]),
+            href: app.downloadUrl(app.assets[p] ?? app.assets.mac),
             textContent: t.platform[p],
           })
           return i ? [document.createTextNode(" · "), link] : [link]

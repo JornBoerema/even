@@ -82,7 +82,7 @@ const english: Record<string, string> = {
   p3: "Behind it is a Dutch sole proprietorship. You get an invoice with VAT and an answer from a person.",
   privateLink: "Read exactly what happens to your data",
   includedTitle: "The rest comes with it.",
-  includedLead: "Evi and the calendar come with Even Pro. Tasks and notes are free, with or without a subscription. All in one app on Mac and Windows, and in the browser.",
+  includedLead: "Evi and the calendar come with Even Pro. Tasks and notes are free, with or without a subscription. All in one app on Mac and Windows, and in the browser. Vastleggen and inloggen are apps of their own, also free.",
   free: "free",
   soon: "soon",
   priceTitle: "One subscription. Even Pro.",

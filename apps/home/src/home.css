@@ -721,8 +721,8 @@ kbd {
 .shelf {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  max-width: 940px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  max-width: 1100px;
   align-items: end;
   gap: clamp(8px, 1.4vw, 18px);
   margin-top: clamp(48px, 8vh, 88px);
@@ -1163,9 +1163,9 @@ a.spine:hover {
     row-gap: 0;
   }
 
-  /* Two shelves on a phone: the upper row stands on a board of its own, drawn under the
+  /* Three shelves on a phone: the upper rows each stand on a board of their own, drawn under the
      list items so it runs unbroken behind the gaps between the binders. */
-  .shelf li:nth-child(-n + 3) {
+  .shelf li:nth-child(-n + 6) {
     margin: 0 -4px 26px;
     padding-inline: 4px;
     border-bottom: 6px solid var(--ink);

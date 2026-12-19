@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Download Even for macOS and Windows: Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app, and Even vastleggen for screenshots." />
+    <meta name="description" content="Download Even for macOS and Windows: Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app, Even vastleggen for screenshots and Even inloggen for your passwords." />
     <link rel="canonical" href="https://www.jornboerema.nl/download" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Even" />
     <meta property="og:locale" content="en_GB" />
     <meta property="og:url" content="https://www.jornboerema.nl/download" />
     <meta property="og:title" content="Download Even" />
-    <meta property="og:description" content="Download Even for macOS and Windows: Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app, and Even vastleggen for screenshots." />
+    <meta property="og:description" content="Download Even for macOS and Windows: Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app, Even vastleggen for screenshots and Even inloggen for your passwords." />
     <meta property="og:image" content="https://www.jornboerema.nl/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -50,16 +50,20 @@
         </p>
       </section>
 
-      <!-- Even inloggen is switched off in the Even app (packages/ui/src/lib/switches.ts), so its
-           extension is not offered here; the release still builds the zip. Take the comment
-           marks away to offer it again.
-      <section class="download" aria-labelledby="app-extension">
-        <h2 id="app-extension">Even inloggen</h2>
-        <p class="intro" data-i18n="introExtension">The browser extension for your vault: fills your logins in, in Chrome, Edge, Brave and Arc.</p>
-        <a class="download-button" href="https://github.com/JornBoerema/even/releases/download/even-updates/Even-inloggen-extension.zip"><span class="label" data-i18n="downloadExtension">download the extension</span><span class="file">zip ↓</span></a>
-        <p class="download-meta"><span data-i18n="installExtension">Not in the Chrome Web Store yet. Unpack the zip, open chrome://extensions, switch on Developer mode, choose Load unpacked and pick the folder.</span></p>
+      <section class="download" aria-labelledby="app-inloggen" id="inloggen">
+        <h2 id="app-inloggen">Even inloggen</h2>
+        <p class="intro" data-i18n="introInloggen">A password manager of its own: logins, two-factor codes, passkeys and cards, encrypted on your Mac. Free.</p>
+        <a class="download-button" id="primary-inloggen" href="#"><span class="label">download</span><span class="file">↓</span></a>
+        <p class="download-meta">
+          <span><span data-i18n="alsoFor">also for</span> <span id="others-inloggen"></span></span>
+          <span id="version-inloggen"></span>
+        </p>
+        <p class="download-extra">
+          <a href="https://github.com/JornBoerema/even/releases/download/even-updates/Even-inloggen-extension.zip" data-i18n="downloadExtension">Download the browser extension.</a>
+          <span data-i18n="introExtension">It fills in your logins in Chrome, Edge, Brave and Arc, and needs the app.</span>
+          <span data-i18n="installExtension">Not in the Chrome Web Store yet. Unpack the zip, open chrome://extensions, switch on Developer mode, choose Load unpacked and pick the folder.</span>
+        </p>
       </section>
-      -->
 
       <footer>
         <span>© 2026</span>
