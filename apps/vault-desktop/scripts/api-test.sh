@@ -60,16 +60,20 @@ fi
 (cd "$root/packages/db" && DB_TARGET= DATABASE_URL="$url" DATABASE_URL_UNPOOLED="$url" \
   pnpm exec prisma migrate deploy >"$work/migrate.log" 2>&1) || { cat "$work/migrate.log" >&2; exit 1; }
 
-# Two people signed in to Even: one without a vault, one who gets a vault from
-# before the lock of its own. The tokens are made up for this run's database.
+# Three people signed in to Even: one without a vault, and two who get a vault
+# from before the lock of its own (one moves it, one starts over). The tokens
+# are made up for this run's database.
 sql <<'SQL'
 insert into "user" (id, name, email, email_verified) values
   ('test-user-new', 'Sam', 'sam@example.nl', true),
-  ('test-user-old', 'Kim', 'kim@example.nl', true);
+  ('test-user-old', 'Kim', 'kim@example.nl', true),
+  ('test-user-over', 'Noor', 'noor@example.nl', true);
 insert into session (id, token, user_id, expires_at) values
   ('test-session-1', 'test-even-session-new', 'test-user-new', now() + interval '1 day'),
   ('test-session-2', 'test-even-session-old-1', 'test-user-old', now() + interval '1 day'),
-  ('test-session-3', 'test-even-session-old-2', 'test-user-old', now() + interval '1 day');
+  ('test-session-3', 'test-even-session-old-2', 'test-user-old', now() + interval '1 day'),
+  ('test-session-4', 'test-even-session-over-1', 'test-user-over', now() + interval '1 day'),
+  ('test-session-5', 'test-even-session-over-2', 'test-user-over', now() + interval '1 day');
 SQL
 
 # The API itself, with settings made up for this run instead of the repo's .env.

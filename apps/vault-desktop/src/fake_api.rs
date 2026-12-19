@@ -308,6 +308,22 @@ impl State {
                 self.set_unlocked(actor, true);
                 (200, self.unlocked_answer(&wrapped))
             }
+            // Starting over: only an Even session, and only a vault that still opens through Even.
+            ("DELETE", ["account"]) => {
+                if *actor != Actor::Even {
+                    return invalid();
+                }
+                match &self.account {
+                    None => return missing(),
+                    Some(account) if account.own_lock() => return moved(),
+                    Some(_) => {}
+                }
+                self.account = None;
+                self.items.clear();
+                self.sessions.clear();
+                self.even_unlocked = false;
+                (200, json!({ "ok": true }))
+            }
             ("POST", ["lock"]) => {
                 self.set_unlocked(actor, false);
                 (200, json!({ "ok": true }))
@@ -958,6 +974,11 @@ mod tests {
             vault::recover_in(&even(&api), &door, &user(), &recovery_key, NEXT_PASSWORD, false, keep),
             Err(Error::NotReady)
         ));
+        assert!(matches!(
+            vault::start_over(&even(&api), &door, &user()),
+            Err(Error::NotReady)
+        ));
+        assert!(!vault::account(&even(&api)).unwrap().kdf.unwrap().own_lock());
         assert!(!*kept.borrow());
         assert!(!api.even_session_ended());
         // Only questions went out: who the vault is of, and whether the API has a door.
@@ -965,6 +986,46 @@ mod tests {
         assert!(asked
             .iter()
             .all(|request| { request == "GET /api/vault/account" || request == "POST /api/vault/sign-in/start" }));
+    }
+
+    #[test]
+    fn starts_over_from_an_older_vault() {
+        let api = FakeApi::start();
+        let door = door(&api);
+        let old_recovery_key = older_vault(&api);
+
+        // No password and no key asked: the Even session says whose vault it is.
+        vault::start_over(&even(&api), &door, &user()).unwrap();
+        assert!(vault::account(&even(&api)).unwrap().kdf.is_none());
+        // There is nothing to delete a second time.
+        assert_eq!(
+            api::Error::status(&match vault::start_over(&even(&api), &door, &user()) {
+                Err(Error::Api(error)) => error,
+                other => panic!("expected a refusal, got {:?}", other.err()),
+            }),
+            Some(404)
+        );
+
+        // A new vault in its place: its own lock, a new recovery key, nothing in it.
+        let (opened, recovery_key, secret_key) = set_up(&api);
+        assert!(opened.vault.kdf().own_lock());
+        assert_ne!(*recovery_key, *old_recovery_key);
+        assert!(vault::items(&opened.remote).unwrap().is_empty());
+        assert!(vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false).is_ok());
+        // The old recovery key opens nothing of it.
+        assert!(matches!(
+            vault::recover(&door, EMAIL, &old_recovery_key, NEXT_PASSWORD, false),
+            Err(Error::WrongKey)
+        ));
+
+        // And this one is not Even's to delete any more.
+        api.another_even_session();
+        assert!(matches!(
+            vault::start_over(&even(&api), &door, &user()),
+            Err(Error::Moved)
+        ));
+        assert!(vault::account(&even(&api)).unwrap().kdf.unwrap().own_lock());
+        assert!(vault::sign_in(&door, EMAIL, &secret_key, PASSWORD, false).is_ok());
     }
 
     #[test]

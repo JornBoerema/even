@@ -155,7 +155,7 @@ impl Shell {
                 }
             }
             "setup" => self.gate(Start::Setup(session), window, cx),
-            "move" => {
+            "move" | "startover" => {
                 let mut kdf = Vault::demo().kdf().clone();
                 kdf.v = None;
                 self.gate(Start::Move(session, kdf), window, cx)
@@ -193,6 +193,8 @@ impl Shell {
                     this.forgetting = true;
                     cx.notify();
                 }
+                // The older vault is gone: the same Even session sets the new one up.
+                GateEvent::StartedOver(session) => this.show_gate(Start::Setup(session.clone()), window, cx),
             }),
         ];
         self.screen = Screen::Gate(gate);

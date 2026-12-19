@@ -30,6 +30,9 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 | Nieuw apparaat | E-mailadres, geheime sleutel en hoofdwachtwoord |
 | Hoofdwachtwoord vergeten of geheime sleutel kwijt | E-mailadres en herstelsleutel. De geheime sleutel komt terug en de herstelsleutel wordt vernieuwd |
 | Nieuwe kluis, of een oudere kluis verhuizen | Eén keer inloggen bij Even via de browser |
+| Oudere kluis weggooien en opnieuw beginnen | Eén keer inloggen bij Even via de browser, daarna "Opnieuw beginnen met een lege kluis" |
+
+Opnieuw beginnen verwijdert de oudere kluis met alles erin (`DELETE /api/vault/account`). Dat vraagt geen wachtwoord of sleutel, dus het is ook de weg voor wie beide kwijt is. Het kan alleen met een Even-sessie en alleen zolang de kluis geen eigen slot heeft: een kluis met eigen slot kan het Even-account niet verwijderen.
 
 Het noodblad toont e-mailadres, geheime sleutel en herstelsleutel. De app toont het na aanmaken, verhuizen en herstellen, en op de pagina Beveiliging.
 
@@ -98,7 +101,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. De demo zit alleen in de ontwikkelversie.
 
 ## Iconen
 

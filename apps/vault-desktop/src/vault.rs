@@ -576,6 +576,16 @@ pub fn move_in(
     Ok(opened)
 }
 
+/// Deletes a vault from before the lock of its own, with everything in it, for
+/// who would rather start again than move it (or lost both ways into it). A
+/// new vault is set up next, with [`setup`]. Nothing brings the old one back.
+pub fn start_over(even: &Remote, door: &Client, user: &User) -> Result<(), Error> {
+    // An API from before the own lock could delete nothing, and could set nothing up after.
+    ready(door, &user.email)?;
+    even.send(Method::Delete, "/account", None).map_err(wrong_key)?;
+    Ok(())
+}
+
 /// The same move for who forgot the master password: the recovery key opens
 /// the vault through Even one last time, and a new master password goes on it
 /// together with a secret key. Answers the new recovery key.

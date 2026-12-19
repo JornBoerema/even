@@ -307,6 +307,34 @@ vaultRoutes.post("/account", async (c) => {
   return c.json(await unlockedAnswer(userId, body.password.wrappedAccountKey), 201, noStore)
 })
 
+// Starting over: a vault from before the lock of its own is deleted whole, items and all,
+// so a new one can be set up in its place. Only for who is signed in to Even, and only
+// while Even is still what says whose vault it is: a vault with its own lock is not
+// Even's to delete. Nothing is proven here, on purpose: this is also the way on for who
+// lost both the master password and the recovery key.
+vaultRoutes.delete("/account", async (c) => {
+  const actor = c.get("actor")
+  if (actor.door !== "even") return c.json({ error: msg(c, "invalidRequest") }, 400)
+  const userId = actor.userId
+  const db = getDb()
+  const account = await db.vaultAccount.findUnique({ where: { userId }, select: { kdf: true } })
+  if (!account) return c.json({ error: msg(c, "vaultMissing") }, 404)
+  if (hasOwnLock(account.kdf)) return c.json({ error: msg(c, "vaultMoved"), moved: true }, 409, noStore)
+  const gone = await db.$transaction(async (tx) => {
+    // First, and only a vault that still has no lock of its own: one that got it meanwhile stays whole.
+    const { count } = await tx.vaultAccount.deleteMany({ where: { userId, wrappedSecretKey: null } })
+    if (!count) return false
+    // The person's own vaults go with their items; one shared with others (not built yet) would stay.
+    await tx.vault.deleteMany({ where: { members: { some: { userId }, every: { userId } } } })
+    await tx.vaultMember.deleteMany({ where: { userId } })
+    await tx.vaultUnlock.deleteMany({ where: { session: { userId } } })
+    await tx.vaultSession.deleteMany({ where: { userId } })
+    return true
+  })
+  if (!gone) return c.json({ error: msg(c, "vaultMoved"), moved: true }, 409, noStore)
+  return c.json({ ok: true }, 200, noStore)
+})
+
 // Proving the master password. Ten tries per quarter of an hour, on top of the slow
 // derivation every try costs on the device.
 vaultRoutes.post("/unlock", async (c) => {

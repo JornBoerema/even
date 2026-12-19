@@ -602,6 +602,8 @@ pub enum GateEvent {
     LeaveEven,
     /// The person asked to sign out on this device.
     Forget,
+    /// The older vault was deleted: a new one is set up next, for who is signed in to Even.
+    StartedOver(Session),
 }
 
 impl EventEmitter<GateEvent> for Gate {}
@@ -627,6 +629,8 @@ pub struct Gate {
     new_password: Entity<NewPassword>,
     recovery_key: Entity<TextareaState>,
     understood: bool,
+    /// The question before an older vault is deleted to start over.
+    starting_over: bool,
     busy: bool,
     error: Option<SharedString>,
     opened: Option<(Session, Vault)>,
@@ -733,6 +737,7 @@ impl Gate {
             new_password,
             recovery_key,
             understood: false,
+            starting_over: false,
             busy: false,
             error: None,
             opened: None,
@@ -741,6 +746,7 @@ impl Gate {
         #[cfg(debug_assertions)]
         match std::env::var("EVEN_DEMO").as_deref() {
             Ok("recover") => gate.mode = Mode::Recover,
+            Ok("startover") => gate.starting_over = true,
             Ok("sheet") => {
                 let vault = Vault::demo();
                 let sheet = cx.new(|_| {
@@ -1018,6 +1024,38 @@ impl Gate {
                         t("That master password isn't right.", "Dat hoofdwachtwoord klopt niet."),
                         cx,
                     )
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Deletes the older vault instead of moving it, after the question in
+    /// [`Self::render_start_over`]; setting a new one up comes next.
+    fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Start::Move(session, _) = &self.start else { return };
+        if self.busy {
+            return;
+        }
+        let session = session.clone();
+        self.begin(cx);
+        let door = self.door.clone();
+        let task = {
+            let session = session.clone();
+            cx.background_executor()
+                .spawn(async move { vault::start_over(&session.remote, &door, &session.user) })
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.starting_over = false;
+                match result {
+                    Ok(()) => {
+                        this.busy = false;
+                        this.forget_password(window, cx);
+                        cx.emit(GateEvent::StartedOver(session));
+                    }
+                    Err(error) => this.failed(error, "", cx),
                 }
             });
         })
@@ -1307,6 +1345,23 @@ impl Gate {
                     .on_click(cx.listener(|this, _, window, cx| this.show(Mode::Recover, window, cx))),
                 ),
             )
+            .when(moving, |el| {
+                el.child(
+                    div().flex().justify_center().child(
+                        ui::link(
+                            "start-over",
+                            None,
+                            t("Start over with an empty vault", "Opnieuw beginnen met een lege kluis"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if !this.busy {
+                                this.starting_over = true;
+                                cx.notify();
+                            }
+                        })),
+                    ),
+                )
+            })
             .children(self.account(cx));
         if moving {
             page(
@@ -1393,16 +1448,72 @@ impl Gate {
     }
 }
 
+impl Gate {
+    /// The question before the older vault is deleted: nothing brings it back.
+    fn render_start_over(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        ui::modal(
+            "start-over-question",
+            ui::dialog_panel("start-over-panel", window)
+                .child(ui::dialog_header(
+                    t("Delete this vault and start over?", "Deze kluis verwijderen en opnieuw beginnen?"),
+                    Some(
+                        t(
+                            "Everything in this vault is deleted for good, on every device and in the Even app and the browser extension. Nobody can bring it back, not even us. After that you set up a new, empty vault.",
+                            "Alles in deze kluis wordt voorgoed verwijderd, op elk apparaat en in de Even-app en de browserextensie. Niemand kan het terughalen, wij ook niet. Daarna stel je een nieuwe, lege kluis in.",
+                        )
+                        .into(),
+                    ),
+                    true,
+                ))
+                .child(
+                    ui::dialog_footer()
+                        .child(
+                            ui::button("start-over-cancel", t("Cancel", "Annuleren"), Variant::Outline).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    if !this.busy {
+                                        this.starting_over = false;
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                        )
+                        .child(
+                            ui::button(
+                                "start-over-confirm",
+                                if self.busy {
+                                    t("Deleting…", "Verwijderen…")
+                                } else {
+                                    t("Delete vault", "Kluis verwijderen")
+                                },
+                                Variant::Destructive,
+                            )
+                            .on_click(cx.listener(|this, _, window, cx| this.start_over(window, cx))),
+                        ),
+                ),
+        )
+    }
+}
+
 impl Render for Gate {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().relative().child(match &self.mode {
-            Mode::SignIn => self.render_sign_in(window, cx).into_any_element(),
-            Mode::Setup => self.render_setup(cx).into_any_element(),
-            Mode::Unlock => self.render_password(false, window, cx).into_any_element(),
-            Mode::Move => self.render_password(true, window, cx).into_any_element(),
-            Mode::Recover => self.render_recover(window, cx).into_any_element(),
-            Mode::Sheet(sheet) => sheet.clone().into_any_element(),
-        })
+        div()
+            .size_full()
+            .relative()
+            .child(match &self.mode {
+                Mode::SignIn => self.render_sign_in(window, cx).into_any_element(),
+                Mode::Setup => self.render_setup(cx).into_any_element(),
+                Mode::Unlock => self.render_password(false, window, cx).into_any_element(),
+                Mode::Move => self.render_password(true, window, cx).into_any_element(),
+                Mode::Recover => self.render_recover(window, cx).into_any_element(),
+                Mode::Sheet(sheet) => sheet.clone().into_any_element(),
+            })
+            .when(self.starting_over, |el| el.child(self.render_start_over(window, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.starting_over && !this.busy && event.keystroke.key == "escape" {
+                    this.starting_over = false;
+                    cx.notify();
+                }
+            }))
     }
 }
 

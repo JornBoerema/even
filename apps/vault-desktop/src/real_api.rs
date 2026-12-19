@@ -1,8 +1,8 @@
 //! The app's own client against the real API (apps/api) and a real database,
 //! where the other tests use the stand-in (src/fake_api.rs). Run by
-//! `scripts/api-test.sh`, which starts both for the run and signs two people
-//! in to Even: one without a vault, one who gets a vault from before the lock
-//! of its own.
+//! `scripts/api-test.sh`, which starts both for the run and signs three people
+//! in to Even: one without a vault, and two who get a vault from before the
+//! lock of its own.
 
 use even_vault_core::bytes::to_base64;
 use even_vault_core::items::{Login, VaultItem};
@@ -169,16 +169,8 @@ fn real_api_takes_a_new_vault_through_its_whole_life() {
     assert!(vault::unlock(&door, &link, LAST_PASSWORD, false).is_ok());
 }
 
-#[test]
-#[ignore = "needs the real API and a database: sh scripts/api-test.sh"]
-fn real_api_moves_an_older_vault_and_closes_the_even_door() {
-    let base = std::env::var("EVEN_TEST_API").expect("EVEN_TEST_API");
-    let door = Client::at(&base, "");
-    let web = Remote::new(Client::at(&base, "test-even-session-old-1"));
-    let app = Remote::new(Client::at(&base, "test-even-session-old-2"));
-    let user = web.client().session().unwrap();
-
-    // A vault as the Even app made it: the master password alone, opened by an Even session.
+/// A vault as the Even app made it: the master password alone, opened by an Even session.
+fn older_vault(web: &Remote, user: &api::User) -> keys::NewAccount {
     let account = keys::create_account(&user.id, PASSWORD, None).unwrap();
     let vault_id = uuid::Uuid::new_v4().to_string();
     let vault_key = keys::create_vault_key(&user.id, &vault_id, &account.account_key);
@@ -199,6 +191,67 @@ fn real_api_moves_an_older_vault_and_closes_the_even_door() {
             Some(serde_json::to_value(&body).unwrap()),
         )
         .unwrap();
+    account
+}
+
+#[test]
+#[ignore = "needs the real API and a database: sh scripts/api-test.sh"]
+fn real_api_starts_over_from_an_older_vault() {
+    let base = std::env::var("EVEN_TEST_API").expect("EVEN_TEST_API");
+    let door = Client::at(&base, "");
+    let web = Remote::new(Client::at(&base, "test-even-session-over-1"));
+    let app = Remote::new(Client::at(&base, "test-even-session-over-2"));
+    let user = web.client().session().unwrap();
+    let old = older_vault(&web, &user);
+    assert!(vault::account(&web).unwrap().unlocked);
+
+    // The app deletes it through its own Even session, with nothing proven.
+    vault::start_over(&app, &door, &user).unwrap();
+    for even in [&web, &app] {
+        let state = vault::account(even).unwrap();
+        assert!(!state.exists && !state.unlocked);
+    }
+    let again = app.client().send(Method::Delete, "/api/vault/account", None);
+    assert_eq!(again.unwrap_err().status(), Some(404));
+
+    // A new vault in its place, with its own lock and nothing in it.
+    let kept = std::cell::RefCell::new(None);
+    let (opened, recovery_key) = vault::setup(&app, &door, &user, NEXT_PASSWORD, false, |secret_key| {
+        *kept.borrow_mut() = Some(secret_key.clone())
+    })
+    .unwrap();
+    let secret_key = kept.into_inner().unwrap();
+    assert!(opened.vault.kdf().own_lock());
+    assert!(vault::items(&opened.remote).unwrap().is_empty());
+    assert_ne!(*recovery_key, *old.recovery_key);
+    assert!(vault::sign_in(&door, &user.email, &secret_key, NEXT_PASSWORD, false).is_ok());
+    // What opened the old vault opens nothing here.
+    assert!(matches!(
+        vault::sign_in(&door, &user.email, &secret_key, PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+    assert!(matches!(
+        vault::recover(&door, &user.email, &old.recovery_key, LAST_PASSWORD, false),
+        Err(Error::WrongKey)
+    ));
+
+    // A vault with its own lock is not Even's to delete, nor a vault session's.
+    assert!(matches!(vault::start_over(&web, &door, &user), Err(Error::Moved)));
+    let own = opened.remote.client().send(Method::Delete, "/api/vault/account", None);
+    assert_eq!(own.unwrap_err().status(), Some(400));
+    assert!(vault::sign_in(&door, &user.email, &secret_key, NEXT_PASSWORD, false).is_ok());
+}
+
+#[test]
+#[ignore = "needs the real API and a database: sh scripts/api-test.sh"]
+fn real_api_moves_an_older_vault_and_closes_the_even_door() {
+    let base = std::env::var("EVEN_TEST_API").expect("EVEN_TEST_API");
+    let door = Client::at(&base, "");
+    let web = Remote::new(Client::at(&base, "test-even-session-old-1"));
+    let app = Remote::new(Client::at(&base, "test-even-session-old-2"));
+    let user = web.client().session().unwrap();
+
+    let account = older_vault(&web, &user);
     let state = vault::account(&web).unwrap();
     let kdf = state.kdf.clone().unwrap();
     assert!(state.unlocked && !kdf.own_lock());

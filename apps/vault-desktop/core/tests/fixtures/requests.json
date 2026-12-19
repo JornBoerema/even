@@ -16,23 +16,23 @@
           "m": 65536,
           "t": 3,
           "p": 1,
-          "salt": "DPaeTuiiZke0rNqMnJwM+w==",
+          "salt": "uKbyCZ5XI4Wu5jf8kE5Ufw==",
           "v": 2
         },
-        "authKey": "jZy87dHpf1E7+616hrPkwB7kKeOf/j/DPGTzELY734c=",
-        "wrappedAccountKey": "AQyzMkronIFB62EqSf3ooQSAH3WlK2pUUZGH5enATJAoXT+vNHmuCVPk4oUXFjoNvSkM9bM44OgsHpBNPEdQ3slRQRYjQpzIdQ==",
-        "wrappedSecretKey": "AZNfDVrfVxkocGz7lyQIjbJ83LGowTp2s3R3Oljnf+V4SI/hlAOCHTG5lOKHFKMPSBChNvpgXDMn2yY="
+        "authKey": "YWAoKoW+gEqMzaQTHUeoX+g0mTurcLwxE0CNjG4mc1Y=",
+        "wrappedAccountKey": "AeayRLRBAA47UAFdfpHoOGDjHMup8Y+xZ7nK/2VW3QYu/lFMXip/Pk8iOr0Wd/jkUbD/He/2dG2q6gKteO3RhzguPAhINYgDvw==",
+        "wrappedSecretKey": "AQp+ANlXbznctY+7iGzUH/zDE6jG+b1vadXSeyusT2mK3odeGp8T6aweeXNqabSPc0umi/MftGY3GHA="
       },
       "recovery": {
-        "authKey": "XM+RUYmZbAFdYCK9Fj6WlvPw1FYID9c0W9Emq/vXmd8=",
-        "wrappedAccountKey": "AY2nroIUrA1l6lKMvjUj+sdedRS58ksSZqc17TzeKvWJdmWeSmH7MFQxVcedhBcOugEEZ8bvr34O++Wm1C3SRmsuPCvNjs7dJQ==",
-        "wrappedRecoveryKey": "AeFxNil7boej78hFoXafmmXNeY2TJ/2k8mon8gq5M8tuYyKos3a/v3YtelfH0OQjn/XzIioY+p3VTHS88twVYQ=="
+        "authKey": "9CAQ3+enfGl4K9nZmWVfDK+2ZoxMLw9zFovMUCiBLjQ=",
+        "wrappedAccountKey": "AaosHc4fSkFpGm4omi5v+F/76fTHV7YFrsrqBbM6UL95C55Yc8uYta3kGRPW0M/p3HLNmPQ1PixupBkqk2BBhvVAv0vUBjnYIQ==",
+        "wrappedRecoveryKey": "AUYQPoFDTAunsqHg6SZ6sL5P4/8B6vugpbxgbcG6ATRFJqxB+eBA5cANLS9FrhIjHJTn3NPqDWAaG9GAl4T2sA=="
       },
-      "publicKey": "Sf5SpVQU2hg2JhZb973FdBpSvsg283QWwLYqbr/CmiM=",
-      "wrappedPrivateKey": "AWdpXDRBs7udJL4AqXM8g7ZBYAvYBqw//oZP4m5N3QKug8lMC0aJETM2QejjXlUDw5X7vU2HuxePTikK2Z/HIJIqbCEiGII0cw==",
+      "publicKey": "vVMd+gtKC4Nf+KVNwZC8eyPFLbpbetEwrR2x2s5iXj4=",
+      "wrappedPrivateKey": "AUCgGmxRwZIgAKgUV2XKTKcF8OZrxYoNxD5DG/dx6+Noqt3mUurn9J26lgd1ZN3BNLV1rOSEAZH55AZMthh2WGIB7j0I+G2Igg==",
       "vault": {
-        "id": "1a98f2a8-0c54-45db-8624-1356a35aee29",
-        "wrappedKey": "AQXlEYoEDattrGWIilOIbh74iWU7Q/UWR4tl6WaSUIvMqclTxgBXB8mUnsF9Cy0/9LLMOSFa67Dfk2lPl9YV1h7Bue6Jberwlw=="
+        "id": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
+        "wrappedKey": "AUI0TIuhw3NbdJ8jKe8c23CRXPCV4n7OP8aF0ItAx7kd5P4Bj6+5+d6tf18rJH/GIqswvuIF2JwH1qo8pESygPqTEOP5pzIGag=="
       }
     }
   },
@@ -41,7 +41,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "jZy87dHpf1E7+616hrPkwB7kKeOf/j/DPGTzELY734c="
+      "authKey": "YWAoKoW+gEqMzaQTHUeoX+g0mTurcLwxE0CNjG4mc1Y="
     }
   },
   {
@@ -51,11 +51,11 @@
   },
   {
     "method": "PUT",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a",
     "body": {
-      "vaultId": "1a98f2a8-0c54-45db-8624-1356a35aee29",
+      "vaultId": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
       "revision": 1,
-      "data": "ASad5c4UMR1FzdVwhKy6t7OZA9bUlTV7bU/fUJheapht/rTtrXkRFf35ahI84YFTHs+TZM+yYzCZSUjE/T1coCWh+sU6RBOzLuIWNVlc5qctJ4OPTHv5tDnw2SEgmxoxXmr15fvS6xJ84sd4b6sEX9AouI6HCVm+jw0ITdluaE/WGN1yCPx0xG+HGHwU72CGEHLjM3bzL2q4gspEKn9IQ1zCUTIZQ/gs3ECvPsKn7mWNXesk6ztx7Ce4nIrGrHVbeMzyZusUK8kg54C8qTh8NxOqKzoVmegKpz9JWjngjvVCoiYj+Zgr7hSR7NPeQzVQu9xlDX9mQDfetRiusfCAXFwpZtVOF90CRFK8Au+nfULDtjZPPGzv7Ovciwo8GTgv1QSBuWAAf+T0"
+      "data": "AYiLOHkKUzv/0oEUyGGq1AAY8DrAOXlrMr+mUSPmebpq9E6vwOy/m7Do72WIoxjd5spT0tucSSPP+wqgkXfH4uXmeONt0z8hSpbddzIJNgQfzPid4Jy5/s/f/cxJ/WGzipH9Q+uldtEZKKM9sUQoUglibq3iWe8ddtx7viF8ZWE+BLfxTfFhlSvT5udszhUxQNl9w30njVO94bpQJ+QCpCdEgxNbu51LsidP19LG5R+o395A+XWVxTzi4EBBDaYE6U0EX3iKOxtJr2NZtdAvkvxzUhLxCtVEPd4NJS2rNjU32Vi+PZB1p4v1zM+0+HOKt/0HsthY6FWBnLufuuRqHhgJ76G4o/C1EIiwLGx0SO0zg/DcbxioK28THxoFIU9xqYKDARypx5w2"
     }
   },
   {
@@ -70,7 +70,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "iphavFgqKpaA8Mi9LPYcKyiJAQEfViWIj0ovc0kk+mw="
+      "authKey": "fBpEYFeG5aVnUnGKF0AgN1VWA6ShBGrbDk5i/+5LNeo="
     }
   },
   {
@@ -85,7 +85,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "UHbBOgXww1+04JfnlLD+9PEV5j7qg+vm/W9m3u8QtSI="
+      "authKey": "VQKQx6zfecJ60UGDzwrzFDnVrvvrkczRr33/DZXy3TM="
     }
   },
   {
@@ -100,7 +100,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "someone@else.example",
-      "authKey": "M5ADY9TqYTBSvNsYe/fAjNjfjSLxSxYO9e7jPU7I9S4="
+      "authKey": "fqaHVnnXL35np0TlQhX6zEl8c2c3aJ/K8/Fn/PUQUPI="
     }
   },
   {
@@ -115,7 +115,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "jZy87dHpf1E7+616hrPkwB7kKeOf/j/DPGTzELY734c="
+      "authKey": "YWAoKoW+gEqMzaQTHUeoX+g0mTurcLwxE0CNjG4mc1Y="
     }
   },
   {
@@ -127,65 +127,65 @@
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "QaHdhaQOixGyMMOGw1TiljxII5R/DUx35L+q5MoO8n4="
+      "authKey": "AsJ0BQmWNFP+Eq1Iu1lcON1k2yjDce0AyiGBbzAZ8y4="
     }
   },
   {
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "jZy87dHpf1E7+616hrPkwB7kKeOf/j/DPGTzELY734c="
+      "authKey": "YWAoKoW+gEqMzaQTHUeoX+g0mTurcLwxE0CNjG4mc1Y="
     }
   },
   {
     "method": "PUT",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a",
     "body": {
-      "vaultId": "1a98f2a8-0c54-45db-8624-1356a35aee29",
+      "vaultId": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
       "revision": 2,
-      "data": "ASUkS3T3xVADsA4z96KfXcqtydLlc2+itxX9/sCKrLW1u2AiL2DPQf5IMcfGMwy8dECXLaEdruIFkYtucrCIbb0ND03w1NueTSqOqHIBrMlC7oJCp9H/6TeriLHKdGIexVexko7/x6euqeJy1YzhfhK2r+isg9IB1xo+TXaIJZQBy/D41qrHp6E0sTDiHpcD9YeB/w99xTUP5Xhf6iyLkd20X1MlMOnMJcT63OJf6sAHV/TB2gMsZGxRskQ/B/vTsCrnM8fR1S0VCrKNMURIXcymfzG8s2LD6BXb7vIuSpywlmNHngL+54Sqagw+pJsu65Qaqszkz3jS5iNM2CiBulccTFLXK5kCSrXROMG1GU4Gv/33iWNaAtxK/6IKl/pvlqsvsfYWqpYx"
+      "data": "AbZ2VP16XXWgEANRILlaMdGnEGcQb7DUTbJogR7UhfxyHor99icrs5OgYE73iMkg4aj79/f2kO9ntpTqsol4hZKf3xnUnlarRl2yw6ndzVIi4c6ZV3CvSsrWClD2SRngYqlqC7dKabLW0CtNdGbHo1y5PWPVZQpLDZxHRJetjOIQFdp2Jj2YNSDbk+H1rkhXubIXnJjoiXyG42F3ZcRVwxlK1bQ33wWMbvDpZpRQatpSt7rNr/kbdAbGah7GEc+naxydKQAL22WbEcVXZmKTxwgmGfyqnVIUJgVOkS4FbxIV2CkHr0IShS31p2mjHfUgBwI5pxslY23wWZFJsfbG23UadR14BfcH+LHw29d3naCP2nFq0rqlbSIqliqOHm2ztpAJM9+914v+"
     }
   },
   {
     "method": "PUT",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a",
     "body": {
-      "vaultId": "1a98f2a8-0c54-45db-8624-1356a35aee29",
+      "vaultId": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
       "revision": 2,
-      "data": "AXmEYfaOesjzccEU38/TsXG4iqjwgRaiJsYNAK3dRzfKECYWC4P/tkisQX+xzXz78lbmK8pEQ5iuw8AJMY6VfZjiVG5UvzGp3dez4uHVdRjpOiwYScCm1c9gPDzEN222ZGBhZVSRpg2Dvb765J2bvc287es7Uq6mvS1hsiPJaKLo74mk65a2IjvltzKg5MGvQ7zpuLV74FXu7tiOlgy+RpeVUs8OOWPy981H7uOP0D6fju8kqTLiqsa892g+gVelIyvu1aWkZUybwtqnv7u7QfmuYgXpkfHkUPKrFsO+b6G7So+nxoguVWNFcZECYjuaCsd74C0chcH9mTygoLDYC9wTw12EhzyG6nuoiEu9fRm06b81GrM1IuseeGseH0ePy7w7Cey9hAPI"
+      "data": "AdTgedR2xD16qZlJ0jK39m+gJLoB0XdzvnBVx6G+9xEdgYCCtyRiyMT2O+dOHjhL5d54KmWXnH7Pl3ioUPaRUIf/hmNBh1KdCMpZRl/EXpipYhw5vLF8XRBYo7rhUDrVEqtYigCJD05L5sQ7CjuJ1vumdYOtDJ133yhfL3EccOLwknLAsOQk1Wfd6tH/j4TBjypty/PLo07fXKleRn7HkGQNohhtMBdpHgNN0vRUXhRnilzoDOH1138ibl8dVSebgXmso0FzdPMJLr+3+kMhZ+qAHbWImZsL41GfLMjHFE9oBh1LNFdkZP3xj471bFLSIUxIzElIjcDQ537zerWkpB7LK6DVjTqVVoFKeTkU2dN32GmTiCl8Vu/IiDb2v81t+COERJdbmbik"
     }
   },
   {
     "method": "PUT",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a",
     "body": {
-      "vaultId": "1a98f2a8-0c54-45db-8624-1356a35aee29",
+      "vaultId": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
       "revision": 3,
-      "data": "Aay24brCDZTvNRaN4pWGFEUNhvyF0s5C0sTqBARoXnGMwznM8OQlBu2Wp/ISYZ/t82Jpn2n/q+5ZAcl9TCk97ywMlLfVJQa2fxuFbDRb7oCzXKYuXDeNKV9AYL404GLbSMgKYY8y3G8r68WH+SAK3dm5BnsL3T9FO+sViz7AXoCiqFb4ItOEAEXXgflHzWzxR2Ryymi4dB1B9AsD9UrWXxmI5s744ol6GcZypkirns0ojxDr68hQRrn9CSQrJ8Pn1dy8fHTGFw5rmKHQaE8ZWwBM07La372TqzX8WMx1b1URRtMVlTL2hNE+QWoSEOGik6FO5mQ5jPrtQyVhI4qemkmtfjVq1QTDlQ1AofoLFAnwurokx2kRQI9neiwP461GXaxM8FrjJ4jy"
+      "data": "AYBgTgxp530kYpa541+euBy/kEaOyDnJ+YFIGVwJJWPkh3Q8ChOo1KFFLcns3Ci/nMMfKMCpMyGuyNM3ZnV55sz4d4abVQQvVHOC6eoYQKh2m4VuPvlkMpeGI3ArVNMXmVRbsix2bh00FY+nK4VCny6lkYPhWy2NEZaESW4oCyw8/bzbNw2RBzy6CJzmDWlID0DcBByPOdM2etj+IPbVuadA6KOEPXV0AnbdkQEuLCWQF4k935h80Bh2jdquA/jrEGkysqt8b5jrKrolhPobLSsCBvwdAIUfqtlO+ArGT2qEq7G7jM8lK1fG4ZMQ35T+eHtxa+JcVl+ARR8cm0YI7HfVuZheHHln5tz/mpCxTkIrUYvhy8S7QNx4NWZwsfX7Gp8U4c+gpEOW"
     }
   },
   {
     "method": "POST",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e/trash",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a/trash",
     "body": {}
   },
   {
     "method": "POST",
-    "path": "/api/vault/items/aee951bb-f127-4c90-b33c-f219e755da9e/restore",
+    "path": "/api/vault/items/fa9bf534-db16-410c-870d-dab695b20a9a/restore",
     "body": {}
   },
   {
     "method": "PUT",
-    "path": "/api/vault/items/e8ff4e3d-e113-458f-918d-9adc58a7d6e7",
+    "path": "/api/vault/items/5f6b5194-6bc8-4c77-a05b-78aa81e44ae3",
     "body": {
-      "vaultId": "1a98f2a8-0c54-45db-8624-1356a35aee29",
+      "vaultId": "11d6e6c3-2036-4558-a9b5-58f325b41a92",
       "revision": 1,
-      "data": "AbfakE+IBLSsXMps9x7h4li5FUJDzW6wvNrIJBugQUC7Zg+MeP19bS5V1LReQnLcAtvYksr63Wp5VUQONyv2jUOvVwKlqyP/R7TsZXi5t0W8mTfk8jsYUzLNfSbgo8oV5EZIsoCahAzujLkBn9nwlzdG3wIg9OsKTMVY4t1L5PIeVHEeR5EPTtHJ1zIAp2cWaM5LbP0rHIQv3jhGyU1WeHpEQE+PJPVV2yA8O+cbbd5nooydyHYK0X/EOHpZnMnLl8uJLFWu1wAwc2XxBFLTeoXGVhfXDm9+iTim+pba3mZkMSHNLlDsl7WUYmbZZrjPzHIL1X6CsH+MQ3N9WnmCOWW7pT/aOOfsat8Pl2phXr3arw9bqGNisdEHICyo8YXmFW7oCj90kcuC"
+      "data": "AW7KdChKHGvDPN75v0xxCzSgGlLYm8tcf/08cMTlZNtESAmxQaak1zd+wIfgzto+bS96Vhx8Rr7Ms/cJFfp9gwQof6ZHJcQRu+ikEs6aHrlNsEHv4c1ZDGI1AlcMoubLRlsUrg4poXjmml2eQHg5Ey2wumSJkNQw/dgOp73fCzQ8cD+lIruzI1ruFuM9WWMx9HFdLw/+SQ5QR8+TMB4iDrSLIYVAkUSzayixsVBZBlJSiGHumuf+FB8yZVgnMowExfMPxFy4h56G5IT8DBjJdvI4TnFywqEwDRUaXNwl9ZkSqrrCuGmZAYZcZQgQ8GM0atFYZiR09B8Bnai6fvP/jwnR5z24Y2d9VhdPv8BGkPx0F15wHcpn7RzznRCsrZDJNZ10iy0Ao8Wl"
     }
   },
   {
     "method": "POST",
-    "path": "/api/vault/items/e8ff4e3d-e113-458f-918d-9adc58a7d6e7/trash",
+    "path": "/api/vault/items/5f6b5194-6bc8-4c77-a05b-78aa81e44ae3/trash",
     "body": {}
   },
   {
@@ -194,7 +194,7 @@
     "body": {
       "proof": {
         "by": "password",
-        "authKey": "QaHdhaQOixGyMMOGw1TiljxII5R/DUx35L+q5MoO8n4="
+        "authKey": "AsJ0BQmWNFP+Eq1Iu1lcON1k2yjDce0AyiGBbzAZ8y4="
       },
       "password": {
         "kdf": {
@@ -202,12 +202,12 @@
           "m": 65536,
           "t": 3,
           "p": 1,
-          "salt": "+3enEVxztG+lHTiICv5dww==",
+          "salt": "WNYdw+bcjuKIKr0B2M1HAA==",
           "v": 2
         },
-        "authKey": "ee3alEdnHOvh+1ClrxmO2hmc8UmFSn2CrwI5hZ1JV+c=",
-        "wrappedAccountKey": "AbeBQEeZjC6TR8ptSIG3IFWlQYffI1dclD1ChqEd5S96iX4CDSwm+lFJ7+1wNa+eS4+AEQNxnrBoPWUEokAJSBeffMRGQ6/OCA==",
-        "wrappedSecretKey": "AWRG2wPQvYdHAVD4saLqJ77Cf9K4mCEAly/DhCKMzWYdSo3AEjsrSHZtXYudaDvfZYZCb9AcBEU/jQs="
+        "authKey": "o13PEP2AkqV4VCiK+EExRHkZqKulvy6nvrztW5mrx5c=",
+        "wrappedAccountKey": "AUH8vI2rGPqNXjl86qeKxSsfzTa9o7JKicVm3LpJPIs2QrNZahs8yaE95WVInzsWvq53RRHSeo8CBJIcjIfjDOIG346RXhbMvg==",
+        "wrappedSecretKey": "AS+1UQXRtsFDHD42+E0xFE2c9tOgeBu8NbFe5EGCvmQJR2LsaQkJcDNJWpd/DqBv8brmUjewlPz0LeA="
       }
     }
   },
@@ -217,7 +217,7 @@
     "body": {
       "proof": {
         "by": "password",
-        "authKey": "jZy87dHpf1E7+616hrPkwB7kKeOf/j/DPGTzELY734c="
+        "authKey": "YWAoKoW+gEqMzaQTHUeoX+g0mTurcLwxE0CNjG4mc1Y="
       },
       "password": {
         "kdf": {
@@ -225,12 +225,12 @@
           "m": 65536,
           "t": 3,
           "p": 1,
-          "salt": "uA7dt+Dmh3HH20kjdVcrng==",
+          "salt": "5JrZMIl4BBJX0XkzrRCsNg==",
           "v": 2
         },
-        "authKey": "1otCK7ZlwO1+XJsHAYuBqXwkNK80FQcgTP7q4gLEWak=",
-        "wrappedAccountKey": "AVaMjVxKFp8Qx7o66rJjqSn9rs6n7ypSgSgvEyK5K0XnXcAozTOU/0oUpGN2boI5fo9vfZAyGesp7Z16fVfmp18VfxPeiciOPw==",
-        "wrappedSecretKey": "ARfcKbZzzQ8gz9dM82vRnZyNBI8HvXrX2fWq162yGEzd9LAZ21Mf5i0W8C9f4iJsRXUnqP8t5IYE1a4="
+        "authKey": "EcSG6Bk7Zi9UKydOzU6tBspbHhf30cNz0QFYHRwK7lU=",
+        "wrappedAccountKey": "AUttBV7sEhtBKTrMIGcbtufnhotXZErhf0v8kGEdPrDD0gWW/4yuZoEAwal/DhDorVy5WWtj7BDK+hvyl4/HeLbGAE/KhA/gyA==",
+        "wrappedSecretKey": "AZl8zqrmh6q6b6NRSJ+DY6vhIWL1KzDTokQBKWjAjP1WLc8A1huaNugHkqcMFjgbFn61REyeroX49Vc="
       }
     }
   },
@@ -238,14 +238,14 @@
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "m+XN3R1n5NuOlhAlgx6hHqqAFgA3cO9Gygl++uj03kU="
+      "authKey": "AwjcXECtUlKyX6gGdQDIB88NgM9F1Q1cLnToKYHdm0I="
     }
   },
   {
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "1otCK7ZlwO1+XJsHAYuBqXwkNK80FQcgTP7q4gLEWak="
+      "authKey": "EcSG6Bk7Zi9UKydOzU6tBspbHhf30cNz0QFYHRwK7lU="
     }
   },
   {
@@ -260,7 +260,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "m+XN3R1n5NuOlhAlgx6hHqqAFgA3cO9Gygl++uj03kU="
+      "authKey": "AwjcXECtUlKyX6gGdQDIB88NgM9F1Q1cLnToKYHdm0I="
     }
   },
   {
@@ -269,12 +269,12 @@
     "body": {
       "proof": {
         "by": "password",
-        "authKey": "1otCK7ZlwO1+XJsHAYuBqXwkNK80FQcgTP7q4gLEWak="
+        "authKey": "EcSG6Bk7Zi9UKydOzU6tBspbHhf30cNz0QFYHRwK7lU="
       },
       "recovery": {
-        "authKey": "bMBohUYg9JQPo3v5/jD0PMwAJKvVhHzg8EkwLu9WMXQ=",
-        "wrappedAccountKey": "AVqxKcDjbVvzUA2DfLXouiiRR+Gwanbt8Vxpfh8cTAvMgJiVo/O+OyQH9QA5+VtPMx/ZYCx/8f3K9X+7o6mYP1IIk7rNtVD7xA==",
-        "wrappedRecoveryKey": "AUUlcmUCwlq5NuARDei2gy9D9XY+ArcrfB5fX23xWmE90T168jCsThND0gsK07MVOogpnja//eUcaPonPohRrg=="
+        "authKey": "4ixC7NVEV8mLd4P5gZLA5sExTCl6G5RtIWEh9smSWuc=",
+        "wrappedAccountKey": "AU1c8gZRCksD62JywBwB7+N+mTohQFFOnHE8bnl/HMoHKK6PF0lXCbpeZ/49o7Il638j1RCi6D4JHDDAi1cAjQPnyFsS0kB8NA==",
+        "wrappedRecoveryKey": "AYAT4LYaBcSSCbog1Brtmd+T5UTTvQ/Y5tCIB8WdNQdsn8EaGSNavH1ieKUX56Gq+P98UXCijbXP0wVNaQY+kg=="
       }
     }
   },
@@ -283,7 +283,7 @@
     "path": "/api/vault/sign-in/recover",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "XM+RUYmZbAFdYCK9Fj6WlvPw1FYID9c0W9Emq/vXmd8="
+      "authKey": "9CAQ3+enfGl4K9nZmWVfDK+2ZoxMLw9zFovMUCiBLjQ="
     }
   },
   {
@@ -291,7 +291,7 @@
     "path": "/api/vault/sign-in/recover",
     "body": {
       "email": "someone@else.example",
-      "authKey": "bMBohUYg9JQPo3v5/jD0PMwAJKvVhHzg8EkwLu9WMXQ="
+      "authKey": "4ixC7NVEV8mLd4P5gZLA5sExTCl6G5RtIWEh9smSWuc="
     }
   },
   {
@@ -299,7 +299,7 @@
     "path": "/api/vault/sign-in/recover",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "bMBohUYg9JQPo3v5/jD0PMwAJKvVhHzg8EkwLu9WMXQ="
+      "authKey": "4ixC7NVEV8mLd4P5gZLA5sExTCl6G5RtIWEh9smSWuc="
     }
   },
   {
@@ -308,7 +308,7 @@
     "body": {
       "proof": {
         "by": "recovery",
-        "authKey": "bMBohUYg9JQPo3v5/jD0PMwAJKvVhHzg8EkwLu9WMXQ="
+        "authKey": "4ixC7NVEV8mLd4P5gZLA5sExTCl6G5RtIWEh9smSWuc="
       },
       "password": {
         "kdf": {
@@ -316,12 +316,12 @@
           "m": 65536,
           "t": 3,
           "p": 1,
-          "salt": "Nfc+fk6f/kpj2fxVW6C+BA==",
+          "salt": "O/ZiDUpmX/AwcyoqxA5sgg==",
           "v": 2
         },
-        "authKey": "oMBr+J3e1yGv9yq7eYTw96tmB49Hp5mx7MZo8pfBzbE=",
-        "wrappedAccountKey": "AdgAi8TgQ3sxLrTNG835D4Uj6+0dEFXoV5v27b6TGN57gYYEjgmAEsGLD3nSXCF/xXMaq+yBOPzb/r5/TueaY1sdFVImsJytnw==",
-        "wrappedSecretKey": "Afr66yzODuZbFs2AgYMBpwvkxAuRzA5aLYxh0vetXNvIP5/FebURp1/DDwzcSAt0OJqq8vCZnqPm5Zg="
+        "authKey": "lMUUFtJd0cFnz6jNqLFWoDZ7ycl/VpY6EacLTEBEGmw=",
+        "wrappedAccountKey": "AWHD5UP53OLcRQITmXv88MsuXc8I0uuAOjLo7cY5TI4WXfuwhTGmDTRRFfVntAiAHD5dtz1+dDH2cYF1LE/M313ChghiDhCEBQ==",
+        "wrappedSecretKey": "AXxDSqYGNZOXQlzPJY3Fkeq3yTy3Cix4PY+AuLyPAzlz/31lrjC5n880tIP9S6ZN4lpE1m3DvI1N3to="
       }
     }
   },
@@ -331,12 +331,12 @@
     "body": {
       "proof": {
         "by": "recovery",
-        "authKey": "bMBohUYg9JQPo3v5/jD0PMwAJKvVhHzg8EkwLu9WMXQ="
+        "authKey": "4ixC7NVEV8mLd4P5gZLA5sExTCl6G5RtIWEh9smSWuc="
       },
       "recovery": {
-        "authKey": "+RuXrrELbIZaW1UMwOewQzMBlOQofWVZlRKVWGE581o=",
-        "wrappedAccountKey": "AewmVU4w1VvPq8382qclPYEabpzP/0DifpCJ5i/vGN19tP0tqYdZ5nf9E/XA4fPmB8euydoi7rj/AN4D268BNH4tTvMHnl935A==",
-        "wrappedRecoveryKey": "Aby+Zce8v9XVGlftZtfs68u+pZJek1/T55X2aSgTiwdFhX9RcvjLrO6hS5qi1WgRjxzLzyorohMQJ9+zf6tzGA=="
+        "authKey": "NblkL4MWtfseUQBxB2x9zKrv+sdu7uYhMh+HPByOM9k=",
+        "wrappedAccountKey": "AdGSSET/UGjL06xnI5ZM47lHKituwM4nfnyqw3AbIuIGRib5sxVxUU296zoT4Ji7lqdjst2+fcRNT4uQvpU5v9BME5H8XbuwTA==",
+        "wrappedRecoveryKey": "ARvcbtAiIaEigXyIgzor5pmTsUbETZjZUSllbNpw3O09fU6BbeAr0EdYVYcxqGEC8jtkB/LNCo6YXg52nZmYJQ=="
       }
     }
   },
@@ -344,14 +344,14 @@
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "TPO8UQgVcK0HvZuwLzKspx2sIVnH9mlnEQMjIFRvK2I="
+      "authKey": "TebKodpu6k0d3J7PZh/dnFgBNiKWrny4msyXg9PI6Ek="
     }
   },
   {
     "method": "POST",
     "path": "/api/vault/unlock",
     "body": {
-      "authKey": "oMBr+J3e1yGv9yq7eYTw96tmB49Hp5mx7MZo8pfBzbE="
+      "authKey": "lMUUFtJd0cFnz6jNqLFWoDZ7ycl/VpY6EacLTEBEGmw="
     }
   },
   {
@@ -371,7 +371,7 @@
     "path": "/api/vault/sign-in",
     "body": {
       "email": "sam@example.nl",
-      "authKey": "oMBr+J3e1yGv9yq7eYTw96tmB49Hp5mx7MZo8pfBzbE="
+      "authKey": "lMUUFtJd0cFnz6jNqLFWoDZ7ycl/VpY6EacLTEBEGmw="
     }
   }
 ]
