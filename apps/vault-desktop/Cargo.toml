@@ -40,15 +40,27 @@ sys-locale = "0.3"
 # The browser extension's questions, from the thread that hears them to the window (src/browser.rs).
 futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 
+# The app's own updates (src/updates.rs): who signed them, which is newer, and where they wait.
+minisign-verify = "0.3"
+semver = "1"
+tempfile = "3"
+
 # The window buttons' strip and the concealed clipboard (src/window.rs, src/clipboard.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 # Who is on the other end of the browser extension's socket (src/browser.rs).
 libc = "0.2"
+# An update of the app comes as a .tar.gz (src/updates.rs).
+flate2 = "1"
+tar = "0.4"
 
 # Shows the folder a recovery key was saved in; on a Mac, Finder does (src/gate.rs).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 open = "5"
+
+[features]
+# A build the release workflow made: it updates itself (src/updates.rs).
+official = []
 
 # The key derivation is slow on purpose; unoptimised it takes most of a minute.
 [profile.dev.package."*"]

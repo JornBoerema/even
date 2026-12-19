@@ -145,7 +145,10 @@ fn read(
     match status {
         200..=299 => Ok((headers, body)),
         401 => Err(Error::SignedOut),
-        426 => Err(Error::UpdateRequired),
+        426 => {
+            crate::updates::too_old();
+            Err(Error::UpdateRequired)
+        }
         _ => {
             let message = body
                 .get("error")

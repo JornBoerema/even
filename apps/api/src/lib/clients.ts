@@ -22,6 +22,7 @@ export const CLIENT_HEADER = "X-Even-Client"
 const MINIMUM: Record<string, string> = {
   desktop: "0.1.0",
   extension: "0",
+  inloggen: "0",
   web: "0",
   ios: "0",
 }

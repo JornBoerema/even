@@ -22,6 +22,7 @@ mod shell;
 mod theme;
 mod toast;
 mod ui;
+mod updates;
 mod vault;
 mod vault_view;
 mod window;
@@ -42,6 +43,7 @@ fn main() {
         theme::apply(cx);
         shell::bind_keys(cx);
         window::init(cx);
+        updates::watch(cx);
         let options = window::options(cx);
         gpui_kit::open_window(options, cx, |window, cx| {
             window::keep_running_when_closed(window, cx);

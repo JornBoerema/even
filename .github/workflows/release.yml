@@ -8,6 +8,8 @@
 #         └─ Even (desktop): release ── build ×3 ──┐
 #                              API live ───────────┴─ publish
 #                              API live ── browser extension (zip)
+#         └─ Even inloggen: build ×2 ── verify ──┐
+#                              API live ─────────┴─ publish
 #
 # A step that fails stops what comes after it. The API goes before the web
 # apps, and Even is only offered to running apps once the API it needs is
@@ -27,6 +29,13 @@
 # - the release `even-updates` always holds the newest latest.json (which
 #   running apps check) and the installers under stable names:
 #   .../releases/download/even-updates/Even-mac-apple-silicon.dmg etc.
+#
+# Even inloggen (apps/vault-desktop, the password manager in Rust) goes the same
+# way when its version isn't out yet: a release `inloggen-vX.Y.Z` per version, and
+# `inloggen-updates` with the newest list and the installers under stable names.
+# It is built on GitHub's own Macs, because its script makes a keychain for the
+# certificate. The app's updater goes through the files before anyone is offered
+# them, and the list itself is signed too.
 #
 # Secrets:
 # - VERCEL_TOKEN, a Vercel access token for the team.
@@ -70,6 +79,7 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       trigger: ${{ steps.plan.outputs.trigger }}
       desktop: ${{ steps.plan.outputs.desktop }}
+      inloggen: ${{ steps.plan.outputs.inloggen }}
       release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v4
@@ -343,5 +353,139 @@ jobs:
           # Even vastleggen keeps the latest release.
           [ "$(gh release view --json tagName -q .tagName)" != "$TAG" ] || {
             echo "The Even release became latest" >&2
+            exit 1
+          }
+
+  inloggen-build:
+    needs: plan
+    if: needs.plan.outputs.inloggen != ''
+    name: inloggen build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/vault-desktop -> target
+          key: inloggen-${{ matrix.target }}
+      - name: Install the Metal compiler when missing
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: pnpm --filter @even/desktop install --frozen-lockfile
+      # Without the secrets, so nothing that is compiled can read them.
+      - name: Compile
+        working-directory: apps/vault-desktop
+        run: cargo build --release --locked --features official --target ${{ matrix.target }}
+      - name: Bundle, sign and notarize
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: node apps/vault-desktop/scripts/package.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inloggen-${{ matrix.target }}
+          path: apps/vault-desktop/target/release-files/
+          if-no-files-found: error
+          compression-level: 0
+
+  # The app's tests, and its updater going through these very files as a running app would.
+  inloggen-verify:
+    needs: inloggen-build
+    name: inloggen verify
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/vault-desktop -> target
+          key: inloggen-verify
+      - name: Install the Metal compiler when missing
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: pnpm --filter @even/desktop install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: inloggen-*
+          merge-multiple: true
+          path: files
+      - name: Write the signed list
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node apps/vault-desktop/scripts/manifest.mjs files
+      - name: Test
+        working-directory: apps/vault-desktop
+        run: |
+          cargo test --locked --workspace
+          EVEN_RELEASE_DIR="$GITHUB_WORKSPACE/files" cargo test --locked updates::tests::verify_release -- --ignored --exact --nocapture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-inloggen
+          path: files
+          if-no-files-found: error
+          compression-level: 0
+
+  # Only once the API this version talks to is live do running apps get to see it.
+  inloggen-publish:
+    needs: [plan, inloggen-verify, trigger, api]
+    if: always() && needs.inloggen-verify.result == 'success' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled' && needs.api.result != 'failure' && needs.api.result != 'cancelled'
+    runs-on: ubuntu-latest
+    name: inloggen publish
+    env:
+      VERSION: ${{ needs.plan.outputs.inloggen }}
+      NEWEST: inloggen-updates
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-inloggen
+          path: files
+      - name: Publish the version, then offer it
+        run: |
+          test "$(jq -er .version files/latest.json)" = "$VERSION"
+          tag="inloggen-v$VERSION"
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
+              --title "Even inloggen $VERSION" \
+              --notes "Even inloggen, the password manager, for macOS. Installed apps update themselves."
+          gh release upload "$tag" files/* --clobber
+          gh release view "$NEWEST" >/dev/null 2>&1 ||
+            gh release create "$NEWEST" --target main --latest=false \
+              --title "Even inloggen: newest version" \
+              --notes "Always the newest Even inloggen installers and the list running apps read. Versions have their own inloggen-v* releases."
+          # The list last: it is what offers the version.
+          gh release upload "$NEWEST" files/*.dmg --clobber
+          gh release upload "$NEWEST" files/latest.json.sig files/latest.json --clobber
+          # Even vastleggen keeps the latest release.
+          [ "$(gh release view --json tagName -q .tagName)" != "$tag" ] || {
+            echo "The Even inloggen release became latest" >&2
             exit 1
           }

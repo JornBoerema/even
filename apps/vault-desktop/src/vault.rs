@@ -935,6 +935,7 @@ impl Vault {
         self.wrapped_recovery_key = wrapped_recovery_key;
     }
 
+    #[cfg(debug_assertions)]
     pub fn kdf(&self) -> &KdfParams {
         &self.kdf
     }

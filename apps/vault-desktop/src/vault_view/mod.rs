@@ -34,7 +34,7 @@ use crate::i18n::t;
 use crate::shell::Session;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry, Sort, Vault, View};
-use crate::{api, clipboard, theme};
+use crate::{api, clipboard, theme, updates};
 
 pub enum VaultEvent {
     /// The vault was locked: drop this view and ask for the master password.
@@ -142,7 +142,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|about|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -164,6 +164,7 @@ impl VaultView {
             Ok("name") => self.name_group(None, window, cx),
             Ok("settings") => self.open_settings(window, cx),
             Ok("appearance") => self.open_settings_at(settings::Page::Appearance, window, cx),
+            Ok("about") => self.open_settings_at(settings::Page::About, window, cx),
             Ok("security") => self.open_settings_at(settings::Page::Security, window, cx),
             Ok("renew") => {
                 self.open_settings_at(settings::Page::Keys, window, cx);
@@ -650,6 +651,21 @@ impl VaultView {
         cx.notify();
     }
 
+    /// Goes on in the new version. The vault is closed after it, so what is being typed must be kept first.
+    pub(super) fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            return ui::toast_error(
+                t(
+                    "Save or cancel what you are editing first.",
+                    "Sla eerst op wat je bewerkt, of annuleer het.",
+                ),
+                window,
+                cx,
+            );
+        }
+        updates::install(cx, crate::shell::update_failed);
+    }
+
     // The sidebar.
 
     fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
@@ -730,6 +746,14 @@ impl VaultView {
                 .child(
                     group()
                         .pt(px(8.))
+                        .when_some(updates::ready(cx), |el, version| {
+                            let installing = updates::status(cx) == updates::Status::Installing;
+                            el.child(
+                                ui::update_row(version, installing)
+                                    .mb(px(6.))
+                                    .on_click(cx.listener(|this, _, window, cx| this.restart_to_update(window, cx))),
+                            )
+                        })
                         .child(link(
                             "view-bin",
                             "delete-02",

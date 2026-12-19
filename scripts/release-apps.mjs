@@ -18,6 +18,19 @@ export const TRIGGER_PATHS = ["apps/api/trigger", "apps/api/trigger.config.ts"]
 export const MIGRATIONS_PATH = "packages/db/prisma/migrations"
 /** Even, the desktop app: where its version is written, and the tag each version gets. */
 export const DESKTOP = { package: "@even/desktop", config: "apps/desktop/src-tauri/tauri.conf.json", tagPrefix: "even-v" }
+/**
+ * Even inloggen, the password manager: an app of its own in Rust, so turbo doesn't know it.
+ * `paths` is all it is built from.
+ */
+export const INLOGGEN = {
+  config: "apps/vault-desktop/Cargo.toml",
+  lock: "apps/vault-desktop/Cargo.lock",
+  tagPrefix: "inloggen-v",
+  updatesTag: "inloggen-updates",
+  paths: ["apps/vault-desktop", ":!apps/vault-desktop/README.md"],
+}
+/** Its version, from the text of its Cargo.toml. */
+export const inloggenVersion = (toml) => /^version = "([^"]+)"$/m.exec(toml)[1]
 
 export const run = (command, args, options = {}) =>
   execFileSync(command, args, { encoding: "utf8", ...options, env: { ...process.env, ...options.env } })?.trim?.() ?? ""

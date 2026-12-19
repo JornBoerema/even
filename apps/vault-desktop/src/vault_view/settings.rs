@@ -14,7 +14,7 @@ use crate::gate::{self, NewPassword, Sheet, SheetDone, SubmitNewPassword};
 use crate::i18n::{self, t, Lang};
 use crate::ui::{self, Variant};
 use crate::vault;
-use crate::{browser, theme, window as app_window};
+use crate::{browser, theme, updates, window as app_window};
 
 /// The pages, in the order the dialog lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,7 +83,7 @@ impl Page {
             Page::Security => "lock vergrendelen slot password hoofdwachtwoord master wachtwoord",
             Page::Keys => "secret key geheime sleutel recovery herstelsleutel emergency",
             Page::Browser => "chrome arc brave edge dia extensie koppeling",
-            Page::About => "version versie",
+            Page::About => "version versie update updates bijwerken",
         }
     }
 
@@ -649,17 +649,84 @@ impl VaultView {
             ],
             Page::Keys => vec![self.render_keys(cx)],
             Page::Browser => vec![self.render_extension(cx)],
-            Page::About => vec![ui::settings_section(
-                "Even inloggen",
-                None,
-                vec![ui::settings_row(
-                    t("Version", "Versie"),
-                    None,
-                    div().text_color(theme::muted()).child(env!("CARGO_PKG_VERSION")),
-                )
-                .into_any_element()],
-            )],
+            Page::About => vec![self.render_about(cx)],
         }
+    }
+
+    /// The version, and the update: looked for by itself, and here when asked.
+    fn render_about(&self, cx: &mut Context<Self>) -> Div {
+        use updates::Status;
+        let status = updates::status(cx);
+        let ready = updates::ready(cx);
+        let about = match (&ready, status) {
+            (Some(version), _) => t(
+                format!("Version {version} is downloaded and installs when Even inloggen restarts."),
+                format!("Versie {version} is gedownload en wordt geïnstalleerd als Even inloggen herstart."),
+            ),
+            (None, Status::Failed) => t(
+                "Couldn't check for updates. Try again in a moment.",
+                "Zoeken naar updates lukte niet. Probeer het zo nog eens.",
+            )
+            .into(),
+            // `pnpm bundle:inloggen` and the development build.
+            _ if !updates::enabled() && !cfg!(debug_assertions) => t(
+                "This build was made on this computer and doesn't update itself.",
+                "Deze versie is op deze computer gemaakt en werkt zichzelf niet bij.",
+            )
+            .into(),
+            _ => t(
+                "Even inloggen looks for a new version by itself.",
+                "Even inloggen zoekt zelf naar een nieuwe versie.",
+            )
+            .into(),
+        };
+        let control = if ready.is_some() {
+            let installing = status == Status::Installing;
+            let button = ui::button(
+                "install-update",
+                if installing {
+                    t("Restarting…", "Herstarten…")
+                } else {
+                    t("Restart to update", "Herstart om bij te werken")
+                },
+                Variant::Primary,
+            );
+            if installing {
+                ui::disabled(button)
+            } else {
+                button.on_click(cx.listener(|this, _, window, cx| this.restart_to_update(window, cx)))
+            }
+        } else {
+            let button = ui::button(
+                "check-update",
+                match status {
+                    Status::Checking => t("Checking…", "Zoeken…"),
+                    Status::Current => t("Up to date", "Bijgewerkt"),
+                    _ => t("Check for updates", "Zoek naar updates"),
+                },
+                Variant::Outline,
+            );
+            if status == Status::Checking {
+                ui::disabled(button)
+            } else {
+                button.on_click(|_, _, cx| updates::check_now(cx))
+            }
+        };
+        ui::settings_section(
+            "Even inloggen",
+            None,
+            vec![ui::settings_row(
+                t("Version", "Versie"),
+                Some(about.into()),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().text_color(theme::muted()).child(updates::VERSION))
+                    .child(control),
+            )
+            .into_any_element()],
+        )
     }
 
     fn render_account(&self, cx: &mut Context<Self>) -> Div {

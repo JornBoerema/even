@@ -25,7 +25,7 @@ use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, browser, clipboard, link, theme, toast, window as app_window};
+use crate::{auth, browser, clipboard, link, theme, toast, updates, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewItem, SignOut]);
 
@@ -74,6 +74,11 @@ fn in_shell(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Context<S
             let _ = shell.update(cx, |shell, cx| f(shell, window, cx));
         });
     });
+}
+
+/// Says why an update didn't go in.
+pub fn update_failed(message: String, cx: &mut App) {
+    in_shell(cx, move |_, window, cx| ui::toast_error(message, window, cx));
 }
 
 /// As many browser extensions as are heard at once: one per browser, and then some.
@@ -163,6 +168,10 @@ impl Shell {
                     });
                 })
                 .detach();
+            }
+            // `EVEN_DEMO_UPDATE=0.2.0|checking|current|failed` shows that version waiting, or that state.
+            if let Ok(what) = std::env::var("EVEN_DEMO_UPDATE") {
+                cx.defer(move |cx| updates::demo(&what, cx));
             }
             // `EVEN_DEMO_TOAST=done|undo|error|long` shows a toast that stays.
             match std::env::var("EVEN_DEMO_TOAST").as_deref() {
@@ -858,6 +867,29 @@ impl Render for Shell {
             Screen::Gate(gate) => root.child(gate.clone()),
             Screen::Open(view) => root.child(view.clone()),
         };
+        // With the vault open the sidebar has it; a closed one must be able to update too,
+        // above all when the API no longer answers this version.
+        let update = match &self.screen {
+            Screen::Open(_) => None,
+            _ => updates::ready(cx),
+        };
+        let root = root.when_some(update, |el, version| {
+            let installing = updates::status(cx) == updates::Status::Installing;
+            el.child(
+                div()
+                    .absolute()
+                    .bottom(px(24.))
+                    .left_0()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        ui::update_row(version, installing)
+                            .w(px(280.))
+                            .on_click(|_, _, cx| updates::install(cx, update_failed)),
+                    ),
+            )
+        });
         root.when(self.forgetting, |el| el.child(self.render_forget(window, cx)))
             .child(toast::layer(cx))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {

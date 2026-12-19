@@ -4,12 +4,14 @@
 #   scripts/bundle.sh --open     the same, and starts it
 # The bundle's id is nl.jornboerema.inloggen: an app of its own beside Even,
 # with its own session. Signed ad hoc unless EVEN_CODESIGN_IDENTITY names a
-# certificate; not notarized, not published anywhere.
+# certificate; not notarized, not published anywhere, and it doesn't update
+# itself. For a release, scripts/package.mjs calls this with EVEN_TARGET (which
+# Mac it is for; the app then goes to target/bundle/<target>) and EVEN_FEATURES.
 set -e
 cd "$(dirname "$0")/.."
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-APP="target/bundle/Even inloggen.app"
+APP="target/bundle/${EVEN_TARGET:+$EVEN_TARGET/}Even inloggen.app"
 ICON_SOURCE=assets/app/icon.svg
 ICON=assets/app/Inloggen.icns
 
@@ -31,11 +33,11 @@ if [ ! -f "$ICON" ] || [ "$ICON_SOURCE" -nt "$ICON" ]; then
   fi
 fi
 
-cargo build --release --locked
+cargo build --release --locked ${EVEN_TARGET:+--target "$EVEN_TARGET"} ${EVEN_FEATURES:+--features "$EVEN_FEATURES"}
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/even-inloggen "$APP/Contents/MacOS/even-inloggen"
+cp "target/${EVEN_TARGET:+$EVEN_TARGET/}release/even-inloggen" "$APP/Contents/MacOS/even-inloggen"
 cp "$ICON" "$APP/Contents/Resources/Inloggen.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -62,7 +64,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force -s "${EVEN_CODESIGN_IDENTITY:--}" "$APP"
+# Apple notarizes only what has the hardened runtime and a time stamp of its own.
+if [ -n "$EVEN_CODESIGN_IDENTITY" ]; then
+  codesign --force --options runtime --timestamp -s "$EVEN_CODESIGN_IDENTITY" "$APP"
+else
+  codesign --force -s - "$APP"
+fi
 echo "$APP ($VERSION)"
 [ "$1" = "--open" ] && open "$APP"
 exit 0

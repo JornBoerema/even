@@ -11,6 +11,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
+use crate::i18n::t;
 use crate::theme;
 
 /// The web's Button variants (packages/ui/src/components/button.tsx).
@@ -153,6 +154,44 @@ pub fn list_link(
     list_row(id, selected)
         .child(theme::hi(icon).size(px(17.)).text_color(color))
         .child(div().flex_1().min_w_0().truncate().child(label.into()))
+}
+
+/// "Restart to update", once a new version waits: the web's `.shell-update`, in
+/// the accent so it is seen without shouting.
+pub fn update_row(version: String, installing: bool) -> Stateful<Div> {
+    let row = div()
+        .id("update")
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .w_full()
+        .px(px(10.))
+        .py(px(7.))
+        .rounded(theme::RADIUS)
+        .bg(theme::mix(theme::primary_mark(), 14.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::primary_mark())
+        .child(theme::hi("refresh").size(px(16.)).text_color(theme::primary_mark()))
+        .child(div().flex_1().min_w_0().truncate().child(if installing {
+            t("Restarting…", "Herstarten…")
+        } else {
+            t("Restart to update", "Herstart voor update")
+        }))
+        .child(
+            div()
+                .text_size(px(12.))
+                .font_weight(FontWeight::NORMAL)
+                .opacity(0.7)
+                .child(version),
+        );
+    if installing {
+        disabled(row)
+    } else {
+        row.cursor_pointer()
+            .hover(|el| el.bg(theme::mix(theme::primary_mark(), 22.)))
+    }
 }
 
 /// The small word above a group of rows, in the sidebar and in the list.

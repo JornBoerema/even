@@ -90,13 +90,15 @@ const PROJECTS = [
 
 const DESKTOP = [
   { id: "even", name: "Even", prefix: "even-v", config: "apps/desktop/src-tauri/tauri.conf.json" },
+  { id: "inloggen", name: "Even inloggen", prefix: "inloggen-v", config: "apps/vault-desktop/Cargo.toml" },
   { id: "capture", name: "Even vastleggen", prefix: "capture-v", config: "apps/capture-desktop/src-tauri/tauri.conf.json" },
 ] as const
 
 const RELEASE_WORKFLOW = "release.yml"
-/** The job in a release that deploys the Trigger.dev tasks, and the jobs that build Even. */
+/** The job in a release that deploys the Trigger.dev tasks, and the jobs that build Even and Even inloggen. */
 const TRIGGER_JOB = "deploy Trigger.dev tasks"
 const DESKTOP_JOBS = "desktop "
+const INLOGGEN_JOBS = "inloggen "
 // Until release-v60 the web apps and the tasks each had their own workflow;
 // their runs still say what is live until a release replaces it.
 const OLD_WEB_WORKFLOW = "web-update.yml"
@@ -204,9 +206,12 @@ function jobState(job: GhJob): DeployState {
   return job.conclusion === "skipped" || job.conclusion === "cancelled" ? "skipped" : "failed"
 }
 
-const versionOf = (json: string | null) => {
+/** The version in a package.json-like file, or in a Cargo.toml. */
+const versionOf = (text: string | null) => {
+  const cargo = text && /^version = "([^"]+)"$/m.exec(text)
+  if (cargo) return cargo[1] ?? null
   try {
-    return json ? ((JSON.parse(json) as { version?: string }).version ?? null) : null
+    return text ? ((JSON.parse(text) as { version?: string }).version ?? null) : null
   } catch {
     return null
   }
@@ -235,6 +240,7 @@ async function load(): Promise<Status> {
   // The tasks' deploys and Even's builds, as the releases looked at had them.
   const taskDeploys: { run: GhRun; job: GhJob }[] = []
   let desktopBuilding = false
+  let inloggenBuilding = false
   const jobsFor = new Map<number, Promise<{ jobs: GhJob[] }>>()
   const prefetch = (from: number, count: number) =>
     queue.slice(from, from + count).forEach((run) => {
@@ -248,6 +254,7 @@ async function load(): Promise<Status> {
     for (const job of jobs) {
       if (job.name === TRIGGER_JOB && jobState(job) !== "skipped") taskDeploys.push({ run, job })
       if (job.name.startsWith(DESKTOP_JOBS) && job.status !== "completed") desktopBuilding = true
+      if (job.name.startsWith(INLOGGEN_JOBS) && job.status !== "completed") inloggenBuilding = true
     }
     const builds = jobs
       .map((job) => ({ job, project: PROJECTS.find((item) => job.name === `deploy ${item.project}`) }))
@@ -278,11 +285,13 @@ async function load(): Promise<Status> {
       .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))[0]
     const released = release?.tag_name.slice(app.prefix.length) ?? null
     const onMain = versionOf(configs[index] ?? null)
-    // Even is built by a release; Even vastleggen by a run for its own tag.
+    // Even and Even inloggen are built by a release; Even vastleggen by a run for its own tag.
     const building =
       app.id === "even"
         ? desktopBuilding
-        : runs.workflow_runs.some((run) => run.head_branch?.startsWith(app.prefix) && run.status !== "completed")
+        : app.id === "inloggen"
+          ? inloggenBuilding
+          : runs.workflow_runs.some((run) => run.head_branch?.startsWith(app.prefix) && run.status !== "completed")
     return {
       id: app.id,
       name: app.name,

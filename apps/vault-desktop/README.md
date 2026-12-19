@@ -131,9 +131,24 @@ Staat er een nieuwe migratie klaar, voer dan eerst `pnpm db:deploy` uit. Wil je 
 EVEN_API_URL=https://api.example.nl EVEN_AUTH_URL=https://app.example.nl pnpm dev:inloggen
 ```
 
+## Updates en releases
+
+De geïnstalleerde app zoekt tien seconden na de start en daarna elk uur naar een nieuwe versie, downloadt die op de achtergrond en toont dan een knop om te herstarten: in de zijbalk, onder Instellingen, Over, en op het scherm van de gesloten kluis. De app herstart nooit uit zichzelf. Na de herstart is de kluis op slot.
+
+`pnpm release` in de hoofdmap brengt de app uit als er sinds haar vorige versie iets veranderd is, en hoogt de versie in `Cargo.toml` op. `.github/workflows/release.yml` bouwt, ondertekent en notariseert haar voor beide soorten Macs:
+
+| Release op GitHub | Inhoud |
+| --- | --- |
+| `inloggen-vX.Y.Z` | De bestanden van één versie |
+| `inloggen-updates` | De nieuwste lijst (`latest.json`) en de installatiebestanden onder vaste namen, zoals `Even-inloggen-mac-apple-silicon.dmg` |
+
+Een update gaat er alleen in als alles klopt (`src/updates.rs`): de lijst en de download zijn ondertekend met de updatesleutel, de handtekening noemt dezelfde versie, en de nieuwe app heeft onze Apple-handtekening. Daarna wisselen oude en nieuwe app in één stap van plaats. Mislukt er iets, dan blijft de oude app staan.
+
+Alleen een build met de feature `official` werkt zichzelf bij, dus niet de ontwikkelversie en ook niet `pnpm bundle:inloggen`. `apps/vault-desktop/scripts/update-test.sh` oefent een update op deze Mac met een tijdelijke sleutel, zonder internet en zonder Apple.
+
 ## Volgorde bij uitrollen
 
-De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vault/sign-in*` nodig. Rol eerst de migratie en de API uit, daarna pas de app. Oudere kluizen blijven werken via een Even-sessie tot ze verhuizen.
+De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vault/sign-in*` nodig. `pnpm release` houdt die volgorde aan: eerst de migratie en de API, daarna pas de app. Oudere kluizen blijven werken via een Even-sessie tot ze verhuizen.
 
 ## Opbouw
 
@@ -146,6 +161,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
 | `src/share.rs` | Een item delen met een link: de kopie versleutelen, versturen en stoppen |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
+| `src/updates.rs` | Een nieuwe versie zoeken, controleren en installeren |
 | `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
 | `src/vault_view/` | Zijbalk, kluizen, lijst, item, bewerken, generator en instellingen |
 | `src/auth.rs`, `src/api.rs` | Inloggen bij Even via de browser en de HTTP-client |
@@ -182,7 +198,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `renew`, `key`, `lock`, `vault`, `name`, `share`, `shared`, `share-note` en `share-card`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `about`, `renew`, `key`, `lock`, `vault`, `name`, `share`, `shared`, `share-note` en `share-card`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_UPDATE` toont een versie die klaarstaat (`0.2.0`) of een toestand (`checking`, `current`, `failed`). `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 
@@ -209,7 +225,7 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 
 - De browserextensie op Windows en Linux, en in Firefox en Safari
 - De extensie uit de Chrome Web Store: die krijgt een eigen id, dat in `EXTENSION_IDS` (`src/browser.rs`) moet staan
-- Automatische updates, notarisatie en een releaseworkflow
+- Een downloadknop voor deze app op jornboerema.nl/download
 - Windows en Linux (de code is er niet op getest)
 - Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)
 - Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
