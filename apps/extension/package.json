@@ -1,9 +1,9 @@
 {
   "name": "@even/extension",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "The Even browser extension (Chrome, Edge, Brave, Arc): opens your Even inloggen vault beside any site and fills a login in when you ask. Everything is opened on the device with packages/vault-core; the extension never reads a page until you tell it to fill.",
+  "description": "The Even browser extension (Chrome, Edge, Brave, Arc): shows your Even inloggen vault beside any site and fills a login in when you ask. It has no sign-in, no keys and no network of its own: the Even inloggen app on the computer hands it the open vault (packages/vault-core/src/browser.ts); the extension never reads a page until you tell it to fill.",
   "scripts": {
     "dev": "vite build --watch --mode development",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",

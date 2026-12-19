@@ -3,6 +3,7 @@
 //! password, and what this app remembers on this computer.
 
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -11,7 +12,7 @@ use crate::gate::{self, NewPassword, Sheet, SheetDone, SubmitNewPassword};
 use crate::i18n::{self, t, Lang};
 use crate::ui::{self, Variant};
 use crate::vault;
-use crate::{theme, window as app_window};
+use crate::{browser, theme, window as app_window};
 
 /// What the page keeps while it is used.
 pub(super) struct Security {
@@ -395,6 +396,29 @@ impl VaultView {
                             .into(),
                         ),
                         auto_lock,
+                    )
+                    .into_any_element(),
+                ],
+            ))
+            .child(ui::settings_section(
+                t("Browser", "Browser"),
+                None,
+                vec![
+                    ui::settings_row(
+                        t("Even's browser extension", "Browserextensie van Even"),
+                        Some(
+                            t(
+                                "The extension shows and fills in your logins while the vault is open here, and locks along with it. It has no sign-in of its own. Off: the extension can't reach this app.",
+                                "De extensie toont en vult je logins in zolang de kluis hier open is, en gaat mee op slot. Ze heeft geen eigen inlog. Uit: de extensie kan niet bij deze app.",
+                            )
+                            .into(),
+                        ),
+                        Switch::new("browser-extension")
+                            .checked(browser::enabled())
+                            .on_click(cx.listener(|_, on: &bool, _, cx| {
+                                browser::set_enabled(*on);
+                                cx.notify();
+                            })),
                     )
                     .into_any_element(),
                 ],

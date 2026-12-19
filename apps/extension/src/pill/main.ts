@@ -26,7 +26,7 @@ const t = nl
       saved: "Bewaard in je kluis",
       saveFailed: "Bewaren is niet gelukt",
       lockedTitle: "Kluis op slot",
-      lockedBody: "Open om in te loggen",
+      lockedBody: "Ontgrendel in Even inloggen",
       unlock: "Ontgrendelen",
     }
   : {
@@ -44,7 +44,7 @@ const t = nl
       saved: "Saved in your vault",
       saveFailed: "Couldn't save",
       lockedTitle: "Vault is locked",
-      lockedBody: "Open it to sign in",
+      lockedBody: "Unlock it in Even inloggen",
       unlock: "Unlock",
     }
 
@@ -171,7 +171,7 @@ function renderOffer(offer: PillOffer) {
   root.append(bar)
 }
 
-/** The vault is locked: it may have a login for this site. Its button brings the popup, for the master password. */
+/** The vault is locked: it may have a login for this site. Its button brings the app to the front, to unlock it there. */
 function renderLocked() {
   const bar = el("div", "bar")
   const who = el("div", "who")
@@ -183,7 +183,7 @@ function renderLocked() {
   who.append(mark, text)
   const go = el("button", "go", t.unlock)
   go.type = "button"
-  go.addEventListener("click", () => void send({ type: "open-popup" }))
+  go.addEventListener("click", () => void send({ type: "show-app" }))
   bar.append(who, go, closeButton(() => close(true)))
   root.append(bar)
 }

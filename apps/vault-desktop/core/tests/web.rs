@@ -6,10 +6,14 @@
 //! (packages/vault-core/test/rust.test.ts). Make them anew with
 //!   VAULT_FIXTURE=write pnpm --filter @even/vault-core test
 //!   cargo test -p even-vault-core --test web -- --ignored
+//!
+//! `fixtures/browser-web.json` and `fixtures/browser-rust.json` are the same for
+//! what the app and the browser extension say to each other (src/browser.rs).
 
 use std::path::PathBuf;
 
-use even_vault_core::bytes::{key_from_base64, to_base64};
+use even_vault_core::browser::{self, asker, Ask};
+use even_vault_core::bytes::{from_base64, key_from_base64, to_base64};
 use even_vault_core::items::{open_item, seal_item, Card, Field, Login, Note, PastPassword, VaultItem};
 use even_vault_core::keys::{
     change_password, create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
@@ -213,4 +217,83 @@ fn writes_a_vault_for_the_web_tests_to_open() {
     let mut text = serde_json::to_string_pretty(&fixture_json).unwrap();
     text.push('\n');
     std::fs::write(fixture("rust.json"), text).unwrap();
+}
+
+fn secret_of(value: &Value) -> [u8; 32] {
+    from_base64(text(value, &["askerSecret"]))
+        .unwrap()
+        .as_slice()
+        .try_into()
+        .unwrap()
+}
+
+#[test]
+fn opens_what_the_extension_and_the_web_sealed() {
+    let made: Value = serde_json::from_slice(&std::fs::read(fixture("browser-web.json")).unwrap()).unwrap();
+    let key = asker::key_of(&secret_of(&made), text(&made, &["appPublicKey"])).unwrap();
+    assert_eq!(to_base64(key.as_slice()), text(&made, &["key"]));
+    let ask = browser::open_ask(&key, text(&made, &["ask", "box"])).unwrap();
+    assert_eq!(ask.as_slice(), text(&made, &["ask", "text"]).as_bytes());
+    // The question as the app reads it: an item to save, whole.
+    let Ask::Save { id, item } = serde_json::from_slice(&ask).unwrap() else {
+        panic!("a save was asked");
+    };
+    assert_eq!(id.as_deref(), Some("0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81"));
+    assert_eq!(serde_json::to_value(&item).unwrap(), made["ask"]["item"]);
+    let Ask::Items { after, fresh } = serde_json::from_str(r#"{"type":"items","after":3,"fresh":true}"#).unwrap()
+    else {
+        panic!("items were asked");
+    };
+    assert_eq!((after, fresh), (3, true));
+    let answer = asker::open_answer(&key, text(&made, &["answer", "box"])).unwrap();
+    assert_eq!(answer.as_slice(), text(&made, &["answer", "text"]).as_bytes());
+}
+
+#[test]
+#[ignore = "writes fixtures/browser-rust.json for the web's tests"]
+fn writes_a_conversation_for_the_web_tests_to_open() {
+    let (secret, public) = asker::new_exchange();
+    let app = browser::answer_exchange(&public).unwrap();
+    let key = asker::key_of(&secret, &app.public_key).unwrap();
+    let items = items();
+    let ids = [
+        "0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81",
+        "1c1b6e3f-7d68-4b52-9a4c-1d5e6f7a8b92",
+        "2d2c7f40-8e79-4c63-ab5d-2e6f7a8b9ca3",
+    ];
+    let mut entries: Vec<browser::Entry> = items
+        .iter()
+        .zip(ids)
+        .enumerate()
+        .map(|(index, (item, id))| browser::Entry {
+            id,
+            vault_id: "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
+            revision: index as u32 + 1,
+            updated_at: "2026-12-19T10:00:00.000Z",
+            item: Some(item),
+        })
+        .collect();
+    // One the app could not open.
+    entries.push(browser::Entry {
+        id: "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4",
+        vault_id: "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
+        revision: 1,
+        updated_at: "2026-12-19T10:00:00.000Z",
+        item: None,
+    });
+    let page = serde_json::to_string(&browser::Page { entries, next: Some(4) }).unwrap();
+    let ask = r#"{"type":"items","after":0,"fresh":true}"#;
+    let fixture_json = json!({
+        "askerSecret": to_base64(secret.as_slice()),
+        "askerPublicKey": public,
+        "appPublicKey": app.public_key,
+        "key": to_base64(app.key.as_slice()),
+        "ask": { "text": ask, "box": asker::seal_ask(&key, ask.as_bytes()) },
+        "answer": { "text": page, "box": browser::seal_answer(&app.key, page.as_bytes()), "items": items },
+    });
+    std::fs::write(
+        fixture("browser-rust.json"),
+        format!("{}\n", serde_json::to_string_pretty(&fixture_json).unwrap()),
+    )
+    .unwrap();
 }

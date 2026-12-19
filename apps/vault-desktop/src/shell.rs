@@ -12,8 +12,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use even_vault_core::browser::{answer_exchange, open_ask, Ask, VERSION};
+use even_vault_core::bytes::Key;
+use futures::StreamExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use serde_json::{json, Value};
 
 use crate::api::{self, Client, User};
 use crate::gate::{Gate, GateEvent, Start};
@@ -21,7 +25,7 @@ use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, clipboard, link, theme, toast, window as app_window};
+use crate::{auth, browser, clipboard, link, theme, toast, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewItem, SignOut]);
 
@@ -70,6 +74,9 @@ fn in_shell(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Context<S
     });
 }
 
+/// As many browser extensions as are heard at once: one per browser, and then some.
+const MOST_TALKS: usize = 8;
+
 /// Whose vault, and the way to it at the API.
 #[derive(Clone)]
 pub struct Session {
@@ -104,6 +111,8 @@ pub struct Shell {
     session: Option<Session>,
     /// Asks before this device forgets its secret key.
     forgetting: bool,
+    /// The conversations with browser extensions: the app's public key of each, and the key it led to.
+    talks: Vec<(String, Key)>,
     /// Counts loads, so the answer for an earlier session is dropped.
     turn: u64,
     _subscriptions: Vec<Subscription>,
@@ -128,6 +137,7 @@ impl Shell {
             even: None,
             session: None,
             forgetting: false,
+            talks: Vec::new(),
             turn: 0,
             _subscriptions: vec![appearance, bounds],
             _screen: Vec::new(),
@@ -172,8 +182,13 @@ impl Shell {
                 ),
                 Err(_) => {}
             }
+            // `EVEN_BROWSER_SOCKET=…` has the demo vault answer what an extension would ask, on that socket.
+            if std::env::var_os("EVEN_BROWSER_SOCKET").is_some() {
+                shell.hear_browsers(window, cx);
+            }
             return shell;
         }
+        shell.hear_browsers(window, cx);
         match (link::stored(), link::take_legacy_token()) {
             (Some(link), _) => shell.show_gate(Start::Linked(link), window, cx),
             // An earlier version kept an Even session: it goes on from there, once.
@@ -491,6 +506,118 @@ impl Shell {
     }
 
     // What the menu bar and the keys ask for.
+
+    // The browser extension (src/browser.rs).
+
+    /// Starts hearing the browser extension's questions; each is answered here, in the window.
+    fn hear_browsers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut questions) = browser::start() else { return };
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(question) = questions.next().await {
+                // A question the window can't take is dropped: the helper then says the app isn't there.
+                if this
+                    .update_in(cx, |this, window, cx| this.asked(question, window, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// How the vault is, as every answer to the extension says it.
+    fn browser_about(&self, cx: &App) -> Value {
+        if !browser::enabled() {
+            return browser::about("off");
+        }
+        if let Screen::Open(view) = &self.screen {
+            return view.read(cx).browser_about();
+        }
+        // A vault of this device's own that is closed: locked. No vault here yet: none.
+        match link::stored() {
+            Some(link) => {
+                let mut about = browser::about("locked");
+                about["user"] = json!({ "id": link.user_id, "email": link.email });
+                about
+            }
+            None => browser::about("none"),
+        }
+    }
+
+    fn asked(&mut self, question: browser::Question, window: &mut Window, cx: &mut Context<Self>) {
+        let request = question.request().clone();
+        let about = self.browser_about(cx);
+        if request["v"].as_u64() != Some(VERSION) {
+            return question.answer(browser::about("unreachable"));
+        }
+        if about["state"] == "off" {
+            return question.answer(about);
+        }
+        match request["type"].as_str() {
+            // A conversation starts, whatever the vault's state: the key agreed on opens nothing by itself.
+            Some("hello") => {
+                let Some(exchange) = request["publicKey"].as_str().and_then(answer_exchange) else {
+                    return question.answer(browser::about("unreachable"));
+                };
+                self.talks.push((exchange.public_key.clone(), exchange.key));
+                // A browser that was closed never says so: the oldest make room.
+                if self.talks.len() > MOST_TALKS {
+                    self.talks.remove(0);
+                }
+                let mut about = about;
+                about["publicKey"] = Value::String(exchange.public_key);
+                question.answer(about)
+            }
+            Some("status") => {
+                if request["used"] == true {
+                    self.with_vault(cx, |view, _| view.used_in_browser());
+                }
+                question.answer(about)
+            }
+            // To unlock, or to look something up: the window comes to the front.
+            Some("show") => {
+                cx.activate(true);
+                window.activate_window();
+                question.answer(about)
+            }
+            Some("lock") => {
+                let open = matches!(self.screen, Screen::Open(_));
+                self.with_vault(cx, |view, cx| view.lock(cx));
+                // The view goes a moment later; for the extension it is locked now.
+                let mut about = about;
+                if open {
+                    about["state"] = Value::String("locked".into());
+                    about.as_object_mut().map(|about| about.remove("stamp"));
+                }
+                question.answer(about)
+            }
+            Some("ask") => {
+                let Screen::Open(view) = &self.screen else {
+                    return question.answer(about);
+                };
+                let key = request["talk"]
+                    .as_str()
+                    .and_then(|talk| self.talks.iter().find(|(public_key, _)| public_key == talk))
+                    .map(|(_, key)| key.clone());
+                let opened = key.as_ref().and_then(|key| {
+                    let plain = open_ask(key, request["box"].as_str()?).ok()?;
+                    serde_json::from_slice::<Ask>(&plain).ok()
+                });
+                let (Some(key), Some(ask)) = (key, opened) else {
+                    // A conversation from before this app was started, or not one at all: begin again.
+                    let mut about = about;
+                    about["again"] = Value::Bool(true);
+                    return question.answer(about);
+                };
+                let view = view.clone();
+                view.update(cx, |view, cx| {
+                    view.answer_browser(ask, question.sealed(key), window, cx)
+                });
+            }
+            _ => question.answer(browser::about("unreachable")),
+        }
+    }
 
     fn with_vault(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut VaultView, &mut Context<VaultView>)) {
         if let Screen::Open(view) = &self.screen {

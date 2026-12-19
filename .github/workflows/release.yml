@@ -166,8 +166,9 @@ jobs:
 
   # The Even inloggen browser extension, as a zip beside Even's installers: the
   # download page links to it until the extension is in the Chrome Web Store.
-  # Built with the pinned key, so it gets the id the API allows. After the API,
-  # which has to know that id before the extension can sign in.
+  # Built with the pinned key, so it gets the id the Even inloggen app lets in
+  # (apps/vault-desktop/src/browser.rs). It has no sign-in of its own and calls no
+  # API: it needs that app on the computer.
   extension:
     needs: [plan, trigger, api]
     if: always() && needs.plan.result == 'success' && needs.trigger.result != 'failure' && needs.trigger.result != 'cancelled' && needs.api.result != 'failure' && needs.api.result != 'cancelled'

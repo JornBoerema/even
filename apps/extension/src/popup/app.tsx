@@ -6,7 +6,6 @@ import {
   CreditCardIcon,
   LinkSquare02Icon,
   Login03Icon,
-  Logout03Icon,
   MagicWand01Icon,
   Note01Icon,
   Search01Icon,
@@ -25,13 +24,10 @@ import type { VaultItem } from "@even/vault-core/items"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import type { FillAnswer, Message } from "@/background"
-import { APP_URL } from "@/lib/config"
-import { api, clearSession, readSession, type Account } from "@/lib/session"
-import { add, lock, refresh, status, touch, unlock, WrongPasswordError, type Entry } from "@/lib/vault"
+import { add, lock, refresh, SaveError, showApp, status, touch, type Closed, type Entry, type VaultStatus } from "@/lib/vault"
 import { useI18n } from "./i18n"
 
 const send = (message: Message) => chrome.runtime.sendMessage(message)
-const openTab = (url: string) => void chrome.tabs.create({ url }).then(() => window.close())
 
 type Page = { tabId: number; url: string; host: string; title: string } | null
 
@@ -42,35 +38,26 @@ async function activePage(): Promise<Page> {
   return tab?.id !== undefined && tab.url && host ? { tabId: tab.id, url: tab.url, host, title: tab.title ?? host } : null
 }
 
-type State =
-  | { view: "loading" }
-  | { view: "failed" }
-  | { view: "signed-out" }
-  | { view: "none" }
-  | { view: "locked" }
-  | { view: "open"; entries: Entry[] }
+type State = { view: "loading" } | { view: "closed"; why: Closed } | { view: "open"; entries: Entry[]; email: string }
+
+/** While the vault is closed here: how often the app is asked whether it opened. */
+const ASK_AGAIN = 2_000
+
+const ask = () => status().catch((): VaultStatus => ({ status: "unreachable" }))
+const shown = (vault: VaultStatus): State =>
+  vault.status === "open" ? { view: "open", entries: vault.entries, email: vault.owner.email } : { view: "closed", why: vault.status }
 
 export function App() {
-  const { t } = useI18n()
   const [state, setState] = useState<State>({ view: "loading" })
-  const [account, setAccount] = useState<Account | null>(null)
   const [page, setPage] = useState<Page>(null)
 
   const load = useCallback(async () => {
-    setState({ view: "loading" })
-    try {
-      const session = await readSession()
-      setAccount(session?.account ?? null)
-      if (!session) return setState({ view: "signed-out" })
-      const vault = await status()
-      if (vault.status !== "open") return setState({ view: vault.status })
-      setState({ view: "open", entries: vault.entries })
-      // Shown from memory at once; another device's changes follow.
-      const fresh = await refresh()
-      setState(fresh ? { view: "open", entries: fresh } : { view: "locked" })
-    } catch {
-      setState((await readSession()) ? { view: "failed" } : { view: "signed-out" })
-    }
+    const vault = await ask()
+    setState(shown(vault))
+    if (vault.status !== "open") return
+    // Shown as the app has it at once; another device's changes follow.
+    const fresh = await refresh().catch(() => null)
+    setState(fresh ? { view: "open", entries: fresh, email: vault.owner.email } : shown(await ask()))
   }, [])
 
   useEffect(() => {
@@ -78,44 +65,28 @@ export function App() {
     void load()
   }, [load])
 
+  // Unlocked in the app, or the app started: the vault opens here by itself.
+  const closed = state.view === "closed"
+  useEffect(() => {
+    if (!closed) return
+    const timer = setInterval(() => void load(), ASK_AGAIN)
+    return () => clearInterval(timer)
+  }, [closed, load])
+
   if (state.view === "loading")
     return (
       <Centered>
         <Spinner />
       </Centered>
     )
-  if (state.view === "failed")
-    return (
-      <Centered>
-        <p>{t.failed}</p>
-        <Button variant="outline" onClick={() => void load()}>
-          {t.retry}
-        </Button>
-      </Centered>
-    )
-  if (state.view === "signed-out") return <SignedOut onDone={load} />
-  if (state.view === "none")
-    return (
-      <Gate title={t.none.title} body={t.none.body}>
-        <Button size="lg" onClick={() => openTab(`${APP_URL}/passwords`)}>
-          {t.none.button}
-        </Button>
-      </Gate>
-    )
-  if (state.view === "locked")
-    return <Locked email={account?.email ?? ""} onOpen={(entries) => setState({ view: "open", entries })} />
+  if (state.view === "closed") return <ClosedGate why={state.why} onAgain={load} />
   return (
     <Vault
       entries={state.entries}
-      email={account?.email ?? ""}
+      email={state.email}
       page={page}
-      onEntries={(entries) => setState({ view: "open", entries })}
-      onLock={() => void lock(true).then(() => setState({ view: "locked" }))}
-      onSignOut={async () => {
-        await api("/api/auth/sign-out", { method: "POST", body: {} }).catch(() => {})
-        await clearSession()
-        setState({ view: "signed-out" })
-      }}
+      onEntries={(entries) => setState({ view: "open", entries, email: state.email })}
+      onLock={() => void lock().then(() => setState({ view: "closed", why: "locked" }))}
     />
   )
 }
@@ -135,73 +106,27 @@ function Gate({ title, body, children }: { title: string; body?: string; childre
   )
 }
 
-function SignedOut({ onDone }: { onDone: () => void }) {
+/**
+ * The vault is not open here. It never opens here: the Even inloggen app on this
+ * computer holds it, and this shows what that app has open.
+ */
+function ClosedGate({ why, onAgain }: { why: Closed; onAgain: () => Promise<void> }) {
   const { t } = useI18n()
-  const [waiting, setWaiting] = useState(false)
-  const [error, setError] = useState("")
-  const start = async () => {
-    setWaiting(true)
-    setError("")
-    // The sign-in window may close this popup; the background finishes the job either way.
-    const answer = (await send({ type: "sign-in" }).catch(() => null)) as { ok: boolean } | null
-    if (answer?.ok) return onDone()
-    setWaiting(false)
-    setError(t.signIn.failed)
-  }
-  return (
-    <Gate title={t.signIn.title} body={waiting ? t.signIn.waiting : t.signIn.body}>
-      {error && <p className="ext-error" role="alert">{error}</p>}
-      <Button size="lg" disabled={waiting} onClick={() => void start()}>
-        {waiting && <Spinner />}
-        {t.signIn.button}
-      </Button>
-    </Gate>
-  )
-}
-
-function Locked({ email, onOpen }: { email: string; onOpen: (entries: Entry[]) => void }) {
-  const { t } = useI18n()
-  const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const id = useId()
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (busy || !password) return
+  const text = t.closed[why]
+  // No app to bring to the front: all there is to do is look again.
+  const go = async () => {
     setBusy(true)
-    setError("")
-    try {
-      onOpen(await unlock(password))
-    } catch (failure) {
-      setError(failure instanceof WrongPasswordError ? t.locked.wrong : failure instanceof Error ? failure.message : t.failed)
-      setPassword("")
-      setBusy(false)
-    }
+    if (why !== "missing") await showApp().catch(() => {})
+    await onAgain()
+    setBusy(false)
   }
   return (
-    <Gate title={t.locked.title} body={email}>
-      <form className="ext-form" onSubmit={submit}>
-        <label htmlFor={id} className="sr-only">
-          {t.locked.password}
-        </label>
-        <Input
-          key={error}
-          id={id}
-          type="password"
-          value={password}
-          placeholder={t.locked.password}
-          autoFocus
-          autoComplete="off"
-          aria-invalid={!!error || undefined}
-          className="h-10 text-center"
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {error && <p className="ext-error" role="alert">{error}</p>}
-        <Button type="submit" size="lg" disabled={busy || !password}>
-          {busy && <Spinner />}
-          {busy ? t.locked.unlocking : t.locked.unlock}
-        </Button>
-      </form>
+    <Gate title={text.title} body={text.body}>
+      <Button size="lg" disabled={busy} onClick={() => void go()}>
+        {busy && <Spinner />}
+        {text.button}
+      </Button>
     </Gate>
   )
 }
@@ -229,14 +154,12 @@ function Vault({
   page,
   onEntries,
   onLock,
-  onSignOut,
 }: {
   entries: Entry[]
   email: string
   page: Page
   onEntries: (entries: Entry[]) => void
   onLock: () => void
-  onSignOut: () => void
 }) {
   const { t, language } = useI18n()
   const [query, setQuery] = useState("")
@@ -374,9 +297,8 @@ function Vault({
         <span className="ext-foot-who" title={email}>
           {email}
         </span>
-        <IconButton label={t.list.openEven} icon={LinkSquare02Icon} onClick={() => openTab(`${APP_URL}/passwords`)} />
+        <IconButton label={t.list.openApp} icon={LinkSquare02Icon} onClick={() => void showApp().then(() => window.close())} />
         <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
-        <IconButton label={t.list.signOut} icon={Logout03Icon} onClick={onSignOut} />
       </footer>
     </div>
   )
@@ -589,7 +511,7 @@ function AddLogin({ page, onCancel, onSaved }: { page: NonNullable<Page>; onCanc
         })
       )
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t.add.failed)
+      setError(failure instanceof SaveError ? t.add.errors[failure.reason] : t.add.failed)
       setBusy(false)
     }
   }

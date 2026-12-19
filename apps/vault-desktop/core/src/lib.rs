@@ -6,6 +6,7 @@
 //! Everything is encrypted and decrypted on the device; the API only ever
 //! holds ciphertext. Nothing in this crate talks to the network or the disk.
 
+pub mod browser;
 pub mod bytes;
 pub mod generator;
 pub mod groups;

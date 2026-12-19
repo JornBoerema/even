@@ -7,6 +7,7 @@
 //! Locking emits [`VaultEvent::Locked`]; the shell then drops the view, and
 //! with it everything that was open.
 
+mod browser;
 mod detail;
 mod editor;
 mod security;

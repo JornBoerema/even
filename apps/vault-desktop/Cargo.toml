@@ -34,10 +34,14 @@ rust-embed = { version = "8", features = ["include-exclude"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 # The computer's language, until the person picks one.
 sys-locale = "0.3"
+# The browser extension's questions, from the thread that hears them to the window (src/browser.rs).
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
 
 # The window buttons' strip and the concealed clipboard (src/window.rs, src/clipboard.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+# Who is on the other end of the browser extension's socket (src/browser.rs).
+libc = "0.2"
 
 # Shows the folder a recovery key was saved in; on a Mac, Finder does (src/gate.rs).
 [target.'cfg(not(target_os = "macos"))'.dependencies]

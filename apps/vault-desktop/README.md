@@ -6,7 +6,7 @@ De wachtwoordmanager van Even als eigen desktop-app, in Rust met GPUI (`gpui-kit
 
 - Alles wordt op dit apparaat versleuteld. De sleutel komt uit het hoofdwachtwoord (Argon2id) en de geheime sleutel samen. De API krijgt alleen versleutelde data en een bewijs van die twee, nooit het wachtwoord, de geheime sleutel, de herstelsleutel of de inhoud.
 - De geheime sleutel is willekeurig, wordt door de app gemaakt en is op elk apparaat van dezelfde kluis gelijk. Een gelekte database is er zonder niet mee te kraken, hoe zwak het hoofdwachtwoord ook is.
-- Het Even-account opent de kluis niet. Een Even-sessie is één keer nodig: om een nieuwe kluis aan te maken, of om een oudere kluis (zonder geheime sleutel) een eigen slot te geven. Daarna weigert de API die kluis voor elke Even-sessie, dus ook voor de Even-app en de browserextensie.
+- Het Even-account opent de kluis niet. Een Even-sessie is één keer nodig: om een nieuwe kluis aan te maken, of om een oudere kluis (zonder geheime sleutel) een eigen slot te geven. Daarna weigert de API die kluis voor elke Even-sessie, dus ook voor de Even-app.
 - Sleutels en geopende items staan alleen in het geheugen. Vergrendelen of afsluiten wist ze.
 - Een gekopieerd geheim verdwijnt na 30 seconden van het klembord, en direct bij vergrendelen, uitloggen of afsluiten. Op macOS krijgt de kopie het kenmerk `org.nspasteboard.ConcealedType`, zodat klembordmanagers hem niet bewaren.
 
@@ -20,7 +20,25 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 | --- | --- |
 | `device.json` | E-mailadres, geheime sleutel en het sessietoken van de kluis. Hierdoor vraagt een gekoppeld apparaat alleen om het hoofdwachtwoord. "Uitloggen op dit apparaat" wist het |
 | `pending.json` | De geheime sleutel van een kluis die net wordt aangemaakt of verhuisd, tot de API het slot kent. Zo gaat hij niet verloren als de app halverwege stopt |
-| voorkeuren | Thema, taal, vergrendeltijd en de plek van het venster |
+| voorkeuren | Thema, taal, vergrendeltijd, de plek van het venster en of de browserextensie erbij mag |
+| `browser.sock` | Geen inhoud: het loket waar de browserextensie aanklopt zolang de app draait (zie hieronder) |
+
+## De browserextensie
+
+De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Beveiliging, Browser: dan weet geen browser meer van de app.
+
+Zo loopt een vraag:
+
+1. De extensie vraagt de browser om de helper `nl.jornboerema.inloggen` (`chrome.runtime.sendNativeMessage`). De app meldt die helper bij de start aan bij Chrome, Arc, Dia, Brave en Edge, alleen voor de eigen extensie.
+2. De browser start daarvoor het programma van de app zelf, met het adres van de extensie als argument (`browser::run_as_helper_if_asked`). Die helper controleert dat een browser hem startte (codehandtekening) en dat het de eigen extensie is.
+3. De helper geeft de vraag door aan de draaiende app via `browser.sock`. De app antwoordt alleen een helper die hetzelfde programma is.
+4. Het venster antwoordt (`Shell::asked`, `vault_view/browser.rs`).
+
+Wat de kluis verlaat is verzegeld. Extensie en app spreken per gesprek een sleutel af (X25519, `core/src/browser.rs`, gelijk aan `packages/vault-core/src/browser.ts`); items en wat er opgeslagen moet worden gaan alleen daarmee versleuteld heen en weer. De helper en de browser ertussen zien dus alleen de staat van de kluis (open, op slot), het e-mailadres en versleutelde data. Opslaan doet de app: zij verzegelt het item met de kluissleutel en stuurt het naar de API.
+
+De items lezen telt niet als gebruik van de kluis; de extensie gebruiken en iets opslaan wel. Zo houdt een open browser de kluis niet eeuwig open.
+
+De ontwikkelversie en de uitgebrachte app melden zich onder dezelfde naam aan: de browser praat met de versie die het laatst is gestart. `scripts/link-check.sh` controleert de hele weg met de echte app en de demokluis, op een eigen socket.
 
 ## Inloggen en herstellen
 
@@ -68,6 +86,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/shell.rs` | Het venster: welk scherm bij de start, daarna de kluis |
 | `src/gate.rs` | Inloggen, ontgrendelen, kluis instellen, verhuizen, herstellen en het noodblad |
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
+| `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
 | `src/vault_view/` | Zijbalk, lijst, item, bewerken, generator en beveiliging |
 | `src/auth.rs`, `src/api.rs` | Inloggen bij Even via de browser en de HTTP-client |
 | `src/fake_api.rs`, `src/real_api.rs` | Tests tegen een nep-API en tegen de echte API (`scripts/api-test.sh`) |
@@ -103,7 +122,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `security`, `renew`, `key` en `lock`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 
@@ -128,7 +147,8 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 
 ## Nog niet gebouwd
 
-- Koppeling met de browserextensie
+- De browserextensie op Windows en Linux, en in Firefox en Safari
+- De extensie uit de Chrome Web Store: die krijgt een eigen id, dat in `EXTENSION_IDS` (`src/browser.rs`) moet staan
 - Automatische updates, notarisatie en een releaseworkflow
 - Windows en Linux (de code is er niet op getest)
 - Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken

@@ -1,14 +1,13 @@
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
-import { API_URL, APP_URL, CLIENT, CLIPBOARD_SECONDS } from "./lib/config"
+import { CLIPBOARD_SECONDS } from "./lib/config"
 import type { FillResult } from "./lib/fill"
-import { writeSession, type Account } from "./lib/session"
-import { add, change, lockedVault, lockIfIdle, openEntries, refresh, touch } from "./lib/vault"
+import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, touch } from "./lib/vault"
 
 /**
- * The extension's background. It signs in, locks an unused vault, clears the
- * clipboard after a copied secret, and is the one place that decides whether a
- * login may go into a page.
+ * The extension's background. It forgets the items when the app's vault closes,
+ * clears the clipboard after a copied secret, and is the one place that decides
+ * whether a login may go into a page.
  *
  * Who may ask what:
  * - the extension's own pages (the popup, and Even's bar in its frame) may ask for
@@ -32,13 +31,12 @@ export type FillAnswer =
 
 /** From the extension's own pages. */
 export type Message =
-  | { type: "sign-in" }
   | { type: "clipboard-copied" }
   /** Fill a login in; `tabId` from the popup, the bar's own tab otherwise. */
   | { type: "fill"; itemId: string; tabId?: number; submit: boolean }
   | { type: "pill-items" }
-  /** The bar of a locked vault asks for the popup, where the master password is typed. */
-  | { type: "open-popup" }
+  /** The bar of a locked vault asks for the app, to unlock it there. */
+  | { type: "show-app" }
   | { type: "offer-save" }
   | { type: "offer-dismiss" }
   | { type: "pill-resize"; height: number }
@@ -55,42 +53,6 @@ type PageMessage =
 export type FillRequestAnswer =
   | { host: string; username: string; password: string; submit: boolean }
   | { failed: "locked" | "other-site" | "not-secure" }
-
-function base64Url(bytes: Uint8Array) {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "")
-}
-const randomValue = (length: number) => base64Url(crypto.getRandomValues(new Uint8Array(length)))
-
-/**
- * Signs in through the account site, as the desktop app does: the site, where you
- * are signed in already, asks you to confirm and hands back a one-time code. Only
- * this extension can redeem it (PKCE), for a session of its own.
- */
-async function signIn() {
-  const verifier = randomValue(48)
-  const state = randomValue(24)
-  const challenge = base64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))
-  const url = new URL(`${APP_URL}/desktop`)
-  url.search = new URLSearchParams({ extension: chrome.runtime.id, state, challenge }).toString()
-  const answer = await chrome.identity.launchWebAuthFlow({ url: url.toString(), interactive: true })
-  const params = new URL(answer ?? "").searchParams
-  const code = params.get("code")
-  if (!code || params.get("state") !== state) throw new Error("Sign-in was not completed")
-  const response = await fetch(`${API_URL}/api/auth/desktop/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Even-Client": CLIENT },
-    body: JSON.stringify({ code, verifier }),
-    credentials: "omit",
-  })
-  const token = response.headers.get("set-auth-token")
-  const body = (await response.json().catch(() => null)) as { user?: Account } | null
-  if (!response.ok || !token || !body?.user) throw new Error("Sign-in failed")
-  await chrome.storage.session.clear()
-  await writeSession(token, body.user)
-}
 
 /** Puts text on the clipboard, or with nothing given takes what was copied off it. */
 async function writeClipboard(text = "") {
@@ -177,7 +139,7 @@ async function handOver(tabId: number, url: string): Promise<FillRequestAnswer> 
 /**
  * A login you just signed in with that the vault doesn't have, waiting for your
  * yes. Per tab, because signing in usually moves on to another page. Kept where
- * the vault's keys are (memory only), for five minutes at most, and gone when the
+ * the vault's items are (memory only), for five minutes at most, and gone when the
  * vault locks.
  */
 type Offer = PillOffer & { itemId?: string; password: string; until: number }
@@ -249,18 +211,9 @@ async function saveOffer(tabId: number) {
 
 chrome.tabs.onRemoved.addListener((tabId) => void dropOffer(tabId))
 
-/** The popup, as if its button in the toolbar was pressed; in a window of its own where the browser won't. */
-async function openPopup(windowId: number | undefined) {
-  try {
-    await chrome.action.openPopup(windowId === undefined ? undefined : { windowId })
-  } catch {
-    await chrome.windows.create({ url: chrome.runtime.getURL("popup.html"), type: "popup", width: 380, height: 600 }).catch(() => {})
-  }
-}
-
 // The vault opened or locked: pages that are open look again at which bar they show.
 chrome.storage.session.onChanged.addListener((changes) => {
-  if (!("keys" in changes)) return
+  if (!("owner" in changes)) return
   void chrome.tabs.query({ active: true }).then((tabs) => {
     for (const tab of tabs) if (tab.id !== undefined) void chrome.tabs.sendMessage(tab.id, { type: "even-recheck" }, { frameId: 0 }).catch(() => {})
   })
@@ -299,13 +252,6 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   }
 
   // The extension's own pages.
-  if (message.type === "sign-in")
-    return answer(
-      signIn().then(
-        () => ({ ok: true }),
-        (error: unknown) => ({ ok: false, error: String(error) })
-      )
-    )
   if (message.type === "clipboard-copied") return void clearClipboardLater()
   if (message.type === "fill") {
     const target = message.tabId ?? tabId
@@ -321,7 +267,7 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
         items: logins.map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
       }))
     )
-  if (message.type === "open-popup") return void openPopup(sender.tab?.windowId)
+  if (message.type === "show-app") return void showApp()
   if (message.type === "offer-save") return answer(saveOffer(tabId).catch(() => ({ ok: false })))
   if (message.type === "offer-dismiss") return void dropOffer(tabId)
   if (message.type === "pill-resize") return void toPage(tabId, { type: "even-pill-size", height: Math.min(Math.max(Number(message.height) || 0, 0), 420) })
@@ -329,10 +275,14 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
 })
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "auto-lock") void lockIfIdle()
+  if (alarm.name === "auto-lock") void lockIfClosed()
   if (alarm.name === "clear-clipboard") void writeClipboard()
 })
 
 const watchIdle = () => chrome.alarms.create("auto-lock", { periodInMinutes: 1 })
-chrome.runtime.onInstalled.addListener(watchIdle)
+chrome.runtime.onInstalled.addListener(() => {
+  watchIdle()
+  // An earlier version signed in to Even itself: what it kept of that goes.
+  void chrome.storage.local.remove(["token", "account", "hasVault"])
+})
 chrome.runtime.onStartup.addListener(watchIdle)

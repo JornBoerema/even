@@ -7,23 +7,24 @@
  *   until you press the button, and then only the one login for that very site;
  * - the bar itself is a page of the extension in a frame (pill.html): the site
  *   around it can neither read it nor press its button;
- * - the only host the extension may call is the Even API;
+ * - it may call no host at all: everything of the vault comes from the Even
+ *   inloggen app on this computer (src/lib/app.ts), which the browser starts for
+ *   this extension alone;
  * - its own pages may load nothing from anywhere else (content_security_policy).
  */
 
 /** Where the bar may show: secure sites, and this computer itself. */
 const SITES = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
 
-/** Pins the id of a build loaded from disk (packages/auth/src/extension.ts). A public key; the store gives its own. */
+/** Pins the id of a build loaded from disk, the one the app lets in (apps/vault-desktop/src/browser.rs). A public key; the store gives its own. */
 const DEV_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApcGnGmrTxtJHqwEnzVQD7wKqqblaeqsji4KPuyFZ034cEPOv0VTVochbiMLhi+G3D/2C1VVkzeZ4ZXh208bymi1exiLckiQKbiQzTehkGbURS1y9LIAzEOVnA2BscyH1Q54De5io//xLtwlZ6QML5zWy/X33cQqUCmDY0+TGHZuazJPA0CUAr2Dhd1nAsoi0yDmjsDlRxKVW4/1auSKWaTFC4gtvzRaXnwA2w7UiE5MRNeLeCdHNKG1XlegsgmAp9eUPV3UNUIvN4NClSC50gbdasT9LCh10q/RdMTM6jjdxKYwWKwCiWx6//4xeHYnUnUjqAiI/nir8yhLsZ+8tIwIDAQAB"
 
-export function manifest({ version, apiUrl, store }: { version: string; apiUrl: string; store: boolean }) {
-  const api = new URL(apiUrl).origin
+export function manifest({ version, store }: { version: string; store: boolean }) {
   return {
     manifest_version: 3,
     name: "Even",
-    description: "Your Even vault beside every site: fill in a login when you ask for it.",
+    description: "Your Even inloggen vault beside every site: fill in a login when you ask for it. Needs the Even inloggen app.",
     version,
     ...(store ? {} : { key: DEV_KEY }),
     minimum_chrome_version: "120",
@@ -37,15 +38,14 @@ export function manifest({ version, apiUrl, store }: { version: string; apiUrl: 
       },
     },
     // tabs: to know which site a tab shows, so a login is only ever offered on its own site.
-    // nativeMessaging: to ask the Even desktop app on this computer whether its vault is open (lib/vault.ts).
-    permissions: ["storage", "tabs", "activeTab", "scripting", "identity", "alarms", "offscreen", "clipboardWrite", "nativeMessaging", "privacy"],
-    host_permissions: [`${api}/*`],
+    // nativeMessaging: to ask the Even inloggen app on this computer for its open vault (lib/app.ts).
+    permissions: ["storage", "tabs", "activeTab", "scripting", "alarms", "offscreen", "clipboardWrite", "nativeMessaging", "privacy"],
     content_scripts: [{ matches: SITES, js: ["content.js"], run_at: "document_idle" }],
     web_accessible_resources: [{ resources: ["pill.html", "assets/*", "icons/*"], matches: SITES }],
     content_security_policy: {
       extension_pages: [
         "default-src 'self'",
-        `connect-src ${api}`,
+        "connect-src 'none'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:",
         "font-src 'self'",

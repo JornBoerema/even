@@ -1,0 +1,39 @@
+{
+  "askerSecret": "n/jtw4ATFeXqc+fK8fAJh0+tYL4j1avGb6C6EzVgku8=",
+  "askerPublicKey": "JEZPjVujBXtoquZHymFbZhTmrCz+6TUeA3oDFLA9TH4=",
+  "appPublicKey": "pklxj3tJgUHVKTt295G0FV6g/anV4g0gfyFExc4KmRY=",
+  "key": "LW/zf0CXT0llSXK97iobN4C5xzJB61sWnImMyLIWXAc=",
+  "ask": {
+    "text": "{\"type\":\"save\",\"id\":\"0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81\",\"item\":{\"type\":\"login\",\"title\":\"GitHub 👍\",\"username\":\"sam@example.nl\",\"password\":\"s3cret-påsswörd \\\"quoted\\\" \\\\ end\",\"urls\":[\"https://github.com/login\"],\"totp\":\"\",\"notes\":\"Line one\\nLine two\",\"fields\":[{\"label\":\"Herstelcode\",\"value\":\"1234-5678\",\"hidden\":true}],\"favorite\":true,\"history\":[{\"password\":\"the one before\",\"until\":\"2026-12-01T10:00:00.000Z\"}]}}",
+    "box": "AVCxrJPg9KBQ5mR/Y0Eq7hn7Gft+m+kYERWwp/uRZN9lEWD8mmftpRh+PPJaojMtjcgliCeq3qS/rQHWUDfS4+UbxUR5/uX6eQ+tMRa+5sKkOXNeWmqnwAk+qWE9spcbjVoGmrmfisqGGZyzsHpG45ZLgX5cYjabw9j9PQaWMPsLGuuFk6JAoGoMSlkvAXP8vhEj5g1gMO8Bp3/G7SfmyqNbjUeepjaP6o6NpobsyHsiUcCLTd6wl1OIt5/0Gih5d8rkfQ2aN3C4H4HyTthPFwCA9idAerxBLsMIs8+ndVpIVMnlk3tHhB6rJneGcVkVmEQ3sgt5q1BvpguRbZM8Lq/0fMXQ7qvfhsf8CxJqD2ijGemJTtUOUXppMfS1RsLOlNOHmU1WCjp/UNx2GWrpPXDLYtblWuBKxZeJNTKuK+DN2QvIuOV0WVkGMhsKou/C275jFCrxE9zm8D+imCvpBrWpn7XBKBxfnsdba5MhdROLoU7Othw2dFgH4UzmETCEgzvSab6JQihieMjjL1JDh9P+Z33FerqQoPkOITUL7nQktoSI2cSbgBhH1mgXJUaCdAnu5ixy6FIjRoWuVALJkWmsI7VuIIAX2Nn6cw==",
+    "item": {
+      "type": "login",
+      "title": "GitHub 👍",
+      "username": "sam@example.nl",
+      "password": "s3cret-påsswörd \"quoted\" \\ end",
+      "urls": [
+        "https://github.com/login"
+      ],
+      "totp": "",
+      "notes": "Line one\nLine two",
+      "fields": [
+        {
+          "label": "Herstelcode",
+          "value": "1234-5678",
+          "hidden": true
+        }
+      ],
+      "favorite": true,
+      "history": [
+        {
+          "password": "the one before",
+          "until": "2026-12-01T10:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "text": "{\"entries\":[],\"next\":null}",
+    "box": "AXEsz0cMKD2PTujO4P1T3XW/fcOQaxfUgCc9q/RTJkhRg6qz/XtSKMMMlJEADnuaA+g0uh0UzOJNvv/kGGXdZth0nA=="
+  }
+}

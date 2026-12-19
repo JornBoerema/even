@@ -1,24 +1,32 @@
 import { createI18n } from "@even/i18n/react"
 
 const en = {
-  signIn: {
-    title: "Sign in to Even",
-    body: "Sign in with your Even account to reach your vault here. That happens on the Even site, in a window of its own.",
-    button: "Sign in",
-    waiting: "Finish signing in in the window that opened.",
-    failed: "Signing in didn't work. Try again.",
-  },
-  none: {
-    title: "No vault yet",
-    body: "Set your vault up in Even first: you choose a master password there and get a recovery key.",
-    button: "Open Even",
-  },
-  locked: {
-    title: "Your vault is locked",
-    password: "Master password",
-    unlock: "Unlock",
-    unlocking: "Unlocking…",
-    wrong: "That master password isn't right.",
+  closed: {
+    locked: {
+      title: "Your vault is locked",
+      body: "Unlock it in the Even inloggen app. It opens here by itself, and locks along with it.",
+      button: "Unlock in Even inloggen",
+    },
+    unreachable: {
+      title: "Even inloggen isn't open",
+      body: "This extension shows the vault of the Even inloggen app on this computer. Open the app to go on.",
+      button: "Open Even inloggen",
+    },
+    none: {
+      title: "No vault yet",
+      body: "Sign in to the Even inloggen app, or set your vault up there first.",
+      button: "Open Even inloggen",
+    },
+    off: {
+      title: "The link is switched off",
+      body: "Switch the browser extension on in Even inloggen, under Security.",
+      button: "Open Even inloggen",
+    },
+    missing: {
+      title: "Even inloggen not found",
+      body: "This extension works with the Even inloggen app on this computer. Install it and open it once. Is it there already? Then switch the browser extension on there, under Security.",
+      button: "Look again",
+    },
   },
   list: {
     search: "Search vault",
@@ -32,11 +40,10 @@ const en = {
     addFirst: "Save a login for this site",
     lock: "Lock vault",
     menu: "More",
-    openEven: "Open Even",
+    openApp: "Open Even inloggen",
     standard: "Default password manager",
     standardBody: "Chrome stops saving passwords and filling in addresses itself",
     standardFixed: "Set by your organisation or another extension",
-    signOut: "Sign out",
   },
   item: {
     back: "Back",
@@ -58,7 +65,7 @@ const en = {
     otherSite: "This login is saved for another site, so it isn't filled in here. You can still copy it.",
     notSecure: "This page isn't secure (no https), so nothing is filled in here.",
     noFields: "No sign-in fields found on this page.",
-    moved: "The page changed. Open Even again to fill in.",
+    moved: "The page changed. Open this again to fill in.",
     cantReach: "Even can't fill in on this page.",
     codeCopied: "Filled in. The two-factor code is on your clipboard.",
   },
@@ -72,30 +79,42 @@ const en = {
     save: "Save",
     cancel: "Cancel",
     failed: "Saving didn't work.",
+    errors: {
+      conflict: "This was changed somewhere else in the meantime. Nothing was saved.",
+      "too-long": "This is too long to save.",
+      locked: "The vault locked in the meantime. Unlock it in Even inloggen and try again.",
+      failed: "Saving didn't work.",
+    },
   },
-  failed: "Even can't be reached.",
-  retry: "Try again",
 }
 
 const nl: typeof en = {
-  signIn: {
-    title: "Log in bij Even",
-    body: "Log in met je Even-account om hier bij je kluis te kunnen. Dat gaat op de site van Even, in een eigen venster.",
-    button: "Inloggen",
-    waiting: "Rond het inloggen af in het venster dat is geopend.",
-    failed: "Inloggen is niet gelukt. Probeer het opnieuw.",
-  },
-  none: {
-    title: "Nog geen kluis",
-    body: "Stel je kluis eerst in Even in: daar kies je een hoofdwachtwoord en krijg je een herstelsleutel.",
-    button: "Even openen",
-  },
-  locked: {
-    title: "Je kluis is op slot",
-    password: "Hoofdwachtwoord",
-    unlock: "Ontgrendelen",
-    unlocking: "Ontgrendelen…",
-    wrong: "Dat hoofdwachtwoord klopt niet.",
+  closed: {
+    locked: {
+      title: "Je kluis is op slot",
+      body: "Ontgrendel hem in de app Even inloggen. Hij gaat hier vanzelf mee open, en mee op slot.",
+      button: "Ontgrendel in Even inloggen",
+    },
+    unreachable: {
+      title: "Even inloggen staat niet open",
+      body: "Deze extensie toont de kluis van de app Even inloggen op deze computer. Open de app om verder te gaan.",
+      button: "Even inloggen openen",
+    },
+    none: {
+      title: "Nog geen kluis",
+      body: "Log in bij de app Even inloggen, of stel daar eerst je kluis in.",
+      button: "Even inloggen openen",
+    },
+    off: {
+      title: "De koppeling staat uit",
+      body: "Zet de browserextensie aan in Even inloggen, onder Beveiliging.",
+      button: "Even inloggen openen",
+    },
+    missing: {
+      title: "Even inloggen niet gevonden",
+      body: "Deze extensie werkt samen met de app Even inloggen op deze computer. Installeer die en open hem één keer. Staat hij er al? Zet dan daar de browserextensie aan, onder Beveiliging.",
+      button: "Opnieuw kijken",
+    },
   },
   list: {
     search: "Zoek in kluis",
@@ -109,11 +128,10 @@ const nl: typeof en = {
     addFirst: "Login voor deze site bewaren",
     lock: "Kluis vergrendelen",
     menu: "Meer",
-    openEven: "Even openen",
+    openApp: "Even inloggen openen",
     standard: "Standaard wachtwoordmanager",
     standardBody: "Chrome bewaart zelf geen wachtwoorden meer en vult geen adressen meer in",
     standardFixed: "Vastgezet door je organisatie of een andere extensie",
-    signOut: "Uitloggen",
   },
   item: {
     back: "Terug",
@@ -135,7 +153,7 @@ const nl: typeof en = {
     otherSite: "Deze login is voor een andere site bewaard en wordt hier daarom niet ingevuld. Kopiëren kan wel.",
     notSecure: "Deze pagina is niet beveiligd (geen https), dus hier wordt niets ingevuld.",
     noFields: "Geen inlogvelden gevonden op deze pagina.",
-    moved: "De pagina is veranderd. Open Even opnieuw om in te vullen.",
+    moved: "De pagina is veranderd. Open dit opnieuw om in te vullen.",
     cantReach: "Even kan op deze pagina niet invullen.",
     codeCopied: "Ingevuld. De tweestapscode staat op je klembord.",
   },
@@ -149,9 +167,13 @@ const nl: typeof en = {
     save: "Opslaan",
     cancel: "Annuleren",
     failed: "Opslaan is niet gelukt.",
+    errors: {
+      conflict: "Dit is intussen ergens anders gewijzigd. Er is niets opgeslagen.",
+      "too-long": "Dit is te lang om op te slaan.",
+      locked: "De kluis is intussen op slot gegaan. Ontgrendel hem in Even inloggen en probeer het opnieuw.",
+      failed: "Opslaan is niet gelukt.",
+    },
   },
-  failed: "Even is niet bereikbaar.",
-  retry: "Opnieuw proberen",
 }
 
 export const { I18nProvider, useI18n } = createI18n({ en, nl })

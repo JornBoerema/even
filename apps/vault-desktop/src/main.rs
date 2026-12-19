@@ -6,6 +6,7 @@
 mod api;
 mod assets;
 mod auth;
+mod browser;
 mod clipboard;
 #[cfg(test)]
 mod fake_api;
@@ -28,6 +29,8 @@ use gpui_kit::*;
 use crate::shell::Shell;
 
 fn main() {
+    // A browser starts this executable to pass on its extension's question: then it never becomes the app.
+    browser::run_as_helper_if_asked();
     let app = gpui_kit::application().with_assets(assets::Assets);
     // The Dock icon brings the window back.
     app.on_reopen(|cx| cx.activate(true));
