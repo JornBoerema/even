@@ -369,11 +369,10 @@ impl VaultView {
     /// What can be done with the shown item: in the vault, or in the bin.
     fn render_actions(&self, entry: &Entry, cx: &mut Context<Self>) -> Div {
         let id = entry.id.clone();
-        let row = div().flex().flex_none().items_center().gap(px(4.));
+        let row = div().flex().flex_none().items_center().gap(px(8.));
         if entry.deleted_at.is_some() {
             let restore = id.clone();
             return row
-                .gap(px(8.))
                 .child(
                     ui::button_with_icon(
                         "restore",
@@ -401,10 +400,14 @@ impl VaultView {
         let (star, edit, trash) = (id.clone(), id.clone(), id);
         row.when(readable, |el| {
             el.child(
-                ui::icon_button_in(
+                ui::icon_button_outline(
                     "favorite",
                     "star",
-                    if favorite { theme::starred() } else { theme::muted() },
+                    if favorite {
+                        theme::starred()
+                    } else {
+                        theme::foreground()
+                    },
                 )
                 .tooltip(ui::tip(if favorite {
                     t("Remove from favorites", "Uit favorieten halen")
@@ -415,12 +418,11 @@ impl VaultView {
             )
             .child(
                 ui::button_with_icon("edit", "pencil-edit-02", t("Edit", "Bewerken"), Variant::Outline)
-                    .mx(px(4.))
                     .on_click(cx.listener(move |this, _, window, cx| this.edit(&edit, window, cx))),
             )
         })
         .child(
-            ui::icon_button("trash", "delete-02")
+            ui::icon_button_outline("trash", "delete-02", theme::foreground())
                 .tooltip(ui::tip(t("Move to bin", "Naar prullenbak")))
                 .on_click(cx.listener(move |this, _, window, cx| this.trash(&trash, window, cx))),
         )
