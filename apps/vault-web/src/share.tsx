@@ -1,22 +1,23 @@
 import { useEffect, useState } from "react"
-import { LinkSquare02Icon, Login03Icon } from "@hugeicons/core-free-icons"
+import { LinkSquare02Icon, SquareLock02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@even/ui/components/button"
 import { Toaster } from "@even/ui/components/sonner"
 import { Spinner } from "@even/ui/components/spinner"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { toBase64 } from "@even/vault-core/bytes"
-import type { LoginItem } from "@even/vault-core/items"
+import type { VaultItem } from "@even/vault-core/items"
 import { deriveFromShare, openShare, parseShareSecret } from "@even/vault-core/share"
 import type { OpenedShare } from "@even/vault-core/wire"
 import { Line, linkOf, TotpLine } from "@/components/lines"
+import { TYPE_ICONS } from "@/components/sidebar"
 import { I18nProvider, useI18n } from "@/i18n"
 import { API_URL } from "@/lib/api"
 import "./vault.css"
 
 /**
- * The page of a share link (packages/vault-core/src/share.ts): a login someone shared
- * from Even inloggen, for a person without a vault or an account.
+ * The page of a share link (packages/vault-core/src/share.ts): a login, note or card someone
+ * shared from Even inloggen, for a person without a vault or an account.
  *
  * The secret is the part of the address after the #, which the browser sends nowhere. It
  * is taken out of the address as this file loads, so it doesn't stay in the address bar
@@ -28,7 +29,7 @@ if (window.location.hash) window.history.replaceState(null, "", window.location.
 
 type State =
   | { step: "closed"; busy?: boolean; error?: string }
-  | { step: "open"; item: LoginItem; once: boolean; expiresAt: string }
+  | { step: "open"; item: VaultItem; once: boolean; expiresAt: string }
   | { step: "gone" }
   | { step: "broken" }
 
@@ -41,7 +42,7 @@ function Notice({ title, body }: { title: string; body: string }) {
   )
 }
 
-function SharedLogin() {
+function SharedItem() {
   const { t, language } = useI18n()
   const [state, setState] = useState<State>(secret ? { step: "closed" } : { step: "broken" })
 
@@ -74,9 +75,7 @@ function SharedLogin() {
     const answer = (await response.json().catch(() => null)) as (Partial<OpenedShare> & { error?: string }) | null
     if (!response.ok || !answer?.data) return setState({ step: "closed", error: answer?.error ?? t.share.failed })
     try {
-      const item = openShare(keys.key, id, answer.data)
-      if (item.type !== "login") return setState({ step: "broken" })
-      setState({ step: "open", item, once: answer.once === true, expiresAt: answer.expiresAt ?? "" })
+      setState({ step: "open", item: openShare(keys.key, id, answer.data), once: answer.once === true, expiresAt: answer.expiresAt ?? "" })
     } catch {
       setState({ step: "broken" })
     }
@@ -89,31 +88,44 @@ function SharedLogin() {
       <article className="vault-share">
         <header className="vault-detail-head">
           <span className="vault-avatar is-large" aria-hidden="true">
-            {item.title.trim().charAt(0).toUpperCase() || <HugeiconsIcon icon={Login03Icon} strokeWidth={2} />}
+            {(item.type === "login" && item.title.trim().charAt(0).toUpperCase()) || <HugeiconsIcon icon={TYPE_ICONS[item.type]} strokeWidth={2} />}
           </span>
           <div className="min-w-0 flex-1">
             <h1>{item.title || t.list.untitled}</h1>
             <p>{t.share.shared}</p>
           </div>
         </header>
-        <section className="vault-lines">
-          <Line label={t.item.username} value={item.username} />
-          <Line label={t.item.password} value={item.password} secret />
-          <TotpLine secret={item.totp} />
-          {item.urls.filter(Boolean).map((url, index) => {
-            const link = linkOf(url)
-            return (
-              <Line key={index} label={t.item.website} value={url}>
-                {link && (
-                  <Button variant="ghost" size="icon-sm" asChild>
-                    <a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={t.item.open} title={t.item.open}>
-                      <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />
-                    </a>
-                  </Button>
-                )}
-              </Line>
-            )
-          })}
+        <section className="vault-lines empty:hidden">
+          {item.type === "login" && (
+            <>
+              <Line label={t.item.username} value={item.username} />
+              <Line label={t.item.password} value={item.password} secret />
+              <TotpLine secret={item.totp} />
+              {item.urls.filter(Boolean).map((url, index) => {
+                const link = linkOf(url)
+                return (
+                  <Line key={index} label={t.item.website} value={url}>
+                    {link && (
+                      <Button variant="ghost" size="icon-sm" asChild>
+                        <a href={link.href} target="_blank" rel="noopener noreferrer" aria-label={t.item.open} title={t.item.open}>
+                          <HugeiconsIcon icon={LinkSquare02Icon} strokeWidth={2} aria-hidden="true" />
+                        </a>
+                      </Button>
+                    )}
+                  </Line>
+                )
+              })}
+            </>
+          )}
+          {item.type === "card" && (
+            <>
+              <Line label={t.item.holder} value={item.holder} />
+              <Line label={t.item.number} value={item.number} secret />
+              <Line label={t.item.expiry} value={item.expiry} mono />
+              <Line label={t.item.code} value={item.code} secret />
+              <Line label={t.item.pin} value={item.pin} secret />
+            </>
+          )}
           {item.fields.map((field, index) => (
             <Line key={`field-${index}`} label={field.label} value={field.value} secret={field.hidden} />
           ))}
@@ -132,7 +144,7 @@ function SharedLogin() {
   return (
     <div className="vault-gate-card">
       <span className="vault-gate-mark" aria-hidden="true">
-        <HugeiconsIcon icon={Login03Icon} strokeWidth={2} />
+        <HugeiconsIcon icon={SquareLock02Icon} strokeWidth={2} />
       </span>
       {state.step === "gone" && <Notice title={t.share.goneTitle} body={t.share.goneBody} />}
       {state.step === "broken" && <Notice title={t.share.brokenTitle} body={t.share.brokenBody} />}
@@ -161,7 +173,7 @@ export function SharePage() {
     <ThemeProvider>
       <I18nProvider>
         <main className="vault-share-page">
-          <SharedLogin />
+          <SharedItem />
         </main>
         <Toaster position="bottom-right" closeButton />
       </I18nProvider>

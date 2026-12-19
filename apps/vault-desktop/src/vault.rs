@@ -991,6 +991,7 @@ impl Vault {
         card.number = "4111 1111 1111 1234".into();
         card.expiry = "08/29".into();
         card.code = "123".into();
+        card.pin = "0000".into();
         let mut binned = Note::default();
         binned.title = "Oude notitie".into();
         let items = vec![

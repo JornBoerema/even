@@ -517,7 +517,7 @@
   font-size: 12.5px;
 }
 
-/* ---------- A login shared by a link (share.tsx) ---------- */
+/* ---------- An item shared by a link (share.tsx) ---------- */
 .vault-share-page {
   display: flex;
   height: 100dvh;

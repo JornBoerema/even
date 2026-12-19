@@ -1,8 +1,8 @@
-//! The dialog that shares a login by a link: how long it works, what goes
+//! The dialog that shares an item by a link: how long it works, what goes
 //! along, then the link itself, once. Links made before are under it, with a
 //! way to stop each. What is sealed and sent is in src/share.rs.
 
-use even_vault_core::items::{Login, VaultItem};
+use even_vault_core::items::{Kind, VaultItem};
 use even_vault_core::share::Along;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::*;
@@ -16,10 +16,12 @@ use crate::ui::{self, SelectOption, Variant};
 use crate::{api, clipboard, gate, theme};
 
 pub(super) struct Sharing {
-    /// The login that is shared, looked up again when the link is made.
+    /// The item that is shared, looked up again when the link is made.
     id: String,
+    kind: Kind,
     title: SharedString,
     has_totp: bool,
+    has_pin: bool,
     has_notes: bool,
     has_passkeys: bool,
     /// The place in [`HOURS`].
@@ -35,13 +37,17 @@ pub(super) struct Sharing {
 }
 
 impl Sharing {
-    fn new(id: &str, login: &Login) -> Self {
+    fn new(id: &str, item: &VaultItem) -> Self {
+        let extras = !item.notes().is_empty() || !item.fields().is_empty();
         Self {
             id: id.to_string(),
-            title: super::detail::title_of(Some(&VaultItem::Login(login.clone()))),
-            has_totp: !login.totp.is_empty(),
-            has_notes: !login.notes.is_empty() || !login.fields.is_empty(),
-            has_passkeys: !login.passkeys.is_empty(),
+            kind: item.kind(),
+            title: super::detail::title_of(Some(item)),
+            has_totp: matches!(item, VaultItem::Login(login) if !login.totp.is_empty()),
+            has_pin: matches!(item, VaultItem::Card(card) if !card.pin.is_empty()),
+            // A secure note is its notes: there is nothing to choose.
+            has_notes: extras && item.kind() != Kind::Note,
+            has_passkeys: matches!(item, VaultItem::Login(login) if !login.passkeys.is_empty()),
             hours: 1,
             once: true,
             along: Along::default(),
@@ -75,10 +81,10 @@ fn choice(title: &'static str, about: &'static str, control: impl IntoElement) -
 
 impl VaultView {
     pub(super) fn open_share(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(VaultItem::Login(login)) = self.vault.entry(id).and_then(|entry| entry.item.as_ref()) else {
+        let Some(item) = self.vault.entry(id).and_then(|entry| entry.item.as_ref()) else {
             return;
         };
-        self.sharing = Some(Sharing::new(id, login));
+        self.sharing = Some(Sharing::new(id, item));
         cx.notify();
         let remote = self.session.remote.clone();
         let task = cx.background_executor().spawn(async move { share::list(&remote) });
@@ -108,10 +114,10 @@ impl VaultView {
 
     #[cfg(debug_assertions)]
     pub(super) fn demo_share(&mut self, id: &str, made: bool, cx: &mut Context<Self>) {
-        let Some(VaultItem::Login(login)) = self.vault.entry(id).and_then(|entry| entry.item.as_ref()) else {
+        let Some(item) = self.vault.entry(id).and_then(|entry| entry.item.as_ref()) else {
             return;
         };
-        let mut sharing = Sharing::new(id, login);
+        let mut sharing = Sharing::new(id, item);
         sharing.links = vec![Share::demo(id, false, false), Share::demo(id, true, true)];
         if made {
             let secret = even_vault_core::share::new_share_secret();
@@ -160,15 +166,13 @@ impl VaultView {
             self.sharing = None;
             return cx.notify();
         };
-        let Some(VaultItem::Login(login)) = &entry.item else {
-            return;
-        };
+        let Some(item) = &entry.item else { return };
         let choices = Choices {
             hours: HOURS[sharing.hours],
             once: sharing.once,
             along: sharing.along,
         };
-        let (pending, link) = match self.vault.prepare_share(entry, login, &choices, &api::auth_url()) {
+        let (pending, link) = match self.vault.prepare_share(entry, item, &choices, &api::auth_url()) {
             Ok(made) => made,
             Err(error) => {
                 sharing.error = Some(error.to_string().into());
@@ -178,7 +182,7 @@ impl VaultView {
         sharing.busy = true;
         sharing.error = None;
         cx.notify();
-        let item = sharing.id.clone();
+        let id = sharing.id.clone();
         let remote = self.session.remote.clone();
         let task = cx
             .background_executor()
@@ -188,7 +192,7 @@ impl VaultView {
             let _ = this.update_in(cx, |this, _, cx| {
                 match result {
                     Ok(made) => {
-                        let mut made = this.vault.shares_of(&item, vec![made]);
+                        let mut made = this.vault.shares_of(&id, vec![made]);
                         if let Some(sharing) = &mut this.sharing {
                             sharing.busy = false;
                             sharing.link = Some(link);
@@ -293,6 +297,18 @@ impl VaultView {
                         })),
                 ))
             })
+            .when(sharing.has_pin, |el| {
+                el.child(choice(
+                    t("Include the PIN", "Pincode meegeven"),
+                    t("Not needed to pay online.", "Niet nodig om online te betalen."),
+                    Switch::new("share-pin")
+                        .checked(sharing.along.pin)
+                        .on_click(cx.listener(|this, on: &bool, _, cx| {
+                            let on = *on;
+                            this.change_share(|sharing| sharing.along.pin = on, cx)
+                        })),
+                ))
+            })
             .when(sharing.has_notes, |el| {
                 el.child(choice(
                     t("Include notes", "Notities meegeven"),
@@ -346,7 +362,11 @@ impl VaultView {
                     div()
                         .text_size(px(12.5))
                         .text_color(theme::muted())
-                        .child(t("Links to this login", "Links naar deze login")),
+                        .child(match sharing.kind {
+                            Kind::Login => t("Links to this login", "Links naar deze login"),
+                            Kind::Note => t("Links to this note", "Links naar deze notitie"),
+                            Kind::Card => t("Links to this card", "Links naar deze kaart"),
+                        }),
                 )
                 .child(
                     div()
@@ -378,8 +398,8 @@ impl VaultView {
                     title,
                     Some(
                         t(
-                            "Copy the link now: it can't be shown again. Whoever has it can open the login, so send it to that one person only.",
-                            "Kopieer de link nu: hij is later niet meer te zien. Wie hem heeft, kan de login openen. Stuur hem dus alleen naar die ene persoon.",
+                            "Copy the link now: it can't be shown again. Whoever has it can open it, so send it to that one person only.",
+                            "Kopieer de link nu: hij is later niet meer te zien. Wie hem heeft, kan alles erin lezen. Stuur hem dus alleen naar die ene persoon.",
                         )
                         .into(),
                     ),
@@ -410,10 +430,20 @@ impl VaultView {
                     .child(ui::dialog_header(
                         title,
                         Some(
-                            t(
-                                "Whoever has the link sees a copy of this login, without an account. Later changes don't go along.",
-                                "Wie de link heeft, ziet een kopie van deze login. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
-                            )
+                            match sharing.kind {
+                                Kind::Login => t(
+                                    "Whoever has the link sees a copy of this login, without an account. Later changes don't go along.",
+                                    "Wie de link heeft, ziet een kopie van deze login. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
+                                ),
+                                Kind::Note => t(
+                                    "Whoever has the link sees a copy of this note, without an account. Later changes don't go along.",
+                                    "Wie de link heeft, ziet een kopie van deze notitie. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
+                                ),
+                                Kind::Card => t(
+                                    "Whoever has the link sees a copy of this card, with its number and security code, without an account. Later changes don't go along.",
+                                    "Wie de link heeft, ziet een kopie van deze kaart, met nummer en beveiligingscode. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
+                                ),
+                            }
                             .into(),
                         ),
                         true,

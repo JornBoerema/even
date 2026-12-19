@@ -85,7 +85,7 @@ export const saveItemSchema = z.object({
 /** How long a share link works, in hours: an hour, a day or a week. */
 export const SHARE_HOURS = [1, 24, 168] as const
 
-/** A login shared by a link (share.ts). The link's secret is not in here, only what is made from it. */
+/** An item shared by a link (share.ts). The link's secret is not in here, only what is made from it. */
 export const createShareSchema = z.object({
   id,
   vaultId: id,

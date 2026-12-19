@@ -593,7 +593,7 @@ vaultRoutes.delete("/items/:id", requireUnlocked, async (c) => {
   return c.json({ ok: true }, 200, noStore)
 })
 
-// ─── Share links: a copy of a login for whoever has the link (vault-core share.ts) ───
+// ─── Share links: a copy of an item for whoever has the link (vault-core share.ts) ───
 // Opening one is in share-routes.ts: whoever does has no vault here.
 
 /** Links that still work, per person. */

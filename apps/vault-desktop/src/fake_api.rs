@@ -901,7 +901,7 @@ mod tests {
             along: Along::default(),
         };
         let (pending, url) = shared
-            .prepare_share(&entry, &with_code, &choices, "https://example.nl")
+            .prepare_share(&entry, &VaultItem::Login(with_code), &choices, "https://example.nl")
             .unwrap();
         let made = share::send(&sharer, &pending).unwrap();
         let (share_id, secret) = read_share_link(&url).unwrap();

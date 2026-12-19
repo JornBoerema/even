@@ -1351,7 +1351,7 @@ model VaultItem {
   @@map("vault_item")
 }
 
-/// A login shared by a link: a sealed copy for whoever has the whole link. The key is in the link, after the #, and never comes here.
+/// An item shared by a link: a sealed copy for whoever has the whole link. The key is in the link, after the #, and never comes here.
 model VaultShare {
   id        String    @id
   /// Who shared it.

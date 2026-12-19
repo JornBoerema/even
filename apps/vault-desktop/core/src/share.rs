@@ -1,4 +1,4 @@
-//! A login shared by a link: https://…/share/<id>#<secret>. What is shared is
+//! An item shared by a link: https://…/share/<id>#<secret>. What is shared is
 //! a copy, sealed under a key made from the secret. The secret is the part
 //! after the #, which a browser never sends along: the API keeps the sealed
 //! copy and can't open it.
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::bytes::{from_base64url, random_bytes, to_base64url, Key};
-use crate::items::{open_json, seal_json, ItemError, Login, VaultItem};
+use crate::items::{open_json, seal_json, Card, ItemError, Login, Note, VaultItem};
 use crate::keys::branch;
 
 pub struct ShareKeys {
@@ -47,32 +47,61 @@ pub fn read_share_link(link: &str) -> Option<(String, Key)> {
     Some((id, Zeroizing::new(secret)))
 }
 
-/// What goes along with a login that is shared. The rest always does: its name,
-/// user name, password and web addresses.
+/// What goes along with an item only when that is chosen. The rest always does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Along {
     /// The two-factor secret: whoever has it makes codes from then on.
     pub totp: bool,
-    /// The notes and the fields of the person's own making.
+    /// The notes and the fields of the person's own making. Of a secure note they
+    /// are the thing itself: there they always go along.
     pub notes: bool,
+    /// The PIN of a card.
+    pub pin: bool,
 }
 
 /// The copy to share. Never in it: passkeys, earlier passwords, and where the
-/// person keeps the login.
-pub fn shared_copy(login: &Login, along: Along) -> VaultItem {
-    let mut copy = Login::default();
-    copy.title = login.title.clone();
-    copy.username = login.username.clone();
-    copy.password = login.password.clone();
-    copy.urls = login.urls.clone();
-    if along.totp {
-        copy.totp = login.totp.clone();
+/// person keeps the item.
+pub fn shared_copy(item: &VaultItem, along: Along) -> VaultItem {
+    match item {
+        VaultItem::Login(login) => {
+            let mut copy = Login::default();
+            copy.title = login.title.clone();
+            copy.username = login.username.clone();
+            copy.password = login.password.clone();
+            copy.urls = login.urls.clone();
+            if along.totp {
+                copy.totp = login.totp.clone();
+            }
+            if along.notes {
+                copy.notes = login.notes.clone();
+                copy.fields = login.fields.clone();
+            }
+            VaultItem::Login(copy)
+        }
+        VaultItem::Note(note) => {
+            let mut copy = Note::default();
+            copy.title = note.title.clone();
+            copy.notes = note.notes.clone();
+            copy.fields = note.fields.clone();
+            VaultItem::Note(copy)
+        }
+        VaultItem::Card(card) => {
+            let mut copy = Card::default();
+            copy.title = card.title.clone();
+            copy.holder = card.holder.clone();
+            copy.number = card.number.clone();
+            copy.expiry = card.expiry.clone();
+            copy.code = card.code.clone();
+            if along.pin {
+                copy.pin = card.pin.clone();
+            }
+            if along.notes {
+                copy.notes = card.notes.clone();
+                copy.fields = card.fields.clone();
+            }
+            VaultItem::Card(copy)
+        }
     }
-    if along.notes {
-        copy.notes = login.notes.clone();
-        copy.fields = login.fields.clone();
-    }
-    VaultItem::Login(copy)
 }
 
 fn context(id: &str) -> String {
@@ -118,7 +147,7 @@ mod tests {
     use super::*;
     use crate::items::{Field, Passkey, PastPassword};
 
-    fn login() -> Login {
+    fn login() -> VaultItem {
         let mut login = Login::default();
         login.title = "GitHub".into();
         login.username = "sam@example.nl".into();
@@ -138,7 +167,7 @@ mod tests {
             password: "the one before".into(),
             until: String::new(),
         }];
-        login
+        VaultItem::Login(login)
     }
 
     #[test]
@@ -171,6 +200,7 @@ mod tests {
             Along {
                 totp: true,
                 notes: true,
+                pin: true,
             },
         ) {
             VaultItem::Login(login) => login,
@@ -181,6 +211,38 @@ mod tests {
             assert!(copy.passkeys.is_empty() && copy.history.is_empty());
             assert!(copy.group.is_empty() && !copy.favorite);
         }
+    }
+
+    #[test]
+    fn a_note_goes_whole_and_a_card_without_its_pin() {
+        let mut note = Note::default();
+        note.title = "Wifi".into();
+        note.notes = "the text".into();
+        note.group = "a group".into();
+        let copy = shared_copy(&VaultItem::Note(note), Along::default());
+        assert_eq!((copy.title(), copy.notes(), copy.group()), ("Wifi", "the text", ""));
+
+        let mut card = Card::default();
+        card.number = "4111 1111 1111 1111".into();
+        card.code = "123".into();
+        card.pin = "0000".into();
+        card.notes = "the notes".into();
+        let card = VaultItem::Card(card);
+        let pins = [
+            Along::default(),
+            Along {
+                pin: true,
+                ..Along::default()
+            },
+        ]
+        .map(|along| {
+            let VaultItem::Card(copy) = shared_copy(&card, along) else {
+                unreachable!()
+            };
+            assert_eq!((copy.code.as_str(), copy.notes.as_str()), ("123", ""));
+            copy.pin.clone()
+        });
+        assert_eq!(pins, ["", "0000"]);
     }
 
     #[test]

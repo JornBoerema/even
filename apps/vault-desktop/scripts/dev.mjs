@@ -143,7 +143,7 @@ if (watches) args.shift()
 if (demo) {
   // The names src/shell.rs (before the vault is open) and src/vault_view/mod.rs (in it) know.
   const gates = "signin browser waiting loading failed setup move startover unlock recover sheet forget".split(" ")
-  const views = "item edit new add generator bin delete settings appearance security renew key lock vault name share shared".split(" ")
+  const views = "item edit new add generator bin delete settings appearance security renew key lock vault name share shared share-note share-card".split(" ")
   const screen = args.shift() ?? "item"
   if (!gates.includes(screen) && !views.includes(screen)) {
     console.error(`No demo screen "${screen}". In the vault: ${views.join(", ")}. Before it: ${gates.join(", ")}.`)

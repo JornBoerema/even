@@ -1,4 +1,4 @@
-//! Sharing a login by a link (core/src/share.rs). The copy is sealed here,
+//! Sharing an item by a link (core/src/share.rs). The copy is sealed here,
 //! and the link is put together here: the API gets neither what is in the
 //! copy nor the part of the link that opens it. The link is shown once and
 //! kept nowhere, also not in the vault.
@@ -7,7 +7,7 @@
 
 use chrono::{DateTime, Local, Utc};
 use even_vault_core::bytes::to_base64;
-use even_vault_core::items::{Login, VaultItem};
+use even_vault_core::items::VaultItem;
 use even_vault_core::share::{
     derive_from_share, new_share_secret, open_about, seal_about, seal_share, share_link, shared_copy, Along,
 };
@@ -105,11 +105,11 @@ fn from_api(error: api::Error) -> Error {
 }
 
 impl Vault {
-    /// Seals a copy of a login, and answers it with the link to give away.
+    /// Seals a copy of an item, and answers it with the link to give away.
     pub fn prepare_share(
         &self,
         entry: &Entry,
-        login: &Login,
+        item: &VaultItem,
         choices: &Choices,
         site: &str,
     ) -> Result<(Pending, Zeroizing<String>), Error> {
@@ -117,7 +117,7 @@ impl Vault {
         let id = uuid::Uuid::new_v4().to_string();
         let secret = new_share_secret();
         let keys = derive_from_share(&secret);
-        let copy: VaultItem = shared_copy(login, choices.along);
+        let copy = shared_copy(item, choices.along);
         let data = seal_share(&keys.key, &id, &copy).map_err(|_| Error::TooLong)?;
         if data.len() > MAX_ITEM_LENGTH {
             return Err(Error::TooLong);

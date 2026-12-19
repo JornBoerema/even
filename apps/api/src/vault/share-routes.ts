@@ -9,7 +9,7 @@ import { noStore, requireTrustedOrigin } from "../lib/session"
 import { hashOf, parse, sameHash } from "./proof"
 
 /**
- * Opening a login that was shared by a link (packages/vault-core/src/share.ts), by someone
+ * Opening an item that was shared by a link (packages/vault-core/src/share.ts), by someone
  * without a vault or an account. The link's secret stays in their browser. What arrives is
  * a proof made from it, and what goes back is the sealed copy, which only the secret opens.
  *

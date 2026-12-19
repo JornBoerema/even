@@ -75,7 +75,7 @@ pub struct VaultView {
     adding_focus: FocusHandle,
     /// Giving a vault its name, until that is saved or let go.
     naming: Option<Naming>,
-    /// Sharing a login by a link, until that is closed.
+    /// Sharing an item by a link, until that is closed.
     sharing: Option<Sharing>,
     settings: Settings,
     /// The emergency sheet, shown over everything until it is read.
@@ -142,7 +142,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|share|shared|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|bin|edit|new|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -198,9 +198,16 @@ impl VaultView {
                 }
             }
             Ok("item") => self.selected = first,
-            Ok(screen @ ("share" | "shared")) => {
-                self.selected = first.clone();
-                if let Some(id) = first {
+            Ok(screen @ ("share" | "shared" | "share-note" | "share-card")) => {
+                let kind = match screen {
+                    "share-note" => Kind::Note,
+                    "share-card" => Kind::Card,
+                    _ => Kind::Login,
+                };
+                let of_kind = |entry: &&Entry| entry.item.as_ref().is_some_and(|item| item.kind() == kind);
+                let shared = self.visible(cx).into_iter().find(of_kind).map(|entry| entry.id.clone());
+                self.selected = shared.clone();
+                if let Some(id) = shared {
                     self.demo_share(&id, screen == "shared", cx);
                 }
             }

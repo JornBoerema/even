@@ -126,9 +126,9 @@ export const en = {
     remove: "Remove",
   },
   share: {
-    title: "Someone shared a login with you",
+    title: "Someone shared something with you",
     body: "It is encrypted: only this link opens it. The link may work just once, so open it when you are ready to keep what is in it.",
-    open: "Show login",
+    open: "Show it",
     opening: "Opening…",
     shared: "Shared with you",
     once: "This link has now been used and won't open again. Save what you need before you close this page.",

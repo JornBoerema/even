@@ -4,7 +4,7 @@ import { branch } from "./keys"
 import { KEY_LENGTH, open, seal } from "./seal"
 
 /**
- * A login shared by a link: https://…/share/<id>#<secret>. What is shared is a copy,
+ * An item shared by a link: https://…/share/<id>#<secret>. What is shared is a copy,
  * sealed under a key made from the secret. The secret is the part after the #, which a
  * browser never sends along: the API keeps the sealed copy and can't open it.
  *

@@ -190,9 +190,7 @@ fn share_links(base: &str, door: &Client, email: &str, secret_key: &SecretKey) {
     let gone = |result: Result<VaultItem, api::Error>| assert_eq!(result.unwrap_err().status(), Some(404));
     let Opened { remote, vault, .. } = vault::sign_in(door, email, secret_key, LAST_PASSWORD, false).unwrap();
     let entry = vault.entries.iter().find(|entry| entry.deleted_at.is_none()).unwrap();
-    let Some(VaultItem::Login(login)) = &entry.item else {
-        panic!("a login")
-    };
+    let item = entry.item.as_ref().unwrap();
     let make = |once: bool| {
         let choices = Choices {
             hours: 1,
@@ -200,7 +198,7 @@ fn share_links(base: &str, door: &Client, email: &str, secret_key: &SecretKey) {
             along: Along::default(),
         };
         let (pending, url) = vault
-            .prepare_share(entry, login, &choices, "https://example.nl")
+            .prepare_share(entry, item, &choices, "https://example.nl")
             .unwrap();
         share::send(&remote, &pending).unwrap();
         url
@@ -218,7 +216,7 @@ fn share_links(base: &str, door: &Client, email: &str, secret_key: &SecretKey) {
         )
         .is_err());
     let opened = open_link(door, &once).unwrap();
-    assert_eq!(opened.title(), login.title);
+    assert_eq!(opened.title(), item.title());
     gone(open_link(door, &once));
 
     let often = make(false);

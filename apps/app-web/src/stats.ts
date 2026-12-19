@@ -11,7 +11,7 @@ export function countPageViews() {
   let referrer = document.referrer
   const send = () => {
     const [, section = ""] = window.location.pathname.split("/")
-    // Nor a shared login: nobody else needs to hear that its link was opened.
+    // Nor a shared item: nobody else needs to hear that its link was opened.
     if (section === "admin" || section === "share") return
     const path = window.location.pathname
     const key = /^(todo|notes)$/.test(section) ? path.split("/").slice(0, 3).join("/") : section

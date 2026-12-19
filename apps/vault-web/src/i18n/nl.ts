@@ -128,9 +128,9 @@ export const nl: typeof en = {
     remove: "Weghalen",
   },
   share: {
-    title: "Iemand deelt een login met je",
-    body: "Hij is versleuteld: alleen deze link opent hem. De link werkt misschien maar één keer. Open hem dus pas als je de gegevens kunt bewaren.",
-    open: "Login tonen",
+    title: "Iemand deelt iets met je",
+    body: "Het is versleuteld: alleen deze link opent het. De link werkt misschien maar één keer. Open hem dus pas als je de gegevens kunt bewaren.",
+    open: "Bekijken",
     opening: "Openen…",
     shared: "Met je gedeeld",
     once: "Deze link is nu gebruikt en gaat niet nog eens open. Bewaar wat je nodig hebt voor je deze pagina sluit.",

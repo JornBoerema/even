@@ -38,7 +38,7 @@ const PUBLIC = /^\/(todo|notes)\/(shared|invite|login|signup)(\/|$)/
 /** A booking link, and an appointment made through one: for whoever was sent the link. */
 const BOOKING = /^\/(book|booking)\/[^/]+\/?$/
 
-/** A login shared from Even inloggen, for whoever has the link. Loaded only there: it takes the link's secret as it loads. */
+/** An item shared from Even inloggen, for whoever has the link. Loaded only there: it takes the link's secret as it loads. */
 const SharePage = lazy(() => import("@even/vault-web/share").then((module) => ({ default: module.SharePage })))
 const SHARE = /^\/share\/[^/]+\/?$/
 
