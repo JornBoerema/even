@@ -73,18 +73,20 @@ impl VaultView {
     /// The vaults under their heading, each a place to drop an item on.
     pub(super) fn render_groups(&self, cx: &mut Context<Self>) -> Div {
         let groups = self.vault.groups();
+        // The plus is as high as the word's own line, so the two share a middle and the
+        // heading is as high as the one above it. It ends where the counts below it end.
         let heading = div()
             .flex()
             .flex_none()
-            .items_end()
+            .items_center()
             .justify_between()
-            .pr(px(4.))
-            .child(ui::section_label(t("VAULTS", "KLUIZEN")))
+            .pt(px(14.))
+            .pb(px(4.))
+            .pr(px(6.5))
+            .child(ui::section_label(t("VAULTS", "KLUIZEN")).pt(px(0.)).pb(px(0.)))
             .when(!groups.is_empty(), |el| {
                 el.child(
-                    ui::icon_button("new-group", "add-01")
-                        .size(px(22.))
-                        .mb(px(2.))
+                    ui::icon_button_sized("new-group", "add-01", 18., 13.)
                         .tooltip(ui::tip(t("New vault", "Nieuwe kluis")))
                         .on_click(cx.listener(|this, _, window, cx| this.name_group(None, window, cx))),
                 )

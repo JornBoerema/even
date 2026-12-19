@@ -63,6 +63,14 @@ pub fn icon_button(id: impl Into<ElementId>, icon: &str) -> Stateful<Div> {
         .child(theme::hi(icon).text_color(theme::muted()))
 }
 
+/// As [`icon_button`], small enough for a line of small text: the button and its sign in points.
+pub fn icon_button_sized(id: impl Into<ElementId>, icon: &str, size: f32, sign: f32) -> Stateful<Div> {
+    button_base(id, Variant::Ghost)
+        .size(px(size))
+        .rounded(theme::RADIUS_SM)
+        .child(theme::hi(icon).size(px(sign)).text_color(theme::muted()))
+}
+
 /// As [`icon_button`], with the sign in a colour of its own (a starred favourite).
 pub fn icon_button_in(id: impl Into<ElementId>, icon: &str, color: Rgba) -> Stateful<Div> {
     button_base(id, Variant::Ghost)
