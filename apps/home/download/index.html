@@ -30,40 +30,53 @@
         <h1>Download</h1>
       </header>
 
-      <section class="download" aria-labelledby="app-even">
-        <h2 id="app-even">Even</h2>
-        <p class="intro" data-i18n="intro">Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app.</p>
-        <a class="download-button" id="primary" href="#"><span class="label">download</span><span class="file">↓</span></a>
-        <p class="download-meta">
-          <span><span data-i18n="alsoFor">also for</span> <span id="others"></span></span>
-          <span id="version"></span>
-        </p>
-      </section>
-
-      <section class="download" aria-labelledby="app-capture">
-        <h2 id="app-capture">Even vastleggen</h2>
-        <p class="intro" data-i18n="introCapture">Screenshots in a moment: capture, draw on it, copy or save.</p>
-        <a class="download-button" id="primary-capture" href="#"><span class="label">download</span><span class="file">↓</span></a>
-        <p class="download-meta">
-          <span><span data-i18n="alsoFor">also for</span> <span id="others-capture"></span></span>
-          <span id="version-capture"></span>
-        </p>
-      </section>
-
-      <section class="download" aria-labelledby="app-inloggen" id="inloggen">
-        <h2 id="app-inloggen">Even inloggen</h2>
-        <p class="intro" data-i18n="introInloggen">A password manager of its own: logins, two-factor codes, passkeys and cards, encrypted on your Mac. Free.</p>
-        <a class="download-button" id="primary-inloggen" href="#"><span class="label">download</span><span class="file">↓</span></a>
-        <p class="download-meta">
-          <span><span data-i18n="alsoFor">also for</span> <span id="others-inloggen"></span></span>
-          <span id="version-inloggen"></span>
-        </p>
-        <p class="download-extra">
-          <a href="https://github.com/JornBoerema/even/releases/download/even-updates/Even-inloggen-extension.zip" data-i18n="downloadExtension">Download the browser extension.</a>
-          <span data-i18n="introExtension">It fills in your logins in Chrome, Edge, Brave and Arc, and needs the app.</span>
-          <span data-i18n="installExtension">Not in the Chrome Web Store yet. Unpack the zip, open chrome://extensions, switch on Developer mode, choose Load unpacked and pick the folder.</span>
-        </p>
-      </section>
+      <div class="downloads">
+        <section class="download" aria-labelledby="app-even">
+          <div class="download-about">
+            <h2 id="app-even">Even</h2>
+            <p class="intro" data-i18n="intro">Evi, Even mailen, Even plannen, Even doen and Even noteren in one desktop app.</p>
+          </div>
+          <div class="download-get">
+            <a class="download-button" id="primary" href="#"><span class="label">download</span><span class="file">↓</span></a>
+            <p class="download-meta">
+              <span><span data-i18n="alsoFor">also for</span> <span id="others"></span></span>
+              <span id="version"></span>
+            </p>
+          </div>
+        </section>
+        <section class="download" aria-labelledby="app-capture">
+          <div class="download-about">
+            <h2 id="app-capture">Even vastleggen</h2>
+            <p class="intro" data-i18n="introCapture">Screenshots in a moment: capture, draw on it, copy or save.</p>
+          </div>
+          <div class="download-get">
+            <a class="download-button" id="primary-capture" href="#"><span class="label">download</span><span class="file">↓</span></a>
+            <p class="download-meta">
+              <span><span data-i18n="alsoFor">also for</span> <span id="others-capture"></span></span>
+              <span id="version-capture"></span>
+            </p>
+          </div>
+        </section>
+        <section class="download" aria-labelledby="app-inloggen" id="inloggen">
+          <div class="download-about">
+            <h2 id="app-inloggen">Even inloggen</h2>
+            <p class="intro" data-i18n="introInloggen">A password manager: logins, two-factor codes, passkeys and cards, encrypted on your Mac. Free.</p>
+            <details class="download-extra">
+              <summary data-i18n="extension">With a browser extension</summary>
+              <p data-i18n="introExtension">It fills in your logins in Chrome, Edge, Brave and Arc, and needs the app.</p>
+              <p data-i18n="installExtension">Not in the Chrome Web Store yet. Unpack the zip, open chrome://extensions, switch on Developer mode, choose Load unpacked and pick the folder.</p>
+              <p><a href="https://github.com/JornBoerema/even/releases/download/even-updates/Even-inloggen-extension.zip" data-i18n="downloadExtension">Download the extension (zip)</a></p>
+            </details>
+          </div>
+          <div class="download-get">
+            <a class="download-button" id="primary-inloggen" href="#"><span class="label">download</span><span class="file">↓</span></a>
+            <p class="download-meta">
+              <span><span data-i18n="alsoFor">also for</span> <span id="others-inloggen"></span></span>
+              <span id="version-inloggen"></span>
+            </p>
+          </div>
+        </section>
+      </div>
 
       <footer>
         <span>© 2026</span>

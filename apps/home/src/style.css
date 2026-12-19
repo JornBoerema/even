@@ -236,7 +236,7 @@ main > footer button {
   cursor: pointer;
 }
 
-/* The download page: an orange divider with one button per app. */
+/* The download page: an orange divider with a line per app, all on one screen. */
 body:has(main.is-download) {
   background: var(--orange);
 }
@@ -245,17 +245,38 @@ main.is-download {
   --sheet: var(--orange);
   /* Darker than on paper: 72% reaches only 4.1:1 on the orange. */
   --soft: color-mix(in srgb, var(--ink) 82%, var(--sheet));
-  gap: 40px;
+  max-width: calc(52rem + 2 * var(--gutter));
+  padding-block: clamp(28px, 6vh, 72px);
+  gap: clamp(20px, 4vh, 36px);
+}
+
+.is-download h1 {
+  font-size: 44px;
+}
+
+.is-download .crumb {
+  margin-bottom: 14px;
+}
+
+.download {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 16px 40px;
+  padding-block: clamp(16px, 3vh, 26px);
+  border-top: 2px solid var(--ink);
 }
 
 .download h2 {
-  font-size: 30px;
+  font-size: 26px;
   letter-spacing: -0.025em;
   line-height: 1;
 }
 
 .download .intro {
-  margin-block: 8px 20px;
+  margin-top: 8px;
+  font-size: 16px;
+  line-height: 1.45;
 }
 
 .download-button {
@@ -263,10 +284,11 @@ main.is-download {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 22px;
+  padding: 11px 16px;
   border-radius: 6px;
   background: var(--ink);
   color: var(--paper);
+  font-size: 16px;
   font-stretch: 92%;
   font-weight: 700;
   text-decoration: none;
@@ -290,21 +312,40 @@ main.is-download {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 4px 16px;
-  margin-top: 14px;
+  gap: 2px 12px;
+  margin-top: 8px;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .download-extra {
-  margin-top: 14px;
+  margin-top: 8px;
   color: var(--soft);
   font-size: 15px;
+  line-height: 1.45;
+}
+
+.download-extra summary {
+  width: fit-content;
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.download-extra p {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
 }
 
 .download-extra a {
   color: var(--ink);
   font-weight: 650;
+}
+
+@media (max-width: 640px) {
+  .download {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
