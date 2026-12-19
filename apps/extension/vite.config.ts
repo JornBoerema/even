@@ -42,10 +42,12 @@ export default defineConfig(({ mode }) => {
           pill: resolve(import.meta.dirname, "pill.html"),
           // Runs in web pages as a plain script: it must stay one file, importing only fill.ts.
           content: resolve(import.meta.dirname, "src/content.ts"),
+          // The same, in the page's own world: it imports nothing.
+          passkeys: resolve(import.meta.dirname, "src/passkeys.ts"),
           background: resolve(import.meta.dirname, "src/background.ts"),
         },
         output: {
-          entryFileNames: (chunk) => (chunk.name === "background" || chunk.name === "content" ? `${chunk.name}.js` : "assets/[name]-[hash].js"),
+          entryFileNames: (chunk) => (["background", "content", "passkeys"].includes(chunk.name) ? `${chunk.name}.js` : "assets/[name]-[hash].js"),
         },
       },
     },

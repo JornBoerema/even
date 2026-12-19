@@ -7,44 +7,44 @@
       "m": 65536,
       "t": 3,
       "p": 1,
-      "salt": "0OtAB/AvRDmGdX3vdDNDKA=="
+      "salt": "XlBqvx0bWBQBIAWLxpajKA=="
     },
-    "authKey": "hgW/tLdZx4GLIr4mnkGe9JicWYxwiaCk5IzCQIk5P3k=",
-    "wrappedAccountKey": "ASHJPsR2N4jPc2lmfrw+kcby9H07Dabe8Abb/t9j6dHggPHebMn2G6gNdwR1aDDkFPw9V1UvopGnbZ3IVYznCbbSg5zn+tg3TQ=="
+    "authKey": "xEeEsHChKRuhj27NXcOaYC9SLpmBZqIluP+CEbNbLIc=",
+    "wrappedAccountKey": "AZ79Q388jF+BeNWOCF8ctP6S9JSFQoezA/i54NUJEByyPUQwOZHWljqWdTXz7cEyLGtD8dIjwgl3gsDqCxiaQ/SAoT+S0GoyIw=="
   },
   "ownLock": {
-    "secretKey": "8FD1-VYSR-0ATR-4JZQ-121Q-9SPD-TS24-1N8F",
+    "secretKey": "1MJN-F7XQ-DM3D-KV8Q-0Z7S-1H0Y-J212-102N",
     "passwordLock": {
       "kdf": {
         "alg": "argon2id",
         "m": 65536,
         "t": 3,
         "p": 1,
-        "salt": "X03EYbCgriUoma1lhgrQ0A==",
+        "salt": "AWKevpzecuOt5QG0SCXUJQ==",
         "v": 2
       },
-      "authKey": "Cizk8aAQV0kUnMPQwks80pS/3rIc1UQvUPVzg/ptluk=",
-      "wrappedAccountKey": "ATrmslStgG337uQU8tL260h5swWINYpRVwcetrPRMr4lIVI0oaUCSxbD95eqYXKX6VHpIW4I0D9qwc9oubeLx5VlZAd+Ji/Jyg==",
-      "wrappedSecretKey": "AYeCzGuc8r3K9Ji7Q9qLgIlzkLr4weISljWXrruxywuE9PdbnehiXpJVZWhXN9ElMG7I4G2LkuRSu6M="
+      "authKey": "p8bRUGfilsJZjNpj8FQD+/lxE8p8lKF5PYISMSD/0Kc=",
+      "wrappedAccountKey": "AStsLF3dI37/dP+ZXWT8cibRO2BzOe1hmH1tk1f1RvH0pnav96k0BsLnZN/CuJ5j9oeg9qquDR9rw8x/eQBggHb0nESuQnW5ng==",
+      "wrappedSecretKey": "Afs6kGg/1BmEUzQSCHCTKxsZ/I4ayeJUMlYtJaayg5Vv90TqRujgQdlNOTEz29ucyUfHJyz9tAwP+4U="
     }
   },
   "recoveryLock": {
-    "authKey": "gzqHCeVm0KfI6jh8TO5nDwsWC1X1WeCepDYt35PXz58=",
-    "wrappedAccountKey": "AUrcny4qXozTrnmMV5GWgGd4dm3fgxv2g5FKYwyG4PmW5ZluZEj2t+LCLZVltcgyYvfl+LgnAy5HlBKSvq/8HC8U/WIj1OOieA==",
-    "wrappedRecoveryKey": "AWM7k8lSowpI8XlTvIjx7oOk8mbfGD5nI8KNCRg7mfkgTP8RaKFGVJHW4oWMKrsNkhHwtRojBU+M9CnWtLUcPA=="
+    "authKey": "g5BUwAn6eFZ5V5c0fTZ4kUtobbQ4KvJbDWhT24+7/4I=",
+    "wrappedAccountKey": "AY5uNjdJvKyZUjLT/SUkVjO1hDdCkvRr2X3JDJtzd7wJFOf1Sx/oBUAVe6Lga6e+zAMTA5Gj8JPSsWD29zW20jn15e0hvutarQ==",
+    "wrappedRecoveryKey": "Acif6CsqN3AWaZzNkOLR8NawALhkpZa/4m6kq6+NCycJd2QSffLZLZ8dvBrf02txNl9cN+BK3i+VFVtTyIDNVg=="
   },
-  "publicKey": "8ydT7drMjStfQQ4L8q2NPn941AADuJf0azk6uhr82zw=",
-  "wrappedPrivateKey": "AQvUSRc5f0vTPClFm9kZmC3lJpgZ6wvSQyGD1+zHwHej8lYnox1ZArQfRr75ZcC4WXvcHIGXNEQxu4FtGjjRzkyE4fzGDbmkfg==",
-  "recoveryKey": "MHGE-D7ZJ-F60R-QGN1-348W-F3PD-AY7C-ZQBN-4Q1K-W1M9",
-  "accountKey": "d79hrV2S6CzEUPeZvCTwMRZ8lvf8522hinOL2NQZzbM=",
-  "vaultId": "2e243c84-7ea9-47db-98e6-f26fe8f33863",
-  "wrappedVaultKey": "ATAj08ZckXK9/vT2mu/ZxTeT/Jiud2/3c8/1vxuYh41VvD+ozh46aoo/RgUazNckYjo9r3t2tnT3KmedoHDNmO2jxL8kQrthlQ==",
-  "vaultKey": "gQcIQTWx4byvoJdhfOIjX+PlnbNaTZQOajm69eL1xEs=",
+  "publicKey": "pNq7MzQciKlmKZav6jctHvtyV644y9kPpaqEmGa/xFY=",
+  "wrappedPrivateKey": "AdhbzY4OcM07ZlENHl8BpiyYbuSc4MLew2aHzUdUz5KsmF018Lfc52mClBdVv4rccS0tvSHa4TvG8HmFbuCHGwOEcHiiwpgAIQ==",
+  "recoveryKey": "9ZR5-FDFQ-E88N-PGBW-NQPM-E26M-7MB1-VJ05-19HD-YY9X",
+  "accountKey": "YBQ3eHdagdX6ugFeX4BehpluEbrjtkALXscmuJmalBI=",
+  "vaultId": "6aad1522-3b54-4179-883a-a72dea44b084",
+  "wrappedVaultKey": "AWZ0LpLfsVoKWNhYhDBGeaU6nnKvItSLSHqpyRURYIU+FjmUD3VsyqPMTb0KnlBon4sPCdqp7pMMEC73fQxD363PlsIRzDA8ug==",
+  "vaultKey": "Xj9f7j8wFirBocoLxs9VGmUEKTYkmGJ/ZdRD7K7OiAQ=",
   "items": [
     {
-      "id": "0677a2bc-6b4d-48af-87c9-be585e9249e8",
+      "id": "85645701-65b2-4db0-98fd-04a9c78f562b",
       "revision": 1,
-      "sealed": "AYzE16o/wi6gDojhdnj7Lt4ok6XIVSMq3NhbluK9TL6omJdZrUDEFv3p4CWWF5E/XairdluKaE+VRefdRVkZE4EDXvgYH8LMzz7kFNp+HPvJKAhv63yDXsOzPwMrScsHFzFYOVJETyJ/cppjz+2EgOeSe+kkybAyLg/v1zkJxoWuZY3tWYF4YQ7BilCUYPmKrLlpq1iBALb/QC9WyMhLUthR7jnHWL+sq/x1o0LWvpgNd8EozNxGAiGjCx4aop9U1qEtGC81hMNrr2iCAiYaF3UXm3z/zbrZ75Ba85uWW+NI/43DQefC/3IEYdqxk4M6AUe5zOqVN20pvVjkLbZoBsHHWCLxnphH2IZ9ktkUyk5WjXGVsSpr/1gDxJRU2IYnZdyvXBnc7PUEgRqFq7zS0B/88VnJpmAbHQUpNPlRY11PelTP8FLWGWCEdMPkOJvPMXREeXOXkx50pmg8L3H4vi5iq7O/Rskz6p1ZqIdKd5FvT9e7rFzD12GAVswDNriNbsV5xaBpUMkjAfvhBBrfJFuPdvEE4IjRpnBC8GxMpKvQmHB+0I09bODgsF8wcBWYwPZxDTCFcV+p96nu21ARCmnH3lvW+16BwHmGtZiPKL8nSmbJIQG1X2HpkAIa26k4KSXkWalqoea941Uv1w9JtTcapmY3zvp3stfAMcHfPnZTufLy5wRgwR90EeqKCCTjxPLb9Q5j2A+C4T0Nc2N+W1jF+WD/C9QlGA==",
+      "sealed": "AXXbJW0isAajlr4aj5jKZoCD8lrBTbCHdKv2VfavEEecMxUxnOwTkg+4O6ut9iFkn4ZP/D9Unx9gogVmh8962dmFMrdRjLQTGOHl1v+gzlsu/3alOBwMZ1hz4YheKz10yVpMBbbGesK0xtmHyKz17qtosKSjHL5LLAZdo3IA/aEqmHumjOlb9+wI6MgI6aPMkmJDlrubhRcKuzaQLTWvhw3TvYdKwe/rTOdgOx3YAjz6twKrlRgbFrZGe0iDrax+lT2oEB5IrzOYcPGhS5We/hT52IuJf3bUBBdxJqFmnninl4AVRIaVA3NJ0Nav7xQfHpm6yRUfL3QpmzGwTGpqN9/nh4eaGNxXK+bs3IV5JnvkoHyiihf8IP/vCZbWy5Jvc241Z4+mF/CTq8yEIRecmaEgkHizyAo1bTltojAWfZRFw2uciQ71z1l++kPJA4uyU0BoAnULkQA7skEU8QFj+ZAivWqNYJ9dRE6PwlMEt9F6tsec21xIHhLe2QZxqf9JpwXiL1NSdAwx4MAz2U8W5RPy2r2W95RAb4mx89AjdQTdHgVSNDODIaFLI+fhf2zJbsI6w4bHmNEx0YHRhxQHFgyWo5A9+/j1lv7Q4wdMN7yG4kJbd4mxPEkBstUS9wm/1RZ/c81QH4XNWF04LM6WVxuBajBzx5FT9bWJnEJih8yQ6pqnwhvI4qW5WxI8AMbNjX93YxuyQLPAmYNjMs0oNnP039VzkQwbLwn61rNOQ2b3U1IFXAXof1UNj8cQ/HtWVOH12K4hd6y0jwlCt5B4k7BlthR5ToIBIq2bZU/9uFPXBaD6SWXmBmPmRqhuDOeh0R/Rx3foDGxo2yUzDEVcC2Gz3fmmgjqcE38NTc/TX8Za+NvpZmSCOcO84cP1rVfcvGV8LiXVppB7UpJOn1j3txitm6RDAeP5bu9auAG5BgR7b5OvcHrB7pn8qB/zg0Ql7RhJA1Ux2Rr9aIRPbbxEcV3rQqw3bN8i0vcZp4/D6/SyVZSIiKrKck7BwdI9Pyp8ye6RPWjsRXxSYAx9+oQJOn3D7+Nh3Z4WPArxFjezGKzcEIFv+jsJfNc=",
       "item": {
         "type": "login",
         "title": "GitHub 👍",
@@ -64,6 +64,17 @@
           "github.com"
         ],
         "totp": "otpauth://totp/GitHub:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
+        "passkeys": [
+          {
+            "credentialId": "AAECAwQFBgcICQoLDA0ODw",
+            "rpId": "github.com",
+            "userHandle": "dXNlci0x",
+            "userName": "sam@example.nl",
+            "userDisplayName": "Sam",
+            "privateKey": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+            "createdAt": "2026-12-19T10:00:00.000Z"
+          }
+        ],
         "history": [
           {
             "password": "the one before",
@@ -73,9 +84,9 @@
       }
     },
     {
-      "id": "6470c70d-5309-4e67-a9cd-537281650f0a",
+      "id": "e96e5b93-8910-4b5b-be74-02119e61c08e",
       "revision": 2,
-      "sealed": "AQoUStzbDwA3/ue1o6vPYKTTzN+qYaKd+ksjMSBOJHf6fx51/esG+nbhimdfhAJQNsGa1rShb9txFAoaFNElC/Vxwgy3rYfWnhD0mtgbTTqEOPNDsVlA0vKLz2PwyOzJVPf1KjDhwCkr7LgmgeIDu+XxvMNA0oysvVj17v1zj0OaxFcTh0kxRC3x0NonyaQ9NKDoo68IABnKPF9CbVXTeFploRHzUZI4M+K1w3I3+z+DhOeZ4F4u4+DG1vHd0fmfQVOgD+otPOWlZ6xhh9CJiY54xpo6z6oUHovf0i1XtOHdGQckJPZUV55Q3F4xETajcNPovwHF9irzFqF0dw/T4UfkZpFcyJyJGuhIZyKjV7EwqahK6wolt2fNiC3UmZfBNPTATiNSojwosxeMSaYyVWwAkpL3rt9t2R3wCYj3u/HfwP5wR2D3xlSa8qDs8gfvRn+aWbOROJm2pVCR8baVzN09Dn9PjnExYj+BHX9PFYVebRfIMJj1h7oJvsfAcEwkIOh+Ea55vXHGa4qnlDSL2E+DZHz5dpRZHiOA44Gb8IONiTQntNCk0DoQFdJLSfh+fkGlEtR3utn9sWVr2Hj157HJbIkuP9uZDzFyJLI1e39pdy2c+Q47VI0Usf1Pr4XKE8DzwtKiJQEC5a8wTib5UUBO72bdkM63RbV5CBFbXiCjAajYCWm2c1mpwCsT7l0JfrVt3P+8lkzlGXg39ii/ztaq9ErkHQ3FCeim+1wCRQC9fdJjcjhvU7yiKLiaFtQBym1vJ88ZRUONvpUQcs7zAKTk9ipLsOVH3wXXykvKZ3jj3KbyWW86oiih2S5cQIPAeeReyJ6wEei+UMBk2oGTc9Y9X/GFzI5IAhJEvLb2RqiFOU3f6OlRiPswVMnp5xp2eYfg3nFIj1C79wmXt+ZI7IwrDoqKS2+5DnhWCnVEc6nzzRK11dbQSi1byZ8Tl+WXv4xnyrU0DdXKcSB6vimQdrxNPdy7NKpOvc0ncaSMjCjaN7OGTuzYr+GvOUCG9tmMShI7RZS12fgvaVQpCSihwdbCv4T9Fke6rQ4eMfBD57hNESX9hAZoC4RwFH9BclI1e9/VbqenvOtmR53uqvL5mtAEcJE1+4n998MnBW/GX/hmcRPlmsXAWEvH9xh/zikBZ0uOu9LTjiN6kCRpvhPPPJ6gzQFfRXj0D51TpL3/KOwoRTD0C2p5N2+d7i+woTDtVynFJj0c4E84gb1tz2yhGBlDjc+KWNPNjk0QbIlsSYuCF4YfD9v/XU2VHD3x8NzTPCHpMjPhwatkfrOLbEiXntmfuXY4xVbEeMidcplUyc/1hDjJrRgC1uDnAsMWe1Rzc3wU5IL05b6nhWMvjQ/s0wXkT8JVKXSghFA/kd/VHHfrSzPIFwDSVVh2dwdLW9rwuQgZ1ODz7SAq",
+      "sealed": "AWu8+bqEBqBrcohTXoHJb0vnlmnyBJqtlaH5+4kUUnt4grLjO4CRpv2eu3kub7CA/4UWlmm2b4DtQLAGUsO+p/G1PyP8g/rAe1oCXVGmOmB27ox3hLDnFQEhEd1PfcKxETWPMSNMaGdBKNFQiBueNggZlAzIPhZIg9HmVDSUxWOsv5Rhji79RONOcUk2wpUAlCSP0Pzr94wQmstnvGTOhZ1cQPMtSdYZD6mLvAwKdNnVkHUFwzj+blqLSs/f9sdCEGR/O8KF8IaynJ46NVcz61QUAXKnxJr3DBrKhCy26tdW7OaJVqUBNFt+O8hhDgqYqYIwr8ux0UK7V1b0VpDE+2Nxf5Cc9z4y+me1S9oR0D6tUOSIQXOiBl/yqGAgN3CHPYoLawtjNFd9W7eJptBIq/bWFPKReAG0l2kXuesP1ddpygzCSA+zI16svSKwFGVKJPVlcid4MoHEA9J2pVi35mYc/7OYWy5McP2IE5YcBAYCH5K8vAXbHxaEgJFQkLhEsemHtLL6ol2ls6EaAxUUxS1xVybz13N6EifzMvauACZjJW04/O5HhTe8ufK9lrJkpPbfAFfLan0+7/k1smwPiR3FUIxIFWyvRMlvwQ8yiOYgTjl77w3uJzafQJnNvgEpwmzDmx5R8n2k/70qcpEaKSa6sIbNOdHa/tfDut7Q1znuAdRvVq/fIKCrQUjfan24NL55c0PiNk9y/ENCSETZkAKexY6tVf+1MgXT/0stUWeT4GushCC/Ue/OSveUgdJaPGYw1J2Vc8W8xRwAahNMv6mtHirQcvGz32oOeoc821crRY+I6M+0l9z5hwSLai6q+Q9hXqvvKzGKD+Y8A+5yCyEeFdTz34CtRz0bEmtyRxSXZRAt60SFRPJWPDaTnUnjXAhRURwiz6ZGsdwvOAp0kQAAZjX1w0uCJqrqJAlG5gzTgc32NdgaiMzynSnvNoEXJZobPRbZf5M0eI5qDCqVXcqjlZKbIa5N4q+Vo0ZxLH2qNW50n7mLhO3acEo075J9MN84AvXlbXOnXEgl8o9XCVa1bZWMHS692d9hgHXEE1i9OOPml5nCM/tnwd4xjtVJJtJKnOps/s+LhCt9/EpAos0yurVDwG8LsrdxS83dZsk6i9OVBv7WqsUZd8RzTEjnmY/5KlNcO6h4KB6Sk8KBRHhBpMC1aIsRu5beuKhs9DXH3m0qIn2orskp3LudbsviiXAuXjLHMsfy5FmGD2prWFpMQHXkDBjw4+Clll7jSy6CS/HEDArTFWDrjaAgSXc05agi+7eBDx35v05ggff7R5rHkuLIeD9JAtPzsbL+UarCYoSELSTmWqHX4A0pmLKj0TExFKNrz4eKaFYjfYbrU2ZJrUMUTFbYVWzTmrBsI2d0lgAxptvPYZvPLmuj/wEFYjTESmp2Ejy8",
       "item": {
         "type": "note",
         "title": "Wifi thuis",
@@ -85,9 +96,9 @@
       }
     },
     {
-      "id": "35ffdd8c-c6b0-4f80-9286-a589f3f647ce",
+      "id": "f53d2266-776d-492b-bf81-9e252efdbd25",
       "revision": 3,
-      "sealed": "AVL55nMPF3kLrM8JcxYgMsLUH+FV/PY4A8McWupNrcMBws4BBAdNuFajzJL0ntNUygnHlShfJFIDWVbl81CdPEkF6gorLrRnYak6f8FyZvgZHw35JUtyNY4+TxRJmH9rAIUfYVIgdRmAfDP+u1ewbVQ8Kq1FUukSqMnzriPndq0vm00oBDHCcEIpWXM5QJEc3FhciPAvmb14cd36Rp2j96ldcheD4OaL79ii53Rfwj8EoUIot+mOecAMXhPtIK0Ru/hQsFmFD/Hpz4joEtPvEWlcTUj2E/KBQMcJzyTr44qjVGqcExi6J5Kd37VOb6go/jtxgXx+0h0qgNSW4YJ6KbAbp50M74Yp67O3Mj1evItLeha9yR5KOFQOADSFJHtQT5wSrjYpx5u+",
+      "sealed": "AVJKXJ+SL+0EawUd7xWSUm/9rBHEDnRlBlBGjowzZvc5daVmqFigXR3WJhmfW78jTLdPAzCwOALGrU/2JmeVeQynxZyOHDmGK86StvK0UhH1cuGqAVwrHqo88Hk4yH/b3KpSsr0EIleaGtszehRSn3jGFNaOYb+PJd2/XbrvZRQcJPvPncG6JeEdFu1exv6fkvd082Bwphe1/4KYHyVQ5SsUIFehj65lFfqUcKSyxv9UhvAcz/+CPpp3PGszTJ03VGZ7WVUEA2Tz1F9hanVTqijxrPdImzjevhzPpHQVZB72mtlj3ZwxeCapEbIk3udoA12YIhQ39XGSYAiIMK7yYWCWSPWgp0QkWVKfRizRMjbuQrrCtEvzAbTx24vjLsJ+5D3WbfbXabx4",
       "item": {
         "type": "card",
         "title": "Bankpas",

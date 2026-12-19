@@ -13,8 +13,8 @@
 use std::path::PathBuf;
 
 use even_vault_core::browser::{self, asker, Ask};
-use even_vault_core::bytes::{from_base64, key_from_base64, to_base64};
-use even_vault_core::items::{open_item, seal_item, Card, Field, Login, Note, PastPassword, VaultItem};
+use even_vault_core::bytes::{from_base64, key_from_base64, to_base64, to_base64url};
+use even_vault_core::items::{open_item, seal_item, Card, Field, Login, Note, Passkey, PastPassword, VaultItem};
 use even_vault_core::keys::{
     change_password, create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
     open_account_key_by_recovery, open_private_key, open_secret_key, open_vault_key, public_key_of, read_recovery_key,
@@ -151,6 +151,15 @@ fn items() -> Vec<VaultItem> {
         value: "1234-5678".into(),
         hidden: true,
     }];
+    let mut passkey = Passkey::default();
+    passkey.credential_id = "AAECAwQFBgcICQoLDA0ODw".into();
+    passkey.rp_id = "github.com".into();
+    passkey.user_handle = "dXNlci0x".into();
+    passkey.user_name = "sam@example.nl".into();
+    passkey.user_display_name = "Sam".into();
+    passkey.private_key = to_base64url(&[7; 32]);
+    passkey.created_at = "2026-12-19T10:00:00.000Z".into();
+    login.passkeys = vec![passkey];
     login.favorite = true;
     login.history = vec![PastPassword {
         password: "the one before".into(),
@@ -265,22 +274,24 @@ fn writes_a_conversation_for_the_web_tests_to_open() {
         .iter()
         .zip(ids)
         .enumerate()
-        .map(|(index, (item, id))| browser::Entry {
-            id,
-            vault_id: "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
-            revision: index as u32 + 1,
-            updated_at: "2026-12-19T10:00:00.000Z",
-            item: Some(item),
+        .map(|(index, (item, id))| {
+            browser::Entry::new(
+                id,
+                "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
+                index as u32 + 1,
+                "2026-12-19T10:00:00.000Z",
+                Some(item),
+            )
         })
         .collect();
     // One the app could not open.
-    entries.push(browser::Entry {
-        id: "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4",
-        vault_id: "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
-        revision: 1,
-        updated_at: "2026-12-19T10:00:00.000Z",
-        item: None,
-    });
+    entries.push(browser::Entry::new(
+        "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4",
+        "7f0f6c1e-2f0b-4c56-9d0a-3f0e5b7a9c11",
+        1,
+        "2026-12-19T10:00:00.000Z",
+        None,
+    ));
     let page = serde_json::to_string(&browser::Page { entries, next: Some(4) }).unwrap();
     let ask = r#"{"type":"items","after":0,"fresh":true}"#;
     let fixture_json = json!({
@@ -289,7 +300,7 @@ fn writes_a_conversation_for_the_web_tests_to_open() {
         "appPublicKey": app.public_key,
         "key": to_base64(app.key.as_slice()),
         "ask": { "text": ask, "box": asker::seal_ask(&key, ask.as_bytes()) },
-        "answer": { "text": page, "box": browser::seal_answer(&app.key, page.as_bytes()), "items": items },
+        "answer": { "text": page, "box": browser::seal_answer(&app.key, page.as_bytes()), "items": items.iter().map(VaultItem::without_private_keys).collect::<Vec<_>>() },
     });
     std::fs::write(
         fixture("browser-rust.json"),

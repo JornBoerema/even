@@ -153,6 +153,7 @@ describe("vaults and items", () => {
     password: "s3cret-påsswörd",
     urls: ["https://github.com"],
     totp: "",
+    passkeys: [],
     notes: "",
     fields: [],
     favorite: false,

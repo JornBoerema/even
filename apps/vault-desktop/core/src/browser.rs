@@ -11,6 +11,8 @@
 //! That is checked outside this file: the app checks the helper, the helper
 //! checks the browser, the browser vouches for the extension.
 
+use std::borrow::Cow;
+
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -18,6 +20,7 @@ use zeroize::Zeroizing;
 
 use crate::bytes::{from_base64, random_bytes, to_base64, Key};
 use crate::items::VaultItem;
+use crate::passkey::{CreateRequest, GetRequest};
 use crate::seal::{open, seal, SealError, KEY_LENGTH};
 
 /// The version both ends name in every message: another one is not answered.
@@ -76,24 +79,55 @@ pub fn seal_answer(key: &Key, plaintext: &[u8]) -> String {
 
 /// A sealed question, opened.
 #[derive(Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Ask {
     /// The items, a page at a time, from the place `after`. `fresh`: read them from the API again first.
     Items { after: usize, fresh: bool },
     /// Save a new item (no `id`), or a change to one.
     Save { id: Option<String>, item: Box<VaultItem> },
+    /// Make a passkey and save it in the login `item`, or in a new one (no `item`).
+    PasskeyCreate {
+        item: Option<String>,
+        #[serde(flatten)]
+        request: CreateRequest,
+    },
+    /// Sign in with a passkey of the login `item`.
+    PasskeyGet {
+        item: String,
+        #[serde(flatten)]
+        request: GetRequest,
+    },
 }
 
 /// An item of the vault as the extension gets it: opened by the app.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry<'a> {
-    pub id: &'a str,
-    pub vault_id: &'a str,
-    pub revision: u32,
-    pub updated_at: &'a str,
-    /// `None`: an item the app could not open.
-    pub item: Option<&'a VaultItem>,
+    id: &'a str,
+    vault_id: &'a str,
+    revision: u32,
+    updated_at: &'a str,
+    item: Option<Cow<'a, VaultItem>>,
+}
+
+impl<'a> Entry<'a> {
+    /// `item` is `None` for one the app could not open. A passkey's private key
+    /// is left out here, so no answer can carry one.
+    pub fn new(
+        id: &'a str,
+        vault_id: &'a str,
+        revision: u32,
+        updated_at: &'a str,
+        item: Option<&'a VaultItem>,
+    ) -> Self {
+        Self {
+            id,
+            vault_id,
+            revision,
+            updated_at,
+            item: item.map(VaultItem::without_private_keys),
+        }
+    }
 }
 
 /// The answer to `Ask::Items`: a page, and where the next one starts.

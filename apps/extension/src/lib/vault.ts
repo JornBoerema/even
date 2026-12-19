@@ -1,4 +1,13 @@
-import { itemsAnswerSchema, saveAnswerSchema, type LinkEntry, type LinkState } from "@even/vault-core/browser"
+import {
+  itemsAnswerSchema,
+  passkeyCreateAnswerSchema,
+  passkeyGetAnswerSchema,
+  saveAnswerSchema,
+  type LinkEntry,
+  type LinkState,
+  type PasskeyCreate,
+  type PasskeyGet,
+} from "@even/vault-core/browser"
 import type { VaultItem } from "@even/vault-core/items"
 import * as app from "./app"
 
@@ -35,6 +44,9 @@ export class SaveError extends Error {
     this.reason = reason
   }
 }
+
+/** The page may not use passkeys of the site it named. */
+export class OtherSiteError extends Error {}
 
 /** How often an open vault checks that the app's is still open, and a closed one asks whether it is. */
 const CHECK_EVERY = 5_000
@@ -163,10 +175,34 @@ async function save(id: string | null, item: VaultItem) {
   const { told, body } = await app.ask({ type: "save", id, item }, saveAnswerSchema)
   if (!body) throw new SaveError(told.state === "open" ? "failed" : "locked")
   if ("error" in body) throw new SaveError(body.error)
-  const entries = [...open.entries.filter((entry) => entry.id !== body.entry.id), body.entry]
+  return keep(open, body.entry, told.stamp)
+}
+
+/** Keeps an item the app just saved among the others. */
+async function keep(open: Open, saved: Entry, stamp: string | undefined) {
+  const entries = [...open.entries.filter((entry) => entry.id !== saved.id), saved]
   // Unless the vault closed in the meantime.
-  if (await read()) await chrome.storage.session.set({ entries, stamp: told.stamp ?? open.stamp, seen: Date.now() })
+  if (await read()) await chrome.storage.session.set({ entries, stamp: stamp ?? open.stamp, seen: Date.now() })
   return entries
+}
+
+/** Has the app make a passkey and save it in a login (`item` null: a new one). Answers what the site gets. */
+export async function createPasskey(item: string | null, request: PasskeyCreate) {
+  const open = await current()
+  if (!open) throw new SaveError("locked")
+  const { told, body } = await app.ask({ type: "passkey-create", item, ...request }, passkeyCreateAnswerSchema)
+  if (!body) throw new SaveError(told.state === "open" ? "failed" : "locked")
+  if ("error" in body) throw body.error === "other-site" ? new OtherSiteError() : new SaveError(body.error)
+  await keep(open, body.entry, told.stamp)
+  return body.passkey
+}
+
+/** Has the app sign in with a passkey: its key never comes here. */
+export async function usePasskey(item: string, credentialId: string, request: PasskeyGet) {
+  const { told, body } = await app.ask({ type: "passkey-get", item, credentialId, ...request }, passkeyGetAnswerSchema)
+  if (!body) throw new SaveError(told.state === "open" ? "failed" : "locked")
+  if ("error" in body) throw body.error === "other-site" ? new OtherSiteError() : new SaveError(body.error)
+  return body.passkey
 }
 
 /** Saves a change to an item. */

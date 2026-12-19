@@ -457,7 +457,8 @@ async function copy(text: string) {
   void send({ type: "clipboard-copied" }).catch(() => {})
 }
 
-function Line({ label, value, secret, onCopied }: { label: string; value: string; secret?: boolean; onCopied: (what: string) => void }) {
+/** Without `onCopied` it is only shown. */
+function Line({ label, value, secret, onCopied }: { label: string; value: string; secret?: boolean; onCopied?: (what: string) => void }) {
   const { t } = useI18n()
   const [shown, setShown] = useState(false)
   if (!value) return null
@@ -474,9 +475,11 @@ function Line({ label, value, secret, onCopied }: { label: string; value: string
           <HugeiconsIcon icon={shown ? ViewOffIcon : ViewIcon} strokeWidth={2} aria-hidden="true" />
         </Button>
       )}
-      <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${label}`} onClick={() => void copy(value).then(() => onCopied(label))}>
-        <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-      </Button>
+      {onCopied && (
+        <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${label}`} onClick={() => void copy(value).then(() => onCopied(label))}>
+          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
+        </Button>
+      )}
     </div>
   )
 }
@@ -554,6 +557,9 @@ function Detail({
               <Line label={t.item.username} value={item.username} onCopied={copied} />
               <Line label={t.item.password} value={item.password} secret onCopied={copied} />
               <TotpLine secret={item.totp} onCopied={copied} />
+              {item.passkeys.map((passkey) => (
+                <Line key={passkey.credentialId} label={t.item.passkey(passkey.rpId)} value={passkey.userName || passkey.userDisplayName || passkey.rpId} />
+              ))}
               {item.urls.filter(Boolean).map((url, index) => (
                 <Line key={index} label={t.item.website} value={url} onCopied={copied} />
               ))}
@@ -731,6 +737,7 @@ function AddLogin({ page, onCancel, onSaved }: { page: NonNullable<Page>; onCanc
           password,
           urls: [site],
           totp: "",
+          passkeys: [],
           notes: "",
           fields: [],
           favorite: false,

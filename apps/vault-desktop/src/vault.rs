@@ -859,8 +859,8 @@ impl Vault {
     /// at the screens without an account (`EVEN_DEMO`, scripts/shot.sh).
     #[cfg(debug_assertions)]
     pub fn demo() -> Vault {
-        use even_vault_core::bytes::random_bytes;
-        use even_vault_core::items::{Card, Login, Note};
+        use even_vault_core::bytes::{random_bytes, to_base64url};
+        use even_vault_core::items::{Card, Login, Note, Passkey};
         let key = || -> Key { Zeroizing::new(random_bytes::<32>()) };
         let kdf = KdfParams {
             alg: "argon2id".into(),
@@ -880,6 +880,24 @@ impl Vault {
             login.favorite = favorite;
             VaultItem::Login(login)
         };
+        let mut github = login(
+            "GitHub",
+            "demo@example.com",
+            "https://github.com/login",
+            "JBSWY3DPEHPK3PXP",
+            true,
+        );
+        if let VaultItem::Login(login) = &mut github {
+            // A made-up key, the same every time: packages/vault-core/test/browser.app.test.ts checks what it signs.
+            let mut passkey = Passkey::default();
+            passkey.credential_id = "ZGVtby1wYXNza2V5LTAxMg".into();
+            passkey.rp_id = "github.com".into();
+            passkey.user_handle = "ZGVtbw".into();
+            passkey.user_name = "demo@example.com".into();
+            passkey.private_key = to_base64url(&[7; 32]);
+            passkey.created_at = "2026-12-17T10:00:00.000Z".into();
+            login.passkeys = vec![passkey];
+        }
         let mut note = Note::default();
         note.title = "Wifi thuis".into();
         note.notes = "Netwerk: Boerderij\nWachtwoord staat op de router.".into();
@@ -892,16 +910,7 @@ impl Vault {
         let mut binned = Note::default();
         binned.title = "Oude notitie".into();
         let items = vec![
-            (
-                login(
-                    "GitHub",
-                    "demo@example.com",
-                    "https://github.com/login",
-                    "JBSWY3DPEHPK3PXP",
-                    true,
-                ),
-                false,
-            ),
+            (github, false),
             (
                 login("Moneybird", "demo@example.com", "https://moneybird.com", "", false),
                 false,

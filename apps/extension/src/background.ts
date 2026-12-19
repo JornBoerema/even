@@ -1,9 +1,11 @@
 import "./lib/zod"
+import { z } from "zod"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { CLIPBOARD_SECONDS } from "./lib/config"
 import type { FillResult, FillValues } from "./lib/fill"
-import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, touch } from "./lib/vault"
+import { add, change, createPasskey, lockedVault, lockIfClosed, openEntries, OtherSiteError, refresh, SaveError, showApp, status, touch, usePasskey, type Entry } from "./lib/vault"
+import type { PasskeyAnswer } from "./passkeys"
 
 /**
  * The extension's background. It forgets the items when the app's vault closes,
@@ -13,6 +15,9 @@ import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, 
  * Who may ask what:
  * - the extension's own pages (the popup, and Even's bar in its frame) may ask for
  *   the logins of a tab's site and ask to fill one in;
+ * - a site that asks for a passkey gets its answer from the app, after a button in
+ *   Even's bar was pressed. Which site it is comes from the browser; the app checks
+ *   that the passkey is that site's, and signs. The private key is never here;
  * - the content script in a web page is not trusted with anything: it may ask
  *   whether there is something to show (yes or no), and it is handed one login
  *   only after a button in an extension page was pressed, and only if the browser
@@ -24,7 +29,22 @@ import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, 
  */
 
 /** What Even's bar shows of a login: never its password. */
-export type PillItem = { id: string; title: string; username: string }
+export type PillItem = {
+  id: string
+  title: string
+  username: string
+  /** Signs in with this passkey, not by filling in. */
+  credentialId?: string
+}
+/** What the bar shows when the site asks for a passkey. */
+export type PillPasskey =
+  | { kind: "locked" }
+  /** Whose passkey, for which site; where it can go, and which of those fits best (none: a new login). */
+  | { kind: "create"; host: string; account: string; places: PillItem[]; place: string | null }
+  /** The vault has one of this account already. */
+  | { kind: "known"; host: string; account: string }
+  | { kind: "get"; items: PillItem[] }
+export type PasskeyUse = { ok: true } | { ok: false; reason: "locked" | "failed" | "gone" }
 /** What the bar shows of a login it offers to save: never its password. */
 export type PillOffer = { kind: "new" | "update"; host: string; username: string }
 
@@ -41,6 +61,12 @@ export type Message =
   | { type: "pill-items"; code: boolean }
   /** The bar of a locked vault asks for the app, to unlock it there. */
   | { type: "show-app" }
+  /** What to show for the passkey the site asks for. `again`: ask the app now whether it was unlocked. */
+  | { type: "pill-passkey"; again?: boolean }
+  /** Make the passkey (in a login, or null: a new one), or sign in with one. */
+  | { type: "passkey-use"; itemId: string | null; credentialId?: string }
+  /** `known`: the site hears there is one already. Otherwise the browser's own passkeys take over. */
+  | { type: "passkey-leave"; known: boolean }
   | { type: "offer-save" }
   | { type: "offer-dismiss" }
   | { type: "pill-resize"; height: number }
@@ -49,7 +75,10 @@ export type Message =
 /** From the content script in a page. */
 type PageMessage =
   /** What the page asks for: a sign-in, a two-factor code. */
-  | { type: "page-check"; fields: boolean; code: boolean }
+  | { type: "page-check"; fields: boolean; code: boolean; passkey: string | null }
+  /** The site asks for a passkey (passkeys.ts), or no longer does. */
+  | { type: "passkey-ask"; question: unknown }
+  | { type: "passkey-cancel"; id: string }
   /** What the page has fields for: no more than that is handed over. */
   | { type: "fill-request"; login: boolean; code: boolean }
   /** What was typed into a sign-in form on the page, as it was sent. */
@@ -246,10 +275,156 @@ async function saveOffer(tabId: number) {
       history: [{ password: item.password, until: new Date().toISOString() }, ...item.history].slice(0, 20),
     })
   } else {
-    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", notes: "", fields: [], favorite: false, history: [] })
+    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", passkeys: [], notes: "", fields: [], favorite: false, history: [] })
   }
   await dropOffer(tabId)
   return { ok: true }
+}
+
+/**
+ * A passkey a page asks for, waiting for your press in the bar. Per tab; the newest
+ * question counts. What a page says is only taken in a shape that makes sense, and
+ * its origin is the browser's word, not the page's. Holds no secret.
+ */
+const bytes = (max: number) => z.string().max(max).regex(/^[A-Za-z0-9_-]+$/)
+const questionSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("create"),
+    id: z.string().min(1).max(100),
+    rpId: z.string().min(1).max(253),
+    rpName: z.string().transform((name) => name.slice(0, 200)),
+    userId: bytes(90),
+    userName: z.string().transform((name) => name.slice(0, 200)),
+    userDisplayName: z.string().transform((name) => name.slice(0, 200)),
+    challenge: bytes(5000),
+    exclude: z.array(z.string().max(1400)).max(200),
+  }),
+  z.object({
+    kind: z.literal("get"),
+    id: z.string().min(1).max(100),
+    rpId: z.string().min(1).max(253),
+    challenge: bytes(5000),
+    allow: z.array(z.string().max(1400)).max(200),
+    conditional: z.boolean(),
+  }),
+])
+type Question = z.infer<typeof questionSchema> & { origin: string; until: number }
+/** As long as a page may wait at most (passkeys.ts), and a little. */
+const QUESTION_MINUTES = 11
+/** One that stands by on a sign-in page waits as long as the page does. */
+const STANDING_MINUTES = 12 * 60
+
+const readQuestions = async () => (((await chrome.storage.session.get("passkeys")) as { passkeys?: Record<string, Question> }).passkeys ?? {})
+
+async function dropQuestion(tabId: number, id?: string) {
+  const passkeys = await readQuestions()
+  if (!passkeys[tabId] || (id !== undefined && passkeys[tabId].id !== id)) return
+  delete passkeys[tabId]
+  await chrome.storage.session.set({ passkeys })
+}
+
+/** The question of the page that is in this tab now. */
+async function questionFor(tabId: number, url: string | undefined) {
+  const question = (await readQuestions())[tabId]
+  if (!question || !url || question.until < Date.now() || new URL(url).origin !== question.origin) return null
+  return question
+}
+
+/** The logins that have a passkey this question accepts, one line for each passkey. */
+const passkeysFor = (entries: Entry[], question: Question): PillItem[] => {
+  const accepts = question.kind === "get" ? question.allow : question.exclude
+  return entries
+    .flatMap(({ id, item }) =>
+      item?.type !== "login"
+        ? []
+        : item.passkeys
+            .filter((passkey) => passkey.rpId === question.rpId && (accepts.includes(passkey.credentialId) || (question.kind === "get" && accepts.length === 0)))
+            .map((passkey) => ({ id, title: item.title, username: passkey.userName || passkey.userDisplayName || item.username, credentialId: passkey.credentialId }))
+    )
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
+/** A page asks for a passkey: whether Even takes the question, or the browser should. */
+async function takeQuestion(tabId: number, url: string, asked: unknown): Promise<{ take: boolean }> {
+  const question = questionSchema.safeParse(asked).data
+  const host = hostOf(url)
+  // A name that isn't the page's own site: the browser knows what to say. The app checks it again, more precisely.
+  if (!question || !host || !safeToFill(url) || (host !== question.rpId && !host.endsWith(`.${question.rpId}`))) return { take: false }
+  const standing = question.kind === "get" && question.conditional
+  const waiting: Question = { ...question, origin: new URL(url).origin, until: Date.now() + (standing ? STANDING_MINUTES : QUESTION_MINUTES) * 60_000 }
+  const entries = await openEntries()
+  if (!standing && !(entries ? question.kind === "create" || passkeysFor(entries, waiting).length > 0 : await lockedVault())) return { take: false }
+  await chrome.storage.session.set({ passkeys: { ...(await readQuestions()), [tabId]: waiting } })
+  return { take: true }
+}
+
+/** The page gets its answer, once. */
+async function answerQuestion(tabId: number, answer: PasskeyAnswer) {
+  await dropQuestion(tabId, answer.id)
+  await chrome.tabs.sendMessage(tabId, { type: "even-passkey-done", answer }, { frameId: 0 }).catch(() => {})
+}
+
+/** What the bar shows for the question of this tab; null when there is nothing for Even to do after all. */
+async function showQuestion(tabId: number, url: string | undefined, again: boolean): Promise<PillPasskey | null> {
+  const question = await questionFor(tabId, url)
+  if (!question || !url) return null
+  if (again) await status()
+  const entries = await openEntries()
+  if (!entries) {
+    if (await lockedVault()) return { kind: "locked" }
+  } else if (question.kind === "create") {
+    const host = hostOf(url)!.replace(/^www\./, "")
+    const account = question.userName || question.userDisplayName
+    if (passkeysFor(entries, question).length > 0) return { kind: "known", host, account }
+    const places = (await loginsFor(url)).map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username }))
+    // The login with the same name, or else the only one there is.
+    const place = places.find(({ username }) => account && sameName(username, account)) ?? (places.length === 1 ? places[0] : undefined)
+    return { kind: "create", host, account, places, place: place?.id ?? null }
+  } else {
+    const items = passkeysFor(entries, question)
+    // No one asked for a passkey yet: the site's other logins can be chosen here too.
+    if (question.conditional && items.length > 0)
+      for (const { id, item } of await loginsFor(url))
+        if (item.password && !items.some((known) => known.id === id)) items.push({ id, title: item.title, username: item.username })
+    if (items.length > 0) return { kind: "get", items }
+  }
+  // Unlocked, and there is none for this site: the browser may have one.
+  if (question.kind === "get" && question.conditional) return null
+  await answerQuestion(tabId, { id: question.id, native: true })
+  return null
+}
+
+/** You pressed the button: the app makes the passkey, or signs in with one. */
+async function useQuestion(tabId: number, url: string | undefined, itemId: string | null, credentialId: string | undefined): Promise<PasskeyUse> {
+  const question = await questionFor(tabId, url)
+  if (!question) return { ok: false, reason: "gone" }
+  const { id, origin, rpId, challenge } = question
+  try {
+    if (question.kind === "create") {
+      const { rpName, userId, userName, userDisplayName } = question
+      await answerQuestion(tabId, { id, created: await createPasskey(itemId, { origin, rpId, challenge, rpName, userId, userName, userDisplayName }) })
+    } else {
+      if (!itemId || !credentialId || (question.allow.length > 0 && !question.allow.includes(credentialId))) return { ok: false, reason: "failed" }
+      await answerQuestion(tabId, { id, signed: await usePasskey(itemId, credentialId, { origin, rpId, challenge }) })
+    }
+    return { ok: true }
+  } catch (error) {
+    if (error instanceof SaveError && error.reason === "locked") return { ok: false, reason: "locked" }
+    // Not this site's to ask: the browser tells the page so.
+    if (!(error instanceof OtherSiteError)) return { ok: false, reason: "failed" }
+    await answerQuestion(tabId, { id, native: true })
+    return { ok: false, reason: "gone" }
+  }
+}
+
+/** What the page-check says of a waiting question: whether its bar should be up. */
+async function questionShows(tabId: number, url: string, id: string | null) {
+  const question = await questionFor(tabId, url)
+  // Another one is of the page that was here before this one.
+  if (!question || question.id !== id) return false
+  if (question.kind === "create" || !question.conditional) return true
+  const entries = await openEntries()
+  return entries !== null && passkeysFor(entries, question).length > 0
 }
 
 async function dropExpected(tabId: number) {
@@ -262,6 +437,7 @@ async function dropExpected(tabId: number) {
 chrome.tabs.onRemoved.addListener((tabId) => {
   void dropOffer(tabId)
   void dropExpected(tabId)
+  void dropQuestion(tabId)
 })
 
 // The vault opened or locked: pages that are open look again at which bar they show.
@@ -292,6 +468,7 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
       const code = message.code === true && !fields
       return answer(
         offerFor(tabId).then(async (offer) => {
+          if (await questionShows(tabId, url, typeof message.passkey === "string" ? message.passkey : null)) return { show: "passkey" }
           const next = code && safeToFill(url) ? await takeExpected(tabId, url) : null
           if (next) void fill(tabId, next, true)
           if (offer) return { show: "offer" }
@@ -304,6 +481,8 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
         })
       )
     }
+    if (message.type === "passkey-ask") return answer(takeQuestion(tabId, url, message.question))
+    if (message.type === "passkey-cancel") return answer(dropQuestion(tabId, String(message.id)))
     if (message.type === "page-submitted") return answer(noteSubmitted(tabId, url, String(message.username ?? ""), String(message.password ?? "")))
     if (message.type === "fill-request") return answer(handOver(tabId, url, { login: message.login === true, code: message.code === true }))
     return
@@ -325,6 +504,10 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
         items: (message.code ? withCode(logins) : logins).map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
       }))
     )
+  if (message.type === "pill-passkey") return answer(showQuestion(tabId, sender.tab?.url, message.again === true))
+  if (message.type === "passkey-use") return answer(useQuestion(tabId, sender.tab?.url, message.itemId, message.credentialId))
+  if (message.type === "passkey-leave")
+    return answer(questionFor(tabId, sender.tab?.url).then((question) => question && answerQuestion(tabId, message.known ? { id: question.id, error: "InvalidStateError" } : { id: question.id, native: true })))
   if (message.type === "show-app") return void showApp()
   if (message.type === "offer-save") return answer(saveOffer(tabId).catch(() => ({ ok: false })))
   if (message.type === "offer-dismiss") return void dropOffer(tabId)

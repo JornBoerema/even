@@ -1,6 +1,6 @@
 //! Small helpers for the bytes that keys and ciphertext are made of.
 
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use zeroize::Zeroizing;
 
@@ -22,6 +22,15 @@ pub fn to_base64(bytes: &[u8]) -> String {
 /// Standard base64 with its padding, nothing else: no spaces, no line breaks.
 pub fn from_base64(text: &str) -> Option<Vec<u8>> {
     STANDARD.decode(text).ok()
+}
+
+/// Base64 as web addresses and passkeys have it: no padding.
+pub fn to_base64url(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+pub fn from_base64url(text: &str) -> Option<Vec<u8>> {
+    URL_SAFE_NO_PAD.decode(text).ok()
 }
 
 /// A key from its base64; `None` when it isn't 32 bytes.

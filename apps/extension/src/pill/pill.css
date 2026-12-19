@@ -141,6 +141,10 @@ img.avatar.is-even {
   border-radius: 10px;
   background: none;
 }
+.avatar.is-new {
+  background: var(--hover) !important;
+  color: var(--muted) !important;
+}
 .text {
   flex: 1;
   min-width: 0;

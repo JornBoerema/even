@@ -1,4 +1,5 @@
 import type { FillRequestAnswer } from "./background"
+import type { PasskeyAnswer } from "./passkeys"
 import { codeFields, fillLogin, wanted } from "./lib/fill"
 
 /**
@@ -12,6 +13,10 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
  * to type into the fields. A two-factor code asked for right after that is part of
  * the same sign-in and comes without a second press; the secret behind it never does.
  *
+ * A site that asks for a passkey does so in its own world (passkeys.ts); this
+ * script carries the question to the background and the answer back. What you
+ * choose is chosen in the bar, and the app signs.
+ *
  * It also tells the background what you signed in with here, so Even can offer to
  * save a login it doesn't have yet. That is what you typed into this page; nothing
  * comes back but whether there is an offer to show.
@@ -23,13 +28,18 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
 
   let host: HTMLElement | null = null
   let frame: HTMLIFrameElement | null = null
-  /** Which bar is up: the site's logins, their two-factor codes, an offer to save one, or a locked vault's offer to open. */
+  /** Which bar is up: the site's logins, their two-factor codes, an offer to save one, or a locked vault's offer to open, a passkey. */
   let mode: string | null = null
   /** The bar you closed on this page; the other kind may still come. */
   let dismissed: string | null = null
   let asking = false
   /** What the page looked like when the background was last asked. */
   let asked = ""
+  /** The passkey question of this page that has no answer yet. */
+  let passkey: string | null = null
+  /** It came without a press: the page only says it would take one. */
+  let unasked = false
+  let again = false
 
   const visible = (input: HTMLInputElement) => {
     const box = input.getBoundingClientRect()
@@ -54,7 +64,7 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
     frame = document.createElement("iframe")
     frame.title = "Even"
     // The bar is dark when the computer is; only out here can that be asked (see pill.css).
-    const about = [matchMedia("(prefers-color-scheme: dark)").matches && "dark", show === "code" && "code"].filter(Boolean)
+    const about = [matchMedia("(prefers-color-scheme: dark)").matches && "dark", (show === "code" || show === "passkey") && show].filter(Boolean)
     frame.src = `${chrome.runtime.getURL("pill.html")}#${about.join(",")}`
     // color-scheme matches the frame's own page, or the browser would paint it a solid backdrop.
     frame.style.cssText =
@@ -65,7 +75,7 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
 
   /** Shows or takes away the bar, by asking the background whether this site has a login. */
   async function check(always: boolean) {
-    if (asking) return
+    if (asking) return void (again ||= always)
     const codes = codeFields()
     const code = codes.length > 0
     const fields = hasFields(codes)
@@ -74,7 +84,7 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
     asked = now
     asking = true
     try {
-      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields, code })) as { show?: string | null } | undefined
+      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields, code, passkey })) as { show?: string | null } | undefined
       const show = answer?.show ?? null
       if (show === mode) return
       unmount()
@@ -87,16 +97,60 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
       unmount()
     } finally {
       asking = false
+      if (again) {
+        again = false
+        void check(true)
+      }
     }
   }
 
-  chrome.runtime.onMessage.addListener((message: { type?: string; height?: number; dismiss?: boolean }, sender, respond) => {
+  const tellPage = (answer: PasskeyAnswer) => document.dispatchEvent(new CustomEvent("even-passkey-answer", { detail: JSON.stringify(answer) }))
+
+  document.addEventListener("even-passkey-ask", (event) => {
+    let question: { id?: unknown; conditional?: unknown }
+    try {
+      question = JSON.parse(String((event as CustomEvent).detail))
+    } catch {
+      return
+    }
+    const id = String(question?.id)
+    // A newer question takes the place of one that still waits.
+    if (passkey && passkey !== id) tellPage({ id: passkey, native: true })
+    passkey = id
+    unasked = question.conditional === true
+    if (dismissed === "passkey") dismissed = null
+    const toBrowser = () => {
+      if (passkey === id) passkey = null
+      tellPage({ id, native: true })
+    }
+    chrome.runtime.sendMessage({ type: "passkey-ask", question }).then((answer: { take?: boolean } | undefined) => {
+      if (!answer?.take) return toBrowser()
+      if (!unasked) tellPage({ id, shown: true })
+      void check(true)
+    }, toBrowser)
+  })
+  document.addEventListener("even-passkey-cancel", (event) => {
+    const id = String((event as CustomEvent).detail)
+    if (passkey !== id) return
+    passkey = null
+    chrome.runtime.sendMessage({ type: "passkey-cancel", id }).then(
+      () => check(true),
+      () => {}
+    )
+  })
+
+  chrome.runtime.onMessage.addListener((message: { type?: string; height?: number; dismiss?: boolean; answer?: PasskeyAnswer }, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return
     if (message.type === "even-recheck") void check(true)
     if (message.type === "even-pill-size" && frame) frame.style.height = `${Number(message.height) || 0}px`
     if (message.type === "even-pill-close") {
-      if (message.dismiss === true) dismissed = mode
+      // With no passkey asked for, that bar stood in for the one with the site's logins.
+      if (message.dismiss === true) dismissed = mode === "passkey" && unasked ? "logins" : mode
       unmount()
+    }
+    if (message.type === "even-passkey-done" && message.answer && message.answer.id === passkey) {
+      passkey = null
+      tellPage(message.answer)
     }
     if (message.type === "even-fill") {
       chrome.runtime
@@ -164,5 +218,6 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
   // Back on this tab: the vault may have been opened or locked in the meantime.
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void check(true))
   window.addEventListener("focus", () => void check(true))
+  document.dispatchEvent(new CustomEvent("even-passkey-ready"))
   void check(true)
 })()

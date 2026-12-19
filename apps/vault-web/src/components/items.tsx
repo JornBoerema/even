@@ -42,7 +42,7 @@ import { TYPE_ICONS } from "./sidebar"
 /** An empty item of a kind, to fill in. */
 export function blank(type: VaultItem["type"]): VaultItem {
   const base = { title: "", notes: "", fields: [], favorite: false }
-  if (type === "login") return { type, ...base, username: "", password: "", urls: [""], totp: "", history: [] }
+  if (type === "login") return { type, ...base, username: "", password: "", urls: [""], totp: "", passkeys: [], history: [] }
   if (type === "card") return { type, ...base, holder: "", number: "", expiry: "", code: "", pin: "" }
   return { type, ...base }
 }

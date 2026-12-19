@@ -17,6 +17,20 @@ const field = z.object({
   hidden: z.boolean(),
 })
 
+/** A passkey of a login. The app makes and uses them (apps/vault-desktop/core/src/passkey.rs); bytes are base64url. */
+const passkey = z.object({
+  credentialId: text(1400),
+  /** The site it is for: a host, without the scheme. */
+  rpId: text(253),
+  /** The site's own name for the account, handed back when signing in. */
+  userHandle: text(100),
+  userName: text(500).default(""),
+  userDisplayName: text(500).default(""),
+  /** The P-256 private key. Empty in what the browser extension gets: the app signs. */
+  privateKey: text(100).default(""),
+  createdAt: z.string(),
+})
+
 const base = {
   title: text(500),
   notes: text(100000).default(""),
@@ -33,6 +47,7 @@ export const itemSchema = z.discriminatedUnion("type", [
     urls: z.array(text(2000)).max(50).default([]),
     /** An otpauth:// address or a bare base32 secret. */
     totp: text(2000).default(""),
+    passkeys: z.array(passkey).max(20).default([]),
     /** Earlier passwords, newest first, so a mistaken change can be undone. */
     history: z.array(z.object({ password: text(10000), until: z.string() })).max(20).default([]),
   }),
@@ -50,6 +65,7 @@ export const itemSchema = z.discriminatedUnion("type", [
 
 export type VaultItem = z.infer<typeof itemSchema>
 export type LoginItem = Extract<VaultItem, { type: "login" }>
+export type Passkey = LoginItem["passkeys"][number]
 
 const BLOCK = 256
 

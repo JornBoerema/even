@@ -38,6 +38,7 @@ const LOGIN: VaultItem = {
   password: 's3cret-påsswörd "quoted" \\ end',
   urls: ["https://github.com/login"],
   totp: "",
+  passkeys: [],
   notes: "Line one\nLine two",
   fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
   favorite: true,

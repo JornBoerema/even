@@ -5,6 +5,8 @@
  * - one small content script (src/content.ts) that looks for sign-in fields and
  *   shows Even's bar above the page. It never holds anything from the vault
  *   until you press the button, and then only the one login for that very site;
+ * - one script in the page itself (src/passkeys.ts), which passes a site's question for
+ *   a passkey on to Even. It holds nothing, and the browser's own passkeys stay behind it;
  * - the bar itself is a page of the extension in a frame (pill.html): the site
  *   around it can neither read it nor press its button;
  * - it may call no host at all: everything of the vault comes from the Even
@@ -45,7 +47,11 @@ export function manifest({ version, store }: { version: string; store: boolean }
     // tabs: to know which site a tab shows, so a login is only ever offered on its own site.
     // nativeMessaging: to ask the Even inloggen app on this computer for its open vault (lib/app.ts).
     permissions: ["storage", "tabs", "activeTab", "scripting", "alarms", "offscreen", "clipboardWrite", "nativeMessaging", "privacy"],
-    content_scripts: [{ matches: SITES, js: ["content.js"], run_at: "document_idle" }],
+    content_scripts: [
+      // In the page's own world, before the page's scripts: that is where a site asks for a passkey.
+      { matches: SITES, js: ["passkeys.js"], run_at: "document_start", world: "MAIN" },
+      { matches: SITES, js: ["content.js"], run_at: "document_idle" },
+    ],
     web_accessible_resources: [{ resources: ["pill.html", "assets/*", "icons/*"], matches: SITES }],
     content_security_policy: {
       extension_pages: [

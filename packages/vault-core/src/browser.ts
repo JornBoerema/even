@@ -12,7 +12,7 @@ import { KEY_LENGTH, open, seal } from "./seal"
  *
  * The extension has no lock of its own and never talks to the API: it shows what
  * the app's open vault holds, and asks the app to save. No key of the vault
- * leaves the app.
+ * leaves the app, nor a passkey's: the app signs in with those.
  *
  * Between the two sit the browser, a helper process and a socket. None of them
  * reads what passes: the extension sends a one-time public key, the app answers
@@ -76,6 +76,23 @@ export type LinkAsk =
   | { type: "items"; after: number; fresh: boolean }
   /** Save a new item (`id` null), or a change to one. */
   | { type: "save"; id: string | null; item: VaultItem }
+  /** Make a passkey and save it in the login `item`, or in a new one (null). */
+  | ({ type: "passkey-create"; item: string | null } & PasskeyCreate)
+  /** Sign in with a passkey of the login `item`. */
+  | ({ type: "passkey-get"; item: string; credentialId: string } & PasskeyGet)
+
+/** What a site asks when it wants a passkey made. `origin` is what the browser says the page is; bytes are base64url. */
+export type PasskeyCreate = {
+  origin: string
+  rpId: string
+  rpName: string
+  userId: string
+  userName: string
+  userDisplayName: string
+  challenge: string
+}
+/** What a site asks when someone signs in with a passkey. */
+export type PasskeyGet = { origin: string; rpId: string; challenge: string }
 
 const entrySchema = z.object({
   id: z.string().min(1).max(200),
@@ -94,6 +111,29 @@ export const saveAnswerSchema = z.union([
   /** `conflict`: changed elsewhere meanwhile. `too-long`: more than an item holds. */
   z.object({ error: z.enum(["conflict", "too-long", "failed"]) }),
 ])
+
+/** `other-site`: the page may not use passkeys of the site it named. */
+const passkeyError = z.object({ error: z.enum(["conflict", "too-long", "failed", "other-site"]) })
+/** A new passkey as the site gets it. The app saved it first; its private key stays there. */
+const createdSchema = z.object({
+  credentialId: z.string(),
+  clientDataJSON: z.string(),
+  attestationObject: z.string(),
+  authenticatorData: z.string(),
+  publicKey: z.string(),
+})
+export type CreatedPasskey = z.infer<typeof createdSchema>
+export const passkeyCreateAnswerSchema = z.union([z.object({ entry: entrySchema, passkey: createdSchema }), passkeyError])
+/** Proof for the site that this is the account's passkey. */
+const signedSchema = z.object({
+  credentialId: z.string(),
+  clientDataJSON: z.string(),
+  authenticatorData: z.string(),
+  signature: z.string(),
+  userHandle: z.string(),
+})
+export type SignedPasskey = z.infer<typeof signedSchema>
+export const passkeyGetAnswerSchema = z.union([z.object({ passkey: signedSchema }), passkeyError])
 
 /** The key both ends arrive at; bound to both public keys, so it fits this exchange only. */
 function sharedKey(secret: Uint8Array, theirs: Uint8Array, asker: Uint8Array, answerer: Uint8Array) {

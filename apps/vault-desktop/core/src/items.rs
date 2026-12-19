@@ -5,11 +5,16 @@
 //! The shape and its limits are those of packages/vault-core/src/items.ts: an
 //! item saved here must open on the web, and the web refuses what is over a limit.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::bytes::js_length;
 use crate::seal::{open, seal, SealError, KEY_LENGTH};
+
+/// How many passkeys one login holds.
+pub const MAX_PASSKEYS: usize = 20;
 
 /// A field of the person's own making.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -25,6 +30,25 @@ pub struct Field {
 pub struct PastPassword {
     pub password: String,
     pub until: String,
+}
+
+/// A passkey of a login (src/passkey.rs makes and uses them). Bytes are base64url, as the web has them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(rename_all = "camelCase")]
+pub struct Passkey {
+    pub credential_id: String,
+    /// The site it is for: a host, without the scheme.
+    pub rp_id: String,
+    /// The site's own name for the account, handed back when signing in.
+    pub user_handle: String,
+    #[serde(default)]
+    pub user_name: String,
+    #[serde(default)]
+    pub user_display_name: String,
+    /// The P-256 private key. Empty in what the browser extension gets: the app signs.
+    #[serde(default)]
+    pub private_key: String,
+    pub created_at: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -45,6 +69,8 @@ pub struct Login {
     /// An otpauth:// address or a bare base32 secret.
     #[serde(default)]
     pub totp: String,
+    #[serde(default)]
+    pub passkeys: Vec<Passkey>,
     /// Earlier passwords, newest first, so a mistaken change can be undone.
     #[serde(default)]
     pub history: Vec<PastPassword>,
@@ -155,6 +181,20 @@ impl VaultItem {
         }
     }
 
+    /// The item without its passkeys' private keys: what may leave the app.
+    pub fn without_private_keys(&self) -> Cow<'_, VaultItem> {
+        match self {
+            VaultItem::Login(login) if !login.passkeys.is_empty() => {
+                let mut login = login.clone();
+                for passkey in &mut login.passkeys {
+                    passkey.private_key.zeroize();
+                }
+                Cow::Owned(VaultItem::Login(login))
+            }
+            _ => Cow::Borrowed(self),
+        }
+    }
+
     /// Whether the item keeps to the limits the web and the API hold it to.
     pub fn within_limits(&self) -> bool {
         let text = |value: &str, max: usize| js_length(value) <= max;
@@ -172,6 +212,15 @@ impl VaultItem {
                     && item.urls.len() <= 50
                     && item.urls.iter().all(|url| text(url, 2000))
                     && text(&item.totp, 2000)
+                    && item.passkeys.len() <= MAX_PASSKEYS
+                    && item.passkeys.iter().all(|passkey| {
+                        text(&passkey.credential_id, 1400)
+                            && text(&passkey.rp_id, 253)
+                            && text(&passkey.user_handle, 100)
+                            && text(&passkey.user_name, 500)
+                            && text(&passkey.user_display_name, 500)
+                            && text(&passkey.private_key, 100)
+                    })
                     && item.history.len() <= 20
                     && item.history.iter().all(|past| text(&past.password, 10_000))
             }

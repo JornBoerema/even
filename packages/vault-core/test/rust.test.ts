@@ -73,6 +73,18 @@ const ITEMS: VaultItem[] = [
     password: "s3cret-påsswörd \"quoted\" \\ end",
     urls: ["https://github.com/login", "github.com"],
     totp: "otpauth://totp/GitHub:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub",
+    passkeys: [
+      {
+        credentialId: "AAECAwQFBgcICQoLDA0ODw",
+        rpId: "github.com",
+        userHandle: "dXNlci0x",
+        userName: "sam@example.nl",
+        userDisplayName: "Sam",
+        // 32 times 7: no one's key.
+        privateKey: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+        createdAt: "2026-12-19T10:00:00.000Z",
+      },
+    ],
     notes: "Line one\nLine two",
     fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
     favorite: true,

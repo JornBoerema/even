@@ -14,6 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::{Zeroize as _, Zeroizing};
 
+use super::detail::passkey_name;
 use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry};
@@ -498,6 +499,60 @@ impl ItemEditor {
         }
     }
 
+    /// Takes a passkey out of the form; it is gone once the form is saved.
+    fn remove_passkey(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let VaultItem::Login(login) = &mut self.start {
+            if index < login.passkeys.len() {
+                login.passkeys.remove(index);
+                cx.notify();
+            }
+        }
+    }
+
+    /// The passkeys of this login: made and used through the browser, so all there is to do is take one out.
+    fn render_passkeys(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let VaultItem::Login(login) = &self.start else {
+            return None;
+        };
+        if login.passkeys.is_empty() {
+            return None;
+        }
+        let rows = login.passkeys.iter().enumerate().map(|(index, passkey)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    ui::field_shell(false)
+                        .px(px(12.))
+                        .text_size(px(14.))
+                        .child(div().truncate().child(passkey_name(passkey).to_string()))
+                        .child(
+                            div()
+                                .flex_none()
+                                .ml(px(8.))
+                                .text_color(theme::muted())
+                                .child(passkey.rp_id.clone()),
+                        ),
+                )
+                .child(
+                    ui::icon_button(("remove-passkey", index), "cancel-01")
+                        .tooltip(ui::tip(t("Remove", "Weghalen")))
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove_passkey(index, cx))),
+                )
+        });
+        Some(
+            ui::vault_field(
+                t("Passkeys", "Passkeys"),
+                div().flex().flex_col().gap(px(6.)).children(rows),
+            )
+            .child(ui::hint(t(
+                "Removing one here doesn't remove it at the site: do that there too.",
+                "Haal je er hier een weg, dan kent de site hem nog: verwijder hem daar ook.",
+            ))),
+        )
+    }
+
     // The generator.
 
     pub(super) fn toggle_generator(&mut self, cx: &mut Context<Self>) {
@@ -744,6 +799,7 @@ impl ItemEditor {
             .into_any_element(),
         );
         fields.push(self.render_totp(window, cx).into_any_element());
+        fields.extend(self.render_passkeys(cx).map(IntoElement::into_any_element));
         fields
     }
 

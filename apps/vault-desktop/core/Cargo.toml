@@ -12,6 +12,9 @@ chacha20poly1305 = "0.11"
 getrandom = "0.4"
 hkdf = "0.13"
 hmac = "0.13"
+# Passkeys: the signature (ES256), and which names a site may take them out for.
+p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+psl = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.11"

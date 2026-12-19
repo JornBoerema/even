@@ -4,7 +4,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use even_vault_core::items::{Kind, VaultItem};
+use even_vault_core::items::{Kind, Passkey, VaultItem};
 use even_vault_core::totp::{parse_totp, totp_code};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -28,6 +28,8 @@ enum Shape {
     Link,
     /// A two-factor secret: shows the code of this moment.
     Totp,
+    /// Whose passkey it is: something to see, nothing to copy.
+    Passkey,
 }
 
 /// One line of an opened item. The key names it for the buttons, which look
@@ -46,6 +48,14 @@ fn line(key: impl Into<String>, label: impl Into<SharedString>, value: &str, sha
         value: Zeroizing::new(value.to_string()),
         shape,
     })
+}
+
+/// Whose passkey it is, as the site called the account.
+pub(super) fn passkey_name(passkey: &Passkey) -> &str {
+    [&passkey.user_name, &passkey.user_display_name, &passkey.rp_id]
+        .into_iter()
+        .find(|name| !name.trim().is_empty())
+        .map_or("", String::as_str)
 }
 
 fn lines(item: &VaultItem) -> Vec<Line> {
@@ -70,6 +80,17 @@ fn lines(item: &VaultItem) -> Vec<Line> {
                 &login.totp,
                 Shape::Totp,
             ));
+            for (index, passkey) in login.passkeys.iter().enumerate() {
+                lines.push(line(
+                    format!("passkey-{index}"),
+                    t(
+                        format!("Passkey for {}", passkey.rp_id),
+                        format!("Passkey voor {}", passkey.rp_id),
+                    ),
+                    passkey_name(passkey),
+                    Shape::Passkey,
+                ));
+            }
             for (index, url) in login.urls.iter().enumerate() {
                 lines.push(line(format!("url-{index}"), t("Website", "Website"), url, Shape::Link));
             }
@@ -266,7 +287,7 @@ impl VaultView {
         let shown = self.revealed.contains(&key);
         let mut actions: Vec<AnyElement> = Vec::new();
         let value: AnyElement = match line.shape {
-            Shape::Plain => div().child(line.value.to_string()).into_any_element(),
+            Shape::Plain | Shape::Passkey => div().child(line.value.to_string()).into_any_element(),
             Shape::Mono => div()
                 .font_family(theme::MONO)
                 .child(line.value.to_string())
@@ -331,7 +352,11 @@ impl VaultView {
                     .into_any_element(),
             );
         }
-        let copies = line.shape != Shape::Totp || code_now(&line.value).is_some();
+        let copies = match line.shape {
+            Shape::Passkey => false,
+            Shape::Totp => code_now(&line.value).is_some(),
+            _ => true,
+        };
         if copies {
             let key = key.clone();
             actions.push(

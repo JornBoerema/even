@@ -25,7 +25,7 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 
 ## De browserextensie
 
-De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browserextensie: dan weet geen browser meer van de app.
+De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels (ook niet die van passkeys) en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browserextensie: dan weet geen browser meer van de app.
 
 Zo loopt een vraag:
 
@@ -57,6 +57,21 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 - Vraagt een pagina om een code, dan biedt de balk "Code invullen" aan voor logins die er een hebben.
 - Heeft de extensie net op verzoek het wachtwoord ingevuld, dan vult ze de code op de volgende stap vanzelf in: één keer, binnen drie minuten, in hetzelfde tabblad en alleen op de site van die login.
 - Een pagina krijgt alleen de code, nooit het geheim.
+
+## Passkeys
+
+De app is zelf de passkey-authenticator; de extensie is alleen de weg erheen. De app maakt de privésleutel, bewaart hem versleuteld in de login en zet er zelf de handtekening mee (`core/src/passkey.rs`, ES256). De extensie en de site krijgen hem nooit: `browser::Entry::new` laat hem weg uit alles wat naar de extensie gaat.
+
+1. Een site vraagt om een passkey (`navigator.credentials`). `apps/extension/src/passkeys.ts` draait in de pagina zelf en geeft die vraag door.
+2. De balk vraagt waar een nieuwe passkey heen moet, of met welke je inlogt. Zonder druk op de knop gebeurt er niets.
+3. De app controleert of de passkey bij het adres van de pagina hoort, zoals de browser dat opgeeft. Een passkey van `example.com` werkt ook op `login.example.com`, maar nooit op een andere site.
+4. Een nieuwe passkey wordt eerst opgeslagen. Pas daarna hoort de site ervan, zodat er geen passkey bestaat die niemand bewaarde.
+
+De browser neemt het over met zijn eigen passkeys als je de balk sluit, als de kluis niets voor de site heeft, als de app niet draait en als de site om een fysieke beveiligingssleutel vraagt.
+
+Vraagt een site om verificatie van de gebruiker, dan meldt de app die altijd als gedaan: de kluis is geopend met het hoofdwachtwoord en je drukte op de knop. De app vraagt het wachtwoord niet opnieuw.
+
+Verwijderen kan bij het bewerken van de login. De extensie kan passkeys niet wijzigen of weghalen.
 
 ## Inloggen en herstellen
 
@@ -173,6 +188,7 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - Automatische updates, notarisatie en een releaseworkflow
 - Windows en Linux (de code is er niet op getest)
 - Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)
+- Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
 - Codevelden in een frame van een andere site invullen
 - Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken
 - Een lijst van gekoppelde apparaten, een ander apparaat uitloggen en een nieuwe geheime sleutel maken
