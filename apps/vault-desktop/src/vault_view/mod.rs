@@ -64,6 +64,8 @@ pub struct VaultView {
     deleting: Option<String>,
     /// Choosing what a new item will be: the place in `KINDS` the keys are at.
     adding: Option<usize>,
+    /// That choice was made or let go: it is drawn a moment longer while it leaves.
+    adding_going: bool,
     /// Holds the keys while that choice is open.
     adding_focus: FocusHandle,
     security: Security,
@@ -118,6 +120,7 @@ impl VaultView {
             revealed: HashSet::new(),
             deleting: None,
             adding: None,
+            adding_going: false,
             adding_focus: cx.focus_handle(),
             security,
             sheet: None,
@@ -370,12 +373,41 @@ impl VaultView {
             return;
         }
         self.adding = Some(0);
+        self.adding_going = false;
         self.adding_focus.focus(window, cx);
         cx.notify();
     }
 
+    /// Lets the choice of what to add go: it fades, then it is gone.
+    fn close_adding(&mut self, cx: &mut Context<Self>) {
+        if self.adding.is_none() || self.adding_going {
+            return;
+        }
+        self.adding_going = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(ui::DIALOG_OUT).await;
+            let _ = this.update(cx, |this, cx| {
+                // Asked for again meanwhile: it stays.
+                if this.adding_going {
+                    this.adding = None;
+                    this.adding_going = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Takes a kind from the choice.
+    fn pick_new(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.adding_going {
+            self.new_item(kind, window, cx);
+        }
+    }
+
     pub fn new_item(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
-        self.adding = None;
+        self.close_adding(cx);
         if self.sheet.is_some() {
             return;
         }
@@ -979,12 +1011,12 @@ impl VaultView {
                         ),
                 )
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    if *hovered && this.adding.is_some() && this.adding != Some(place) {
+                    if *hovered && !this.adding_going && this.adding.is_some() && this.adding != Some(place) {
                         this.adding = Some(place);
                         cx.notify();
                     }
                 }))
-                .on_click(cx.listener(move |this, _, window, cx| this.new_item(kind, window, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.pick_new(kind, window, cx)))
         });
         let width = (window.viewport_size().width - px(32.)).min(px(600.));
         let panel = ui::dialog_panel("add-panel", window)
@@ -992,13 +1024,15 @@ impl VaultView {
             .gap(px(22.))
             .track_focus(&self.adding_focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                let Some(at) = this.adding else { return };
+                let Some(at) = this.adding.filter(|_| !this.adding_going) else {
+                    return;
+                };
                 match event.keystroke.key.as_str() {
                     "right" | "down" | "tab" if !event.keystroke.modifiers.shift => {
                         this.adding = Some((at + 1) % KINDS.len());
                     }
                     "left" | "up" | "tab" => this.adding = Some((at + KINDS.len() - 1) % KINDS.len()),
-                    "enter" | "space" => this.new_item(KINDS[at], window, cx),
+                    "enter" | "space" => this.pick_new(KINDS[at], window, cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -1014,16 +1048,13 @@ impl VaultView {
             )
             .child(div().flex().gap(px(10.)).children(tiles))
             .child(div().absolute().top(px(12.)).right(px(12.)).child(
-                ui::icon_button("add-close", "cancel-01").on_click(cx.listener(|this, _, _, cx| {
-                    this.adding = None;
-                    cx.notify();
-                })),
+                ui::icon_button("add-close", "cancel-01").on_click(cx.listener(|this, _, _, cx| this.close_adding(cx))),
             ));
         // A click beside the choice lets it go.
-        Some(ui::modal("add", panel).on_click(cx.listener(|this, _, _, cx| {
-            this.adding = None;
-            cx.notify();
-        })))
+        Some(
+            ui::modal_moving("add", panel, self.adding_going)
+                .on_click(cx.listener(|this, _, _, cx| this.close_adding(cx))),
+        )
     }
 
     fn render_delete(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -1060,8 +1091,12 @@ impl VaultView {
 
     /// Escape closes the dialog that is open. Answers whether there was one.
     fn close_dialog(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.deleting.take().is_some() || self.adding.take().is_some() {
+        if self.deleting.take().is_some() {
             cx.notify();
+            return true;
+        }
+        if self.adding.is_some() {
+            self.close_adding(cx);
             return true;
         }
         if self.security.has_dialog() {

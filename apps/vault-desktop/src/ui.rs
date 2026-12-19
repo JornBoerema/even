@@ -699,8 +699,60 @@ pub fn strength(score: u8, label: impl Into<SharedString>) -> Div {
         .child(label.into())
 }
 
-/// Something laid over the whole window with the dimmed ground behind it: a dialog.
+/// How long a dialog takes to come and to go.
+pub const DIALOG_IN: std::time::Duration = std::time::Duration::from_millis(240);
+pub const DIALOG_OUT: std::time::Duration = std::time::Duration::from_millis(160);
+
+/// Nothing moves in a window that is only there to be looked at
+/// (scripts/shot.sh): behind the others it draws no frames, so a picture
+/// would catch a dialog halfway.
+pub fn still() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("EVEN_BACKGROUND").is_some()
+}
+
+/// The web's dialog overlay with its panel in the middle. The dark behind it
+/// fades in and the panel comes up a little as it does.
 pub fn modal(id: impl Into<ElementId>, panel: impl IntoElement) -> Stateful<Div> {
+    modal_moving(id, panel, false)
+}
+
+/// As [`modal`]; `going` draws it leaving instead: keep it on screen for
+/// [`DIALOG_OUT`] after it is closed, then take it away.
+pub fn modal_moving(id: impl Into<ElementId>, panel: impl IntoElement, going: bool) -> Stateful<Div> {
+    let dark = div()
+        .absolute()
+        .inset_0()
+        .bg(rgba(if theme::is_dark() { 0x00000080 } else { 0x0000001a }));
+    let holder = div().relative().child(panel);
+    let (dark, holder) = if still() {
+        (dark.into_any_element(), holder.into_any_element())
+    } else if going {
+        (
+            dark.with_animation("dark-out", Animation::new(DIALOG_OUT), |el, delta| {
+                el.opacity(1. - delta)
+            })
+            .into_any_element(),
+            holder
+                .with_animation(
+                    "panel-out",
+                    Animation::new(DIALOG_OUT).with_easing(quadratic),
+                    |el, delta| el.opacity(1. - delta).top(px(delta * 12.)),
+                )
+                .into_any_element(),
+        )
+    } else {
+        (
+            dark.with_animation("dark-in", Animation::new(DIALOG_IN), |el, delta| el.opacity(delta))
+                .into_any_element(),
+            holder
+                .with_animation(
+                    "panel-in",
+                    Animation::new(DIALOG_IN).with_easing(ease_out_quint()),
+                    |el, delta| el.opacity(delta.min(1.)).top(px((1. - delta) * 18.)),
+                )
+                .into_any_element(),
+        )
+    };
     div()
         .id(id)
         .occlude()
@@ -709,6 +761,6 @@ pub fn modal(id: impl Into<ElementId>, panel: impl IntoElement) -> Stateful<Div>
         .flex()
         .items_center()
         .justify_center()
-        .bg(rgba(if theme::is_dark() { 0x00000080 } else { 0x0000001a }))
-        .child(panel)
+        .child(dark)
+        .child(holder)
 }
