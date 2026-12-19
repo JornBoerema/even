@@ -6,7 +6,8 @@ import type { FillAnswer, Message, PillItem, PillOffer } from "@/background"
  * content.ts: the site around it can't read it or press its button. It shows which
  * login fits (never the password) and asks the background to fill it in. After
  * signing in with a login the vault doesn't have, it offers to save that one. For
- * a locked vault it only offers to unlock.
+ * a locked vault it only offers to unlock. On a page that asks for a two-factor
+ * code it offers that, for the logins that have one.
  */
 
 const nl = navigator.language.toLowerCase().startsWith("nl")
@@ -17,6 +18,9 @@ const t = nl
       choose: "Andere login kiezen",
       untitled: "Naamloos",
       noFields: "Geen inlogvelden gevonden",
+      code: "Tweestapscode",
+      fillCode: "Code invullen",
+      noCodeField: "Geen codeveld gevonden",
       failed: "Invullen is niet gelukt",
       codeCopied: "Tweestapscode gekopieerd",
       saveTitle: "Login bewaren?",
@@ -35,6 +39,9 @@ const t = nl
       choose: "Choose another login",
       untitled: "Untitled",
       noFields: "No sign-in fields found",
+      code: "Two-factor code",
+      fillCode: "Fill in code",
+      noCodeField: "No field for the code found",
       failed: "Couldn't fill in",
       codeCopied: "Two-factor code copied",
       saveTitle: "Save this login?",
@@ -50,8 +57,11 @@ const t = nl
 
 const send = <T>(message: Message) => chrome.runtime.sendMessage(message) as Promise<T | undefined>
 const root = document.getElementById("root")!
+/** Said by content.ts in the frame's address: whether the computer is dark, and whether the page asks for a code. */
+const about = location.hash.slice(1).split(",")
+const forCode = about.includes("code")
 document.documentElement.lang = nl ? "nl" : "en"
-document.documentElement.classList.toggle("dark", location.hash === "#dark")
+document.documentElement.classList.toggle("dark", about.includes("dark"))
 
 const ICONS = {
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -101,7 +111,7 @@ async function signIn() {
   render()
   const answer = await send<FillAnswer>({ type: "fill", itemId: item.id, submit: true }).catch(() => undefined)
   busy = false
-  if (answer?.ok && !("refused" in answer.result) && (answer.result.username || answer.result.password)) {
+  if (answer?.ok && !("refused" in answer.result) && (answer.result.username || answer.result.password || answer.result.code)) {
     done = true
     note = answer.codeCopied ? t.codeCopied : ""
     render()
@@ -109,7 +119,7 @@ async function signIn() {
   }
   // The vault locked in the meantime: nothing to offer any more.
   if (answer && !answer.ok && answer.reason === "locked") return close(false)
-  note = answer?.ok ? t.noFields : t.failed
+  note = answer?.ok ? (forCode ? t.noCodeField : t.noFields) : t.failed
   render()
   setTimeout(() => {
     note = ""
@@ -208,7 +218,7 @@ function render() {
     })
   }
   const text = el("span", "text")
-  text.append(el("span", "title", item.title || t.untitled), el("span", note ? "sub is-note" : "sub", note || item.username))
+  text.append(el("span", "title", item.title || t.untitled), el("span", note ? "sub is-note" : "sub", note || (forCode ? [t.code, item.username].filter(Boolean).join(" · ") : item.username)))
   who.append(avatar(item), text)
   if (several) {
     const chevron = el("span", "chevron")
@@ -220,7 +230,7 @@ function render() {
   go.type = "button"
   go.disabled = busy || done
   if (done) go.innerHTML = ICONS.check
-  else go.textContent = t.signIn
+  else go.textContent = forCode ? t.fillCode : t.signIn
   go.addEventListener("click", () => void signIn())
 
   bar.append(who, go, closeButton(() => close(true)))
@@ -251,7 +261,7 @@ function render() {
 new ResizeObserver(() => void send({ type: "pill-resize", height: Math.ceil(root.getBoundingClientRect().height) })).observe(root)
 document.addEventListener("keydown", (event) => event.key === "Escape" && close(true))
 
-const answer = await send<{ items: PillItem[]; offer: PillOffer | null; locked: boolean }>({ type: "pill-items" }).catch(() => undefined)
+const answer = await send<{ items: PillItem[]; offer: PillOffer | null; locked: boolean }>({ type: "pill-items", code: forCode }).catch(() => undefined)
 items = answer?.items ?? []
 offer = answer?.offer ?? null
 locked = answer?.locked === true

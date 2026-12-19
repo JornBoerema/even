@@ -6,8 +6,8 @@
 
 use even_vault_core::generator::{generate_password, GeneratorOptions};
 use even_vault_core::items::{Kind, PastPassword, VaultItem};
-use even_vault_core::totp::parse_totp;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use even_vault_core::totp::{parse_totp, totp_about};
+use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::*;
@@ -17,7 +17,7 @@ use zeroize::{Zeroize as _, Zeroizing};
 use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry};
-use crate::{prefs, theme};
+use crate::{prefs, qr, theme};
 
 /// As many web addresses as a login holds.
 const MAX_URLS: usize = 10;
@@ -42,6 +42,10 @@ pub struct ItemEditor {
     password: Entity<InputState>,
     urls: Vec<Entity<InputState>>,
     totp: Entity<InputState>,
+    /// A QR code is being looked for.
+    scanning: bool,
+    /// What came of the last look: whom the code is for, or why there is none.
+    scanned: Option<Result<SharedString, SharedString>>,
     holder: Entity<InputState>,
     number: Entity<InputState>,
     expiry: Entity<InputState>,
@@ -100,6 +104,13 @@ fn store_options(options: &GeneratorOptions) {
     ];
     let flags: Vec<&str> = flags.iter().map(|on| if *on { "1" } else { "0" }).collect();
     prefs::set(GENERATOR_PREF, &format!("{},{}", options.length, flags.join(",")));
+}
+
+fn not_a_picture() -> &'static str {
+    t(
+        "This isn't a picture Even can read.",
+        "Dit is geen afbeelding die Even kan lezen.",
+    )
 }
 
 fn text(input: &Entity<InputState>, cx: &App) -> String {
@@ -178,6 +189,8 @@ impl ItemEditor {
             password,
             urls,
             totp,
+            scanning: false,
+            scanned: None,
             holder,
             number,
             expiry,
@@ -196,6 +209,191 @@ impl ItemEditor {
         self.busy = false;
         self.error = Some(message.into());
         cx.notify();
+    }
+
+    /// Looks for a QR code in the background, and puts what it holds in the form.
+    /// `None` from `look`: there was nothing to look at, and `unseen` says so.
+    fn scan(
+        &mut self,
+        look: impl FnOnce() -> Option<qr::Found> + Send + 'static,
+        unseen: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.scanning {
+            return;
+        }
+        self.scanning = true;
+        self.scanned = None;
+        cx.notify();
+        let task = cx.background_executor().spawn(async move { look() });
+        cx.spawn_in(window, async move |this, cx| {
+            let found = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.scanning = false;
+                this.scanned = Some(match found {
+                    Some(qr::Found::Code(code)) => this.take_code(&code, window, cx),
+                    Some(qr::Found::Export) => Err(t(
+                        "This is an export from Google Authenticator. Scan the QR code the site itself shows.",
+                        "Dit is een export uit Google Authenticator. Scan de QR-code die de site zelf toont.",
+                    )
+                    .into()),
+                    Some(qr::Found::Other) => Err(t(
+                        "This QR code isn't for two-factor. Have the site show the one for an authenticator app.",
+                        "Deze QR-code is niet voor tweestapsverificatie. Laat de site die voor een authenticator-app tonen.",
+                    )
+                    .into()),
+                    Some(qr::Found::Nothing) => Err(t(
+                        "No QR code found. Make sure all of it is in view, and try again.",
+                        "Geen QR-code gevonden. Zorg dat hij helemaal in beeld staat en probeer het opnieuw.",
+                    )
+                    .into()),
+                    None => Err(unseen.into()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The code that was read, into the form; nothing is saved yet. A new login
+    /// also gets the names that came with it, where the person left them empty.
+    fn take_code(
+        &mut self,
+        code: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<SharedString, SharedString> {
+        if parse_totp(code).is_none() {
+            return Err(t(
+                "This kind of two-factor code isn't supported.",
+                "Dit soort tweestapscode wordt niet ondersteund.",
+            )
+            .into());
+        }
+        self.totp
+            .update(cx, |input, cx| input.set_value(code.to_string(), window, cx));
+        let (issuer, account) = totp_about(code);
+        if self.entry.is_none() {
+            for (input, value) in [(&self.title, &issuer), (&self.username, &account)] {
+                if !value.is_empty() && text(input, cx).trim().is_empty() {
+                    input.update(cx, |input, cx| input.set_value(value.clone(), window, cx));
+                }
+            }
+        }
+        let whom: Vec<String> = [issuer, account].into_iter().filter(|name| !name.is_empty()).collect();
+        Ok(if whom.is_empty() {
+            t("QR code read.", "QR-code gelezen.").into()
+        } else {
+            t(
+                format!("QR code read: {}.", whom.join(" · ")),
+                format!("QR-code gelezen: {}.", whom.join(" · ")),
+            )
+            .into()
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    fn scan_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !qr::screen::allowed() {
+            self.scanned = Some(Err(t(
+                "macOS doesn't let Even inloggen see the screen yet. Switch it on in System Settings, under Privacy & Security, Screen Recording, and start the app again. Or press ⌃⇧⌘4, select the QR code and paste it here.",
+                "macOS laat Even inloggen het scherm nog niet zien. Zet dat aan in Systeeminstellingen, onder Privacy en beveiliging, Schermopname, en start de app opnieuw. Of druk op ⌃⇧⌘4, selecteer de QR-code en plak hem hier.",
+            )
+            .into()));
+            return cx.notify();
+        }
+        let own = qr::screen::own_window();
+        let unseen = t(
+            "The screen couldn't be read. Press ⌃⇧⌘4, select the QR code and paste it here.",
+            "Het scherm kon niet worden gelezen. Druk op ⌃⇧⌘4, selecteer de QR-code en plak hem hier.",
+        );
+        self.scan(move || qr::screen::find(own), unseen, window, cx);
+    }
+
+    fn scan_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = chosen.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.scan(move || qr::read_file(&path), not_a_picture(), window, cx)
+            });
+        })
+        .detach();
+    }
+
+    /// A picture pasted in the field for the secret is read; text goes in as ever.
+    fn paste(&mut self, item: &ClipboardItem, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::Image(picture) => {
+                    let bytes = Zeroizing::new(picture.bytes.clone());
+                    self.scan(move || qr::read_bytes(&bytes), not_a_picture(), window, cx);
+                    return true;
+                }
+                ClipboardEntry::ExternalPaths(paths) => {
+                    let Some(path) = paths.0.first().cloned() else { continue };
+                    self.scan(move || qr::read_file(&path), not_a_picture(), window, cx);
+                    return true;
+                }
+                ClipboardEntry::String(_) => return false,
+            }
+        }
+        false
+    }
+
+    /// The field for the two-factor secret, and the ways to fill it from a QR code.
+    fn render_totp(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let focused = self.totp.read(cx).focus_handle(cx).is_focused(window);
+        let view = cx.entity().downgrade();
+        let field =
+            ui::field_shell(focused)
+                .font_family(theme::MONO)
+                .child(
+                    Input::new(&self.totp)
+                        .appearance(false)
+                        .on_paste(move |item, window, cx| {
+                            view.update(cx, |this, cx| this.paste(item, window, cx))
+                                .unwrap_or(false)
+                        }),
+                );
+        let note = match &self.scanned {
+            _ if self.totp_wrong(cx) => ui::error(t("This isn't a two-factor secret.", "Dit is geen tweestapsgeheim.")),
+            Some(Err(why)) => ui::error(why.clone()),
+            Some(Ok(whom)) if !text(&self.totp, cx).is_empty() => ui::hint(whom.clone()),
+            _ => ui::hint(t(
+                "Scan the QR code the site shows when you turn on two-factor, or paste a picture of it or its secret key here.",
+                "Scan de QR-code die de site toont als je tweestapsverificatie aanzet, of plak hier een afbeelding ervan of de geheime sleutel.",
+            )),
+        };
+        let mut ways = div().flex().items_center().gap(px(6.)).ml(px(-6.));
+        #[cfg(target_os = "macos")]
+        {
+            ways = ways.child(
+                ui::link(
+                    "scan-screen",
+                    Some("qr-code"),
+                    t("Scan QR code on screen", "QR-code op scherm scannen"),
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.scan_screen(window, cx))),
+            );
+        }
+        ways = ways.child(
+            ui::link("scan-file", Some("image-01"), t("Choose picture", "Afbeelding kiezen"))
+                .on_click(cx.listener(|this, _, window, cx| this.scan_file(window, cx))),
+        );
+        if self.scanning {
+            ways = ways.child(ui::spinner());
+        }
+        ui::vault_field(t("Two-factor secret", "Tweestapsgeheim"), field)
+            .child(note)
+            .child(ways)
     }
 
     fn totp_wrong(&self, cx: &App) -> bool {
@@ -545,21 +743,7 @@ impl ItemEditor {
             )
             .into_any_element(),
         );
-        fields.push(
-            ui::vault_field(
-                t("Two-factor secret", "Tweestapsgeheim"),
-                ui::mono_field(&self.totp, window, cx),
-            )
-            .child(if self.totp_wrong(cx) {
-                ui::error(t("This isn't a two-factor secret.", "Dit is geen tweestapsgeheim."))
-            } else {
-                ui::hint(t(
-                    "The secret key or otpauth:// address the site shows when you turn on two-factor.",
-                    "De geheime sleutel of het otpauth://-adres dat de site toont als je tweestapsverificatie aanzet.",
-                ))
-            })
-            .into_any_element(),
-        );
+        fields.push(self.render_totp(window, cx).into_any_element());
         fields
     }
 

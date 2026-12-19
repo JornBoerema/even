@@ -25,7 +25,7 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 
 ## De browserextensie
 
-De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browser: dan weet geen browser meer van de app.
+De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browserextensie: dan weet geen browser meer van de app.
 
 Zo loopt een vraag:
 
@@ -39,6 +39,24 @@ Wat de kluis verlaat is verzegeld. Extensie en app spreken per gesprek een sleut
 De items lezen telt niet als gebruik van de kluis; de extensie gebruiken en iets opslaan wel. Zo houdt een open browser de kluis niet eeuwig open.
 
 De ontwikkelversie en de uitgebrachte app melden zich onder dezelfde naam aan: de browser praat met de versie die het laatst is gestart. `scripts/link-check.sh` controleert de hele weg met de echte app en de demokluis, op een eigen socket.
+
+## Tweestapscodes
+
+Een login bewaart het geheim achter een tijdcode (TOTP) als elk ander veld, versleuteld. App en extensie rekenen de code er zelf uit.
+
+| Waar | Zo komt het geheim erin |
+| --- | --- |
+| Extensie | "QR-code voor tweestaps scannen" leest de QR-code van de pagina in beeld (`apps/extension/src/lib/qr.ts`) |
+| App | Bij het bewerken van een login: de QR-code op het scherm scannen (macOS), een afbeelding kiezen of een afbeelding in het veld plakken (`src/qr.rs`) |
+| Beide | De geheime sleutel of het `otpauth://`-adres plakken |
+
+De QR-code bevat het geheim zelf. Een schermbeeld blijft daarom in het geheugen en wordt na het lezen weggegooid; schrijf het nooit naar schijf. De app ziet ook wat achter haar eigen venster staat. macOS vraagt daarvoor toestemming voor schermopname.
+
+De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of in een rij vakjes:
+
+- Vraagt een pagina om een code, dan biedt de balk "Code invullen" aan voor logins die er een hebben.
+- Heeft de extensie net op verzoek het wachtwoord ingevuld, dan vult ze de code op de volgende stap vanzelf in: één keer, binnen drie minuten, in hetzelfde tabblad en alleen op de site van die login.
+- Een pagina krijgt alleen de code, nooit het geheim.
 
 ## Inloggen en herstellen
 
@@ -89,6 +107,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/gate.rs` | Inloggen, ontgrendelen, kluis instellen, verhuizen, herstellen en het noodblad |
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
+| `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
 | `src/vault_view/` | Zijbalk, lijst, item, bewerken, generator en instellingen |
 | `src/auth.rs`, `src/api.rs` | Inloggen bij Even via de browser en de HTTP-client |
 | `src/fake_api.rs`, `src/real_api.rs` | Tests tegen een nep-API en tegen de echte API (`scripts/api-test.sh`) |
@@ -153,6 +172,8 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - De extensie uit de Chrome Web Store: die krijgt een eigen id, dat in `EXTENSION_IDS` (`src/browser.rs`) moet staan
 - Automatische updates, notarisatie en een releaseworkflow
 - Windows en Linux (de code is er niet op getest)
+- Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)
+- Codevelden in een frame van een andere site invullen
 - Het noodblad printen, items importeren en eigen velden of wachtwoordgeschiedenis bewerken
 - Een lijst van gekoppelde apparaten, een ander apparaat uitloggen en een nieuwe geheime sleutel maken
 - Een gewijzigd e-mailadres van het Even-account volgen op een gekoppeld apparaat

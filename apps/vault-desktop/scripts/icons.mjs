@@ -32,6 +32,8 @@ const ICONS = [
   "PaintBoardIcon",
   "PencilEdit02Icon",
   "PuzzleIcon",
+  "QrCodeIcon",
+  "Image01Icon",
   "RefreshIcon",
   "Search01Icon",
   "SecurityCheckIcon",

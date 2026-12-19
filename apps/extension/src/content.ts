@@ -1,5 +1,5 @@
 import type { FillRequestAnswer } from "./background"
-import { fillLogin } from "./lib/fill"
+import { codeFields, fillLogin, wanted } from "./lib/fill"
 
 /**
  * The one script Even runs inside web pages. It looks for sign-in fields; when the
@@ -9,7 +9,8 @@ import { fillLogin } from "./lib/fill"
  * It knows nothing from the vault. The bar is a page of the extension in a frame
  * (pill.html), which the site can neither read nor press. Only when its button is
  * pressed does the background hand this script the one login for this very site,
- * to type into the fields.
+ * to type into the fields. A two-factor code asked for right after that is part of
+ * the same sign-in and comes without a second press; the secret behind it never does.
  *
  * It also tells the background what you signed in with here, so Even can offer to
  * save a login it doesn't have yet. That is what you typed into this page; nothing
@@ -22,7 +23,7 @@ import { fillLogin } from "./lib/fill"
 
   let host: HTMLElement | null = null
   let frame: HTMLIFrameElement | null = null
-  /** Which bar is up: the site's logins, an offer to save one, or a locked vault's offer to open. */
+  /** Which bar is up: the site's logins, their two-factor codes, an offer to save one, or a locked vault's offer to open. */
   let mode: string | null = null
   /** The bar you closed on this page; the other kind may still come. */
   let dismissed: string | null = null
@@ -34,8 +35,10 @@ import { fillLogin } from "./lib/fill"
     const box = input.getBoundingClientRect()
     return !input.disabled && box.width > 8 && box.height > 8 && getComputedStyle(input).visibility !== "hidden"
   }
-  const hasFields = () =>
-    Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"], input[autocomplete~="username"]')).some(visible)
+  const hasFields = (code: HTMLInputElement[]) =>
+    Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"], input[autocomplete~="username"]')).some(
+      (input) => visible(input) && !code.includes(input)
+    )
 
   function unmount() {
     host?.remove()
@@ -43,7 +46,7 @@ import { fillLogin } from "./lib/fill"
     mode = null
   }
 
-  function mount() {
+  function mount(show: string) {
     host = document.createElement("even-bar")
     host.style.cssText = "display: block !important; position: fixed !important; top: 0 !important; left: 0 !important; z-index: 2147483647 !important;"
     // Closed, so the page's own scripts and styles don't reach in.
@@ -51,7 +54,8 @@ import { fillLogin } from "./lib/fill"
     frame = document.createElement("iframe")
     frame.title = "Even"
     // The bar is dark when the computer is; only out here can that be asked (see pill.css).
-    frame.src = chrome.runtime.getURL("pill.html") + (matchMedia("(prefers-color-scheme: dark)").matches ? "#dark" : "")
+    const about = [matchMedia("(prefers-color-scheme: dark)").matches && "dark", show === "code" && "code"].filter(Boolean)
+    frame.src = `${chrome.runtime.getURL("pill.html")}#${about.join(",")}`
     // color-scheme matches the frame's own page, or the browser would paint it a solid backdrop.
     frame.style.cssText =
       "position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: min(440px, 100vw); height: 0; border: 0; margin: 0; padding: 0; background: transparent; color-scheme: light; z-index: 2147483647;"
@@ -62,18 +66,20 @@ import { fillLogin } from "./lib/fill"
   /** Shows or takes away the bar, by asking the background whether this site has a login. */
   async function check(always: boolean) {
     if (asking) return
-    const fields = hasFields()
-    const now = `${location.href} ${fields}`
+    const codes = codeFields()
+    const code = codes.length > 0
+    const fields = hasFields(codes)
+    const now = `${location.href} ${fields} ${code}`
     if (!always && now === asked) return
     asked = now
     asking = true
     try {
-      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields })) as { show?: string | null } | undefined
+      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields, code })) as { show?: string | null } | undefined
       const show = answer?.show ?? null
       if (show === mode) return
       unmount()
       if (show && show !== dismissed) {
-        mount()
+        mount(show)
         mode = show
       }
     } catch {
@@ -93,11 +99,16 @@ import { fillLogin } from "./lib/fill"
       unmount()
     }
     if (message.type === "even-fill") {
-      chrome.runtime.sendMessage({ type: "fill-request" }).then(
-        (answer: FillRequestAnswer | undefined) =>
-          respond(!answer || "failed" in answer ? (answer ?? { failed: "locked" }) : fillLogin(answer.host, answer.username, answer.password, answer.submit)),
-        () => respond({ failed: "locked" })
-      )
+      chrome.runtime
+        .sendMessage({ type: "fill-request", ...wanted() })
+        .then(async (answer: FillRequestAnswer | undefined) => {
+          if (!answer || "failed" in answer) return respond(answer ?? { failed: "locked" })
+          const result = await fillLogin(answer)
+          respond(result)
+          // Still asked for a little later: the code was refused, so the bar offers the next one.
+          if (answer.submit && "code" in result && result.code) window.setTimeout(() => codeFields().length && void check(true), 5000)
+        })
+        .catch(() => respond({ failed: "locked" }))
       return true
     }
   })
@@ -107,7 +118,9 @@ import { fillLogin } from "./lib/fill"
 
   /** You are signing in: tell the background what with, in case the vault doesn't have it. */
   function capture() {
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input")).filter(visible)
+    // A two-factor code is no password, also where its field hides what you type.
+    const codes = codeFields()
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input")).filter((input) => visible(input) && !codes.includes(input))
     const passwords = inputs.filter((input) => input.type === "password" && input.value)
     // One password: signing in. Twice the same: choosing one. Three: old, new, new again. Anything else is unclear.
     let field = passwords[0]

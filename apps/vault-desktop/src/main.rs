@@ -14,6 +14,7 @@ mod gate;
 mod i18n;
 mod link;
 mod prefs;
+mod qr;
 #[cfg(test)]
 mod real_api;
 mod shell;

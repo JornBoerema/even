@@ -109,6 +109,27 @@ pub fn parse_totp(value: &str) -> Option<TotpConfig> {
     })
 }
 
+/// Whom an otpauth:// address says it is for: the site, and the name there.
+/// Empty when it doesn't say.
+pub fn totp_about(value: &str) -> (String, String) {
+    let Ok(url) = url::Url::parse(value.trim()) else {
+        return Default::default();
+    };
+    let label = url.path().trim_start_matches('/').replace('+', "%2B");
+    // A query's decoder, for the percent signs of a path.
+    let label = url::form_urlencoded::parse(label.as_bytes())
+        .next()
+        .map(|(label, _)| label.into_owned())
+        .unwrap_or_default();
+    let (before, account) = label.split_once(':').unwrap_or(("", &label));
+    let issuer = url
+        .query_pairs()
+        .find(|(key, value)| key == "issuer" && !value.is_empty())
+        .map(|(_, value)| value.into_owned())
+        .unwrap_or_else(|| before.to_string());
+    (issuer.trim().to_string(), account.trim().to_string())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TotpCode {
     pub code: String,
@@ -167,6 +188,21 @@ mod tests {
             "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA";
         let other = parse_totp(&format!("otpauth://totp/x?secret={sha512}&digits=8&algorithm=sha512")).unwrap();
         assert_eq!(totp_code(&other, 59_000).code, "90693936");
+    }
+
+    #[test]
+    fn says_whom_an_address_is_for() {
+        let about = |value: &str| {
+            let (issuer, account) = totp_about(value);
+            format!("{issuer}|{account}")
+        };
+        assert_eq!(about("otpauth://totp/GitHub:sam?secret=A&issuer=GitHub"), "GitHub|sam");
+        assert_eq!(
+            about("otpauth://totp/Example%20BV%3A%20sam%40example.nl?secret=A"),
+            "Example BV|sam@example.nl"
+        );
+        assert_eq!(about("otpauth://totp/sam+a%26b%3Dc?secret=A"), "|sam+a&b=c");
+        assert_eq!(about("GEZDGNBV"), "|");
     }
 
     #[test]

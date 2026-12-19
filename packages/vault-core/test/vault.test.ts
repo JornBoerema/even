@@ -17,7 +17,7 @@ import {
 } from "../src/keys"
 import { formatRecoveryKey, newRecoverySecret, parseRecoveryKey } from "../src/recovery"
 import { open, seal, SealError } from "../src/seal"
-import { parseTotp, totpCode } from "../src/totp"
+import { parseTotp, totpAbout, totpCode } from "../src/totp"
 import { generatePassphrase, passphraseBits } from "../src/passphrase"
 import { WORDS } from "../src/wordlist"
 import { hostOf, matchHost, matchLogin, safeToFill } from "../src/match"
@@ -260,6 +260,13 @@ describe("passphrase", () => {
 })
 
 describe("totp", () => {
+  it("says whom an address is for", () => {
+    expect(totpAbout("otpauth://totp/GitHub:sam?secret=A&issuer=GitHub")).toEqual({ issuer: "GitHub", account: "sam" })
+    expect(totpAbout("otpauth://totp/Example%20BV%3A%20sam%40example.nl?secret=A")).toEqual({ issuer: "Example BV", account: "sam@example.nl" })
+    expect(totpAbout("otpauth://totp/sam?secret=A")).toEqual({ issuer: "", account: "sam" })
+    expect(totpAbout("GEZDGNBV")).toEqual({ issuer: "", account: "" })
+  })
+
   // RFC 6238, appendix B.
   const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 

@@ -503,3 +503,39 @@ section > ul > .ext-row {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* Two-factor codes: a quiet button under a login, and the choice of a login. */
+.ext-add.is-quiet {
+  margin-top: 6px;
+  padding: 10px 13px;
+}
+.ext-choose {
+  padding: 4px;
+  border: 0;
+  border-radius: 15px;
+  background: color-mix(in oklch, var(--foreground) 4.5%, transparent);
+}
+.ext-choose legend {
+  float: left;
+  width: 100%;
+  padding: 6px 9px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ext-choose label {
+  clear: both;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 8px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.ext-choose label:hover,
+.ext-choose label:has(:checked) {
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+}
+.ext-choose input {
+  accent-color: var(--mark);
+}

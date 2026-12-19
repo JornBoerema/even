@@ -9,6 +9,7 @@ import {
   Login03Icon,
   MagicWand01Icon,
   Note01Icon,
+  QrCodeIcon,
   Search01Icon,
   Settings01Icon,
   SquareLock02Icon,
@@ -24,9 +25,10 @@ import { cn } from "@even/ui/lib/utils"
 import { generatePassword } from "@even/vault-core/generator"
 import type { VaultItem } from "@even/vault-core/items"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
-import { parseTotp, totpCode } from "@even/vault-core/totp"
+import { parseTotp, totpAbout, totpCode } from "@even/vault-core/totp"
 import type { FillAnswer, Message } from "@/background"
-import { add, lock, refresh, SaveError, showApp, status, touch, type Closed, type Entry, type VaultStatus } from "@/lib/vault"
+import { scanTab } from "@/lib/qr"
+import { add, change, lock, refresh, SaveError, showApp, status, touch, type Closed, type Entry, type VaultStatus } from "@/lib/vault"
 import { useI18n } from "./i18n"
 
 const send = (message: Message) => chrome.runtime.sendMessage(message)
@@ -194,6 +196,8 @@ function Vault({
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [settings, setSettings] = useState(false)
+  /** Adding a two-factor code: to this login, or to one still to be chosen. */
+  const [twoFactor, setTwoFactor] = useState<{ id: string | null } | null>(null)
   const [notice, setNotice] = useState("")
 
   // Any use of the popup counts as using the vault.
@@ -228,7 +232,7 @@ function Vault({
       return setNotice(answer.reason === "other-site" ? t.item.moved : answer.reason === "not-secure" ? t.item.notSecure : t.item.cantReach)
     const result = answer.result
     if ("refused" in result) return setNotice(result.refused === "moved" ? t.item.moved : t.item.cantReach)
-    if (!result.username && !result.password) return setNotice(t.item.noFields)
+    if (!result.username && !result.password && !result.code) return setNotice(t.item.noFields)
     if (answer.codeCopied) {
       setNotice(t.item.codeCopied)
       return void setTimeout(() => window.close(), 1400)
@@ -237,6 +241,22 @@ function Vault({
   }
 
   if (settings) return <Settings email={email} onBack={() => setSettings(false)} />
+  if (twoFactor) {
+    const logins = twoFactor.id ? entries.filter((entry) => entry.id === twoFactor.id) : here
+    return (
+      <TwoFactor
+        logins={logins}
+        onBack={() => setTwoFactor(null)}
+        onSaved={(next, id) => {
+          onEntries(next)
+          setTwoFactor(null)
+          setOpenId(id)
+          const saved = next.find((entry) => entry.id === id)
+          setNotice(saved && fitOf(saved) ? t.twoFactor.saved : t.twoFactor.savedElsewhere)
+        }}
+      />
+    )
+  }
   if (adding && page)
     return (
       <AddLogin
@@ -260,6 +280,10 @@ function Vault({
         }}
         onFill={() => void fill(current)}
         onNotice={setNotice}
+        onTwoFactor={() => {
+          setNotice("")
+          setTwoFactor({ id: current.id })
+        }}
       />
     )
 
@@ -316,6 +340,14 @@ function Vault({
                 </span>
                 {here.length ? t.list.add : t.list.addFirst}
               </button>
+              {here.length > 0 && (
+                <button type="button" className="ext-add" onClick={() => setTwoFactor({ id: null })}>
+                  <span aria-hidden="true">
+                    <HugeiconsIcon icon={QrCodeIcon} strokeWidth={2} />
+                  </span>
+                  {t.twoFactor.scan}
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -449,7 +481,8 @@ function Line({ label, value, secret, onCopied }: { label: string; value: string
   )
 }
 
-function TotpLine({ secret, onCopied }: { secret: string; onCopied: (what: string) => void }) {
+/** The code as it is now. Without `onCopied` it is only shown. */
+function TotpLine({ secret, onCopied }: { secret: string; onCopied?: (what: string) => void }) {
   const { t } = useI18n()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -471,9 +504,11 @@ function TotpLine({ secret, onCopied }: { secret: string; onCopied: (what: strin
       <span className={cn("ext-totp-left", secondsLeft <= 5 && "is-ending")} aria-hidden="true">
         {secondsLeft}
       </span>
-      <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${t.item.totp}`} onClick={() => void copy(code).then(() => onCopied(t.item.totp))}>
-        <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
-      </Button>
+      {onCopied && (
+        <Button variant="ghost" size="icon-sm" aria-label={`${t.item.copy}: ${t.item.totp}`} onClick={() => void copy(code).then(() => onCopied(t.item.totp))}>
+          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} aria-hidden="true" />
+        </Button>
+      )}
     </div>
   )
 }
@@ -485,6 +520,7 @@ function Detail({
   onBack,
   onFill,
   onNotice,
+  onTwoFactor,
 }: {
   entry: Entry
   canFill: boolean
@@ -492,6 +528,7 @@ function Detail({
   onBack: () => void
   onFill: () => void
   onNotice: (notice: string) => void
+  onTwoFactor: () => void
 }) {
   const { t } = useI18n()
   const item = entry.item
@@ -532,6 +569,12 @@ function Detail({
             </>
           )}
         </div>
+        {item?.type === "login" && (
+          <button type="button" className="ext-add is-quiet" onClick={onTwoFactor}>
+            <HugeiconsIcon icon={QrCodeIcon} strokeWidth={2} aria-hidden="true" />
+            {item.totp ? t.twoFactor.replace : t.twoFactor.add}
+          </button>
+        )}
         {item?.notes && (
           <div className="ext-notes">
             <h2>{t.item.notes}</h2>
@@ -540,6 +583,124 @@ function Detail({
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Keeps the two-factor secret a site shows with a login: read from the QR code on
+ * the page, or pasted. Shows the code it gives before anything is saved.
+ */
+function TwoFactor({ logins, onBack, onSaved }: { logins: Entry[]; onBack: () => void; onSaved: (entries: Entry[], id: string) => void }) {
+  const { t } = useI18n()
+  const [secret, setSecret] = useState("")
+  const [scanning, setScanning] = useState(false)
+  const [problem, setProblem] = useState("")
+  // With one login there is nothing to choose; with more, one without a code is the likely one.
+  const [chosen, setChosen] = useState(() => (logins.find(({ item }) => item?.type === "login" && !item.totp) ?? logins[0])?.id ?? "")
+  const [busy, setBusy] = useState(false)
+  const name = useId()
+  const valid = parseTotp(secret) !== null
+  const { issuer, account } = totpAbout(secret)
+  const target = logins.find((entry) => entry.id === chosen)?.item
+  const replaces = target?.type === "login" && target.totp !== "" && target.totp !== secret.trim()
+
+  const take = (text: string) => {
+    setSecret(text)
+    setProblem(!text.trim() || parseTotp(text) ? "" : /^otpauth-migration:/i.test(text.trim()) ? t.twoFactor.export : t.twoFactor.wrong)
+  }
+  const scan = useCallback(async () => {
+    setScanning(true)
+    setProblem("")
+    const found = await scanTab()
+    setScanning(false)
+    if (found.ok) take(found.text)
+    else setProblem(t.twoFactor.problems[found.reason])
+  }, [])
+  useEffect(() => void scan(), [scan])
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (busy || !valid || !chosen) return
+    setBusy(true)
+    setProblem("")
+    try {
+      // On top of the newest version, so a change made elsewhere isn't lost.
+      const item = (await refresh())?.find((entry) => entry.id === chosen)?.item
+      if (item?.type !== "login") throw new SaveError("locked")
+      onSaved(await change(chosen, { ...item, totp: secret.trim() }), chosen)
+    } catch (failure) {
+      setProblem(failure instanceof SaveError ? t.add.errors[failure.reason] : t.add.failed)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="ext-vault" onSubmit={submit}>
+      <header className="ext-bar">
+        <IconButton label={t.item.back} icon={ArrowLeft01Icon} onClick={onBack} />
+        <span className="ext-detail-title">{t.twoFactor.title}</span>
+        <Button type="submit" size="sm" className="ext-fill" disabled={busy || !valid || !chosen}>
+          {busy && <Spinner />}
+          {t.add.save}
+        </Button>
+      </header>
+      <div className="ext-scroll ext-form">
+        {problem && <p className="ext-error" role="alert">{problem}</p>}
+        {valid ? (
+          <div className="ext-lines">
+            {(issuer || account) && (
+              <div className="ext-line">
+                <span className="ext-line-text">
+                  <span className="ext-line-label">{issuer || t.twoFactor.account}</span>
+                  <span className="ext-line-value" translate="no">
+                    {account || issuer}
+                  </span>
+                </span>
+              </div>
+            )}
+            <TotpLine secret={secret} />
+          </div>
+        ) : (
+          <>
+            {!problem && <p className="ext-hint">{scanning ? t.twoFactor.looking : t.twoFactor.body}</p>}
+            <Button type="button" variant="outline" disabled={scanning} onClick={() => void scan()}>
+              {scanning ? <Spinner /> : <HugeiconsIcon icon={QrCodeIcon} strokeWidth={2} aria-hidden="true" />}
+              {t.twoFactor.again}
+            </Button>
+            <label>
+              <span>{t.twoFactor.paste}</span>
+              <Input
+                value={secret}
+                maxLength={2000}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="font-mono"
+                onChange={(event) => take(event.target.value)}
+              />
+            </label>
+          </>
+        )}
+        {valid && logins.length > 1 && (
+          <fieldset className="ext-choose">
+            <legend>{t.twoFactor.choose}</legend>
+            {logins.map((entry) => (
+              <label key={entry.id}>
+                <input type="radio" name={name} checked={entry.id === chosen} onChange={() => setChosen(entry.id)} />
+                <Avatar item={entry.item} />
+                <span className="ext-row-text">
+                  <span className="ext-row-title">{entry.item?.title || t.list.untitled}</span>
+                  {entry.item && subtitle(entry.item) && <span className="ext-row-sub">{subtitle(entry.item)}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {valid && logins.length === 1 && <p className="ext-hint">{t.twoFactor.savedWith(target?.title || t.list.untitled)}</p>}
+        {valid && replaces && <p className="ext-error">{t.twoFactor.replaces}</p>}
+      </div>
+    </form>
   )
 }
 

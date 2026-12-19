@@ -2,7 +2,7 @@ import "./lib/zod"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { CLIPBOARD_SECONDS } from "./lib/config"
-import type { FillResult } from "./lib/fill"
+import type { FillResult, FillValues } from "./lib/fill"
 import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, touch } from "./lib/vault"
 
 /**
@@ -16,7 +16,9 @@ import { add, change, lockedVault, lockIfClosed, openEntries, refresh, showApp, 
  * - the content script in a web page is not trusted with anything: it may ask
  *   whether there is something to show (yes or no), and it is handed one login
  *   only after a button in an extension page was pressed, and only if the browser
- *   itself says the page asking is on that login's site. It may also report what
+ *   itself says the page asking is on that login's site. A page of that site that
+ *   asks for the two-factor code right after gets the code of that same login, as
+ *   part of the sign-in you pressed for. It may also report what
  *   you signed in with on its own page, so Even can offer to save it; that goes
  *   in, never out.
  */
@@ -35,7 +37,8 @@ export type Message =
   | { type: "clipboard-copied" }
   /** Fill a login in; `tabId` from the popup, the bar's own tab otherwise. */
   | { type: "fill"; itemId: string; tabId?: number; submit: boolean }
-  | { type: "pill-items" }
+  /** `code`: the page asks for a two-factor code, so only logins that have one. */
+  | { type: "pill-items"; code: boolean }
   /** The bar of a locked vault asks for the app, to unlock it there. */
   | { type: "show-app" }
   | { type: "offer-save" }
@@ -45,14 +48,16 @@ export type Message =
 
 /** From the content script in a page. */
 type PageMessage =
-  | { type: "page-check"; fields: boolean }
-  | { type: "fill-request" }
+  /** What the page asks for: a sign-in, a two-factor code. */
+  | { type: "page-check"; fields: boolean; code: boolean }
+  /** What the page has fields for: no more than that is handed over. */
+  | { type: "fill-request"; login: boolean; code: boolean }
   /** What was typed into a sign-in form on the page, as it was sent. */
   | { type: "page-submitted"; username: string; password: string }
 
 /** What the content script gets back when it asks for the login it was told to expect. */
 export type FillRequestAnswer =
-  | { host: string; username: string; password: string; submit: boolean }
+  | FillValues
   | { failed: "locked" | "other-site" | "not-secure" }
 
 /** Puts text on the clipboard, or with nothing given takes what was copied off it. */
@@ -84,6 +89,35 @@ async function loginsFor(url: string | undefined) {
     .sort((a, b) => Number(b.fit === "exact") - Number(a.fit === "exact") || a.item.title.localeCompare(b.item.title))
 }
 
+const withCode = <T extends { item: { totp: string } }>(logins: T[]) => logins.filter(({ item }) => parseTotp(item.totp))
+
+/**
+ * You had Even fill a password in, and that login has a two-factor code: the page
+ * that asks for it next, in the same tab and on the same site, gets it without
+ * another press. Once, and only for a few minutes. Holds no secret.
+ */
+type Expected = { itemId: string; until: number }
+const EXPECT_MINUTES = 3
+
+const readExpected = async () => (((await chrome.storage.session.get("expected")) as { expected?: Record<string, Expected> }).expected ?? {})
+
+async function expectCode(tabId: number, itemId: string) {
+  await chrome.storage.session.set({ expected: { ...(await readExpected()), [tabId]: { itemId, until: Date.now() + EXPECT_MINUTES * 60_000 } } })
+}
+
+/** The login whose code this page may have now, and then no longer. */
+async function takeExpected(tabId: number, url: string | undefined) {
+  const expected = await readExpected()
+  const waiting = expected[tabId]
+  if (!waiting) return null
+  const old = waiting.until < Date.now()
+  // Another site in between, such as a page that only passes you on: keep waiting.
+  if (!old && !withCode(await loginsFor(url)).some(({ id }) => id === waiting.itemId)) return null
+  delete expected[tabId]
+  await chrome.storage.session.set({ expected })
+  return old ? null : waiting.itemId
+}
+
 /** A fill somebody pressed a button for, waiting for the page's content script to come and get it. */
 const pending = new Map<number, { itemId: string; submit: boolean; until: number }>()
 
@@ -105,9 +139,10 @@ async function fill(tabId: number, itemId: string, submit: boolean): Promise<Fil
     if (!result) return { ok: false, reason: "unreachable" }
     if ("failed" in result) return { ok: false, reason: result.failed }
     let codeCopied = false
-    const totp = "refused" in result || !result.password ? null : parseTotp(item.totp)
+    const totp = "refused" in result || !result.password || result.code ? null : parseTotp(item.totp)
     if (totp) {
-      // The code for the next step, ready to paste.
+      await expectCode(tabId, itemId)
+      // Also ready to paste, for a page whose field for it isn't recognised.
       await writeClipboard(totpCode(totp).code)
       void clearClipboardLater()
       codeCopied = true
@@ -125,7 +160,7 @@ async function fill(tabId: number, itemId: string, submit: boolean): Promise<Fil
  * The content script comes for the login it was told to expect. `url` is what the
  * browser says the asking page is, not what the page says about itself.
  */
-async function handOver(tabId: number, url: string): Promise<FillRequestAnswer> {
+async function handOver(tabId: number, url: string, wants: { login: boolean; code: boolean }): Promise<FillRequestAnswer> {
   const waiting = pending.get(tabId)
   pending.delete(tabId)
   const entries = waiting && waiting.until > Date.now() ? await openEntries() : null
@@ -134,7 +169,14 @@ async function handOver(tabId: number, url: string): Promise<FillRequestAnswer> 
   if (!waiting || item?.type !== "login" || !host) return { failed: "locked" }
   if (!matchLogin(item.urls, url)) return { failed: "other-site" }
   if (!safeToFill(url)) return { failed: "not-secure" }
-  return { host, username: item.username, password: item.password, submit: waiting.submit }
+  const totp = wants.code ? parseTotp(item.totp) : null
+  return {
+    host,
+    username: wants.login ? item.username : "",
+    password: wants.login ? item.password : "",
+    code: totp ? totpCode(totp).code : "",
+    submit: waiting.submit,
+  }
 }
 
 /**
@@ -210,7 +252,17 @@ async function saveOffer(tabId: number) {
   return { ok: true }
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => void dropOffer(tabId))
+async function dropExpected(tabId: number) {
+  const expected = await readExpected()
+  if (!expected[tabId]) return
+  delete expected[tabId]
+  await chrome.storage.session.set({ expected })
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void dropOffer(tabId)
+  void dropExpected(tabId)
+})
 
 // The vault opened or locked: pages that are open look again at which bar they show.
 chrome.storage.session.onChanged.addListener((changes) => {
@@ -231,24 +283,29 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   }
   const tabId = sender.tab?.id
 
-  // A web page's content script: the two questions it may ask, and nothing else.
+  // A web page's content script: the few questions it may ask, and nothing else.
   if (!sender.url?.startsWith(OWN)) {
     if (tabId === undefined || sender.frameId !== 0 || !sender.url) return
     const url = sender.url
     if (message.type === "page-check") {
       const fields = message.fields === true
+      const code = message.code === true && !fields
       return answer(
         offerFor(tabId).then(async (offer) => {
+          const next = code && safeToFill(url) ? await takeExpected(tabId, url) : null
+          if (next) void fill(tabId, next, true)
           if (offer) return { show: "offer" }
-          if (!fields || !safeToFill(url)) return { show: null }
-          if ((await loginsFor(url)).length > 0) return { show: "logins" }
+          if (next || !(fields || code) || !safeToFill(url)) return { show: null }
+          const logins = await loginsFor(url)
+          if (code && withCode(logins).length > 0) return { show: "code" }
+          if (fields && logins.length > 0) return { show: "logins" }
           // A locked vault can't tell whether it has a login for this site: it offers to be opened.
           return { show: (await lockedVault()) ? "locked" : null }
         })
       )
     }
     if (message.type === "page-submitted") return answer(noteSubmitted(tabId, url, String(message.username ?? ""), String(message.password ?? "")))
-    if (message.type === "fill-request") return answer(handOver(tabId, url))
+    if (message.type === "fill-request") return answer(handOver(tabId, url, { login: message.login === true, code: message.code === true }))
     return
   }
 
@@ -265,7 +322,7 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
       Promise.all([offerFor(tabId), loginsFor(sender.tab?.url)]).then(async ([offer, logins]) => ({
         locked: !offer && !logins.length && (await lockedVault()),
         offer: offer ? ({ kind: offer.kind, host: offer.host, username: offer.username } satisfies PillOffer) : null,
-        items: logins.map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
+        items: (message.code ? withCode(logins) : logins).map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
       }))
     )
   if (message.type === "show-app") return void showApp()

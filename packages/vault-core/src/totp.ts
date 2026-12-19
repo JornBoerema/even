@@ -59,6 +59,19 @@ export function parseTotp(value: string): TotpConfig | null {
   return { secret, algorithm, digits, period }
 }
 
+/** Whom an otpauth:// address says it is for: the site, and your name there. Empty when it doesn't say. */
+export function totpAbout(value: string): { issuer: string; account: string } {
+  try {
+    const url = new URL(value.trim())
+    const label = decodeURIComponent(url.pathname.replace(/^\/+/, ""))
+    const at = label.indexOf(":")
+    const issuer = url.searchParams.get("issuer") || (at < 0 ? "" : label.slice(0, at))
+    return { issuer: issuer.trim(), account: label.slice(at + 1).trim() }
+  } catch {
+    return { issuer: "", account: "" }
+  }
+}
+
 const HASHES = { SHA1: sha1, SHA256: sha256, SHA512: sha512 }
 
 /** The code for a moment in time (milliseconds), and how long it stays good. */
