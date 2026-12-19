@@ -42,15 +42,17 @@ Voer deze commando's uit in de hoofdmap van de repository. Rust en, op macOS, de
 
 | Commando | Resultaat |
 | --- | --- |
-| `pnpm dev:inloggen` | De ontwikkelversie starten |
+| `pnpm dev:inloggen` | De ontwikkelversie starten, met de lokale API en webapp erbij als die nog niet draaien |
 | `pnpm test:inloggen` | Alle tests van de app en van `core/` draaien |
 | `pnpm test:inloggen:api` | De app tegen de echte API testen, met een wegwerpdatabase (Docker of een lokale Postgres met pgvector) |
 | `pnpm bundle:inloggen` | Een lokaal ondertekende Mac-app maken in `apps/vault-desktop/target/bundle/Even inloggen.app` |
 
-De ontwikkelversie bewaart haar bestanden in een eigen map (`nl.jornboerema.inloggen.dev`), maar praat standaard met de **live** API. Gebruik voor een lokale API:
+De ontwikkelversie praat met de API en de webapp op deze computer (`localhost:4000` en `localhost:3007`) en dus met de dev-database uit `.env`, net als de webapp in ontwikkeling. Een echte kluis raakt ze zo niet. Alleen een releasebuild (`pnpm bundle:inloggen`) praat met de live API. Ze bewaart haar bestanden in een eigen map (`nl.jornboerema.inloggen.dev`).
+
+Staat er een nieuwe migratie klaar, voer dan eerst `pnpm db:deploy` uit. Wil je de ontwikkelversie toch ergens anders mee laten praten:
 
 ```sh
-EVEN_API_URL=http://localhost:4000 EVEN_AUTH_URL=http://localhost:3007 pnpm dev:inloggen
+EVEN_API_URL=https://api.example.nl EVEN_AUTH_URL=https://app.example.nl pnpm dev:inloggen
 ```
 
 ## Volgorde bij uitrollen

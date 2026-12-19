@@ -20,7 +20,7 @@
     "dev:capture": "pnpm --filter @even/capture-desktop app",
     "dev:capture:native": "node apps/capture-desktop/native/scripts/dev.mjs",
     "bundle:capture:native": "sh apps/capture-desktop/native/scripts/bundle.sh",
-    "dev:inloggen": "cargo run --manifest-path apps/vault-desktop/Cargo.toml",
+    "dev:inloggen": "node apps/vault-desktop/scripts/dev.mjs",
     "test:inloggen": "cargo test --workspace --manifest-path apps/vault-desktop/Cargo.toml",
     "test:inloggen:api": "sh apps/vault-desktop/scripts/api-test.sh",
     "bundle:inloggen": "sh apps/vault-desktop/scripts/bundle.sh",

@@ -16,10 +16,26 @@ use serde_json::Value;
 
 use crate::i18n::{self, t};
 
-/// The live API, unless `EVEN_API_URL` points elsewhere (e.g. http://localhost:4000).
+/// Where a build talks to when nothing says otherwise, like the web app
+/// (apps/app-web/vite.config.ts): a release build to the live API, a
+/// development build to the API and the web app on this machine
+/// (`pnpm dev:inloggen` starts them), so trying something out never touches a
+/// real vault.
+const LIVE: (&str, &str) = ("https://api.jornboerema.nl", "https://app.jornboerema.nl");
+const LOCAL: (&str, &str) = ("http://localhost:4000", "http://localhost:3007");
+
+fn home() -> (&'static str, &'static str) {
+    if cfg!(debug_assertions) {
+        LOCAL
+    } else {
+        LIVE
+    }
+}
+
+/// The API, unless `EVEN_API_URL` points elsewhere.
 pub fn api_url() -> String {
     std::env::var("EVEN_API_URL")
-        .unwrap_or_else(|_| "https://api.jornboerema.nl".into())
+        .unwrap_or_else(|_| home().0.into())
         .trim_end_matches('/')
         .to_string()
 }
@@ -27,7 +43,7 @@ pub fn api_url() -> String {
 /// The Even web app, which holds signing in and the account, unless `EVEN_AUTH_URL` points elsewhere.
 pub fn auth_url() -> String {
     std::env::var("EVEN_AUTH_URL")
-        .unwrap_or_else(|_| "https://app.jornboerema.nl".into())
+        .unwrap_or_else(|_| home().1.into())
         .trim_end_matches('/')
         .to_string()
 }
