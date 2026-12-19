@@ -19,8 +19,9 @@ use crate::{prefs, shell};
 pub const DEFAULT: (f32, f32) = (1120., 720.);
 pub const MINIMUM: (f32, f32) = (860., 540.);
 
-/// Where the window buttons sit, as in the Even desktop app: 12 from the left and the top.
-const TRAFFIC_LIGHTS: (f32, f32) = (12., 12.);
+/// Where the window buttons sit: inside the sidebar's panel, which starts 8
+/// from the window's edge, in line with the mark under them.
+const TRAFFIC_LIGHTS: (f32, f32) = (26., 25.);
 
 /// The strip along the top of the window that works as its title bar.
 const TITLE_BAR_HEIGHT: f32 = 52.;

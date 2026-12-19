@@ -43,6 +43,9 @@ pub enum VaultEvent {
 
 impl EventEmitter<VaultEvent> for VaultView {}
 
+/// What takes a change to an item back: the toast offers it.
+type Undo = fn(&mut VaultView, &str, &mut Window, &mut Context<VaultView>);
+
 pub struct VaultView {
     session: Session,
     vault: Vault,
@@ -452,6 +455,7 @@ impl VaultView {
         id: &str,
         ask: fn(&vault::Remote, &str) -> Result<(), vault::Error>,
         done: fn(&mut Self, &str) -> &'static str,
+        undo: Option<Undo>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -468,7 +472,21 @@ impl VaultView {
                         this.selected = None;
                         this.revealed.clear();
                     }
-                    ui::toast(message, window, cx);
+                    match undo {
+                        Some(undo) => {
+                            let view = cx.entity().downgrade();
+                            let id = id.clone();
+                            ui::toast_with(
+                                message,
+                                t("Undo", "Ongedaan maken"),
+                                move |window, cx| {
+                                    let _ = view.update(cx, |this, cx| undo(this, &id, window, cx));
+                                },
+                                cx,
+                            );
+                        }
+                        None => ui::toast(message, window, cx),
+                    }
                     cx.notify();
                 }
                 Err(error) => this.failed(error, window, cx),
@@ -485,6 +503,7 @@ impl VaultView {
                 this.vault.set_deleted(id, true);
                 t("Moved to the bin", "Naar de prullenbak verplaatst")
             },
+            Some(Self::restore),
             window,
             cx,
         );
@@ -498,6 +517,7 @@ impl VaultView {
                 this.vault.set_deleted(id, false);
                 t("Restored", "Teruggezet")
             },
+            None,
             window,
             cx,
         );
@@ -512,6 +532,7 @@ impl VaultView {
                 this.vault.forget(id);
                 t("Deleted", "Verwijderd")
             },
+            None,
             window,
             cx,
         );

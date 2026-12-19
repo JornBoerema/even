@@ -13,7 +13,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use even_vault_core::items::Kind;
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -23,7 +22,7 @@ use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, clipboard, link, theme, window as app_window};
+use crate::{auth, clipboard, link, theme, toast, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewLogin, SignOut]);
 
@@ -97,6 +96,26 @@ impl Shell {
         #[cfg(debug_assertions)]
         if let Ok(demo) = std::env::var("EVEN_DEMO") {
             shell.demo(&demo, window, cx);
+            // `EVEN_DEMO_TOAST=done|undo|error|long` shows a toast that stays.
+            match std::env::var("EVEN_DEMO_TOAST").as_deref() {
+                Ok("undo") => ui::toast_with(
+                    t("Moved to the bin", "Naar de prullenbak verplaatst"),
+                    t("Undo", "Ongedaan maken"),
+                    |_, _| {},
+                    cx,
+                ),
+                Ok("error") => ui::toast_error(t("That didn't work.", "Dat is niet gelukt."), window, cx),
+                Ok("long") => ui::toast_error(vault::Error::NotReady.to_string(), window, cx),
+                Ok(_) => ui::toast(
+                    t(
+                        "Password copied. The clipboard clears in 30 seconds.",
+                        "Wachtwoord gekopieerd. Het klembord wordt na 30 seconden gewist.",
+                    ),
+                    window,
+                    cx,
+                ),
+                Err(_) => {}
+            }
             return shell;
         }
         match (link::stored(), link::take_legacy_token()) {
@@ -227,7 +246,7 @@ impl Shell {
 
     /// The vault closed: back to the master password, or to signing in when this device has no link.
     fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.clear_notifications(cx);
+        toast::clear(cx);
         match link::stored() {
             Some(link) => self.show_gate(Start::Linked(link), window, cx),
             None => self.show_sign_in(String::new(), None, window, cx),
@@ -263,7 +282,7 @@ impl Shell {
         // This computer forgets at once, offline or not.
         link::forget();
         clipboard::clear(cx);
-        window.clear_notifications(cx);
+        toast::clear(cx);
         if let Some(remote) = remote {
             cx.background_executor()
                 .spawn(async move { vault::sign_out(&remote) })
@@ -665,6 +684,7 @@ impl Render for Shell {
             Screen::Open(view) => root.child(view.clone()),
         };
         root.when(self.forgetting, |el| el.child(self.render_forget(window, cx)))
+            .child(toast::layer(cx))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if this.forgetting && event.keystroke.key == "escape" {
                     this.forgetting = false;

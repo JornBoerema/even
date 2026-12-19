@@ -7,9 +7,7 @@
 //! Never a native dropdown: a select is [`select`].
 
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
-use gpui_kit::component::notification::Notification;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -323,14 +321,24 @@ pub fn spinner() -> impl IntoElement {
     )
 }
 
-/// A toast at the bottom right, as the web's sonner: what happened, in a line.
-pub fn toast(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::new().message(message.into()), cx);
+/// A toast at the bottom of the window: what happened, in a line (src/toast.rs).
+pub fn toast(message: impl Into<SharedString>, _: &mut Window, cx: &mut App) {
+    crate::toast::show(message.into(), false, None, cx);
 }
 
 /// A toast for what went wrong.
-pub fn toast_error(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
-    window.push_notification(Notification::error(message.into()), cx);
+pub fn toast_error(message: impl Into<SharedString>, _: &mut Window, cx: &mut App) {
+    crate::toast::show(message.into(), true, None, cx);
+}
+
+/// A toast with one thing to do about it at the right, as "Undo".
+pub fn toast_with(
+    message: impl Into<SharedString>,
+    action: impl Into<SharedString>,
+    run: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &mut App,
+) {
+    crate::toast::show(message.into(), false, Some((action.into(), std::rc::Rc::new(run))), cx);
 }
 
 /// One choice in a [`select`].

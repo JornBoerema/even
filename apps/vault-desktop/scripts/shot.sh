@@ -7,6 +7,7 @@
 # sheet, forget, open) and, for the open
 # vault, EVEN_DEMO_VIEW (item, edit, new, generator, bin, delete, security, renew, key, lock):
 #   EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
+# EVEN_DEMO_TOAST (done, undo, error, long) adds a toast that stays.
 # Needs `cargo build` first. Never click or type on the screen to test.
 set -e
 cd "$(dirname "$0")/.."

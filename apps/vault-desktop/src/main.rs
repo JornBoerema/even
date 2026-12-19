@@ -17,6 +17,7 @@ mod prefs;
 mod real_api;
 mod shell;
 mod theme;
+mod toast;
 mod ui;
 mod vault;
 mod vault_view;
