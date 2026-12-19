@@ -10,6 +10,7 @@ import {
   MagicWand01Icon,
   Note01Icon,
   Search01Icon,
+  Settings01Icon,
   SquareLock02Icon,
   ViewIcon,
   ViewOffIcon,
@@ -192,6 +193,7 @@ function Vault({
   const [query, setQuery] = useState("")
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [settings, setSettings] = useState(false)
   const [notice, setNotice] = useState("")
 
   // Any use of the popup counts as using the vault.
@@ -234,6 +236,7 @@ function Vault({
     window.close()
   }
 
+  if (settings) return <Settings email={email} onBack={() => setSettings(false)} />
   if (adding && page)
     return (
       <AddLogin
@@ -282,6 +285,7 @@ function Vault({
       <header className="ext-head">
         <Brand />
         <IconButton label={t.list.openApp} icon={LinkSquare02Icon} onClick={() => void showApp().then(() => window.close())} />
+        <IconButton label={t.settings.title} icon={Settings01Icon} onClick={() => setSettings(true)} />
         <IconButton label={t.list.lock} icon={SquareLock02Icon} onClick={onLock} />
       </header>
       <div className="ext-bar is-search">
@@ -332,12 +336,30 @@ function Vault({
           </div>
         )}
       </div>
-      <footer className="ext-foot">
-        <Standard />
-        <span className="ext-foot-who" title={email}>
-          {email}
-        </span>
-      </footer>
+    </div>
+  )
+}
+
+/** What is set once and then left alone: kept out of the list's way. */
+function Settings({ email, onBack }: { email: string; onBack: () => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="ext-vault">
+      <header className="ext-bar">
+        <IconButton label={t.item.back} icon={ArrowLeft01Icon} onClick={onBack} />
+        <span className="ext-detail-title">{t.settings.title}</span>
+      </header>
+      <div className="ext-scroll">
+        <div className="ext-lines">
+          <Standard />
+          <div className="ext-line">
+            <span className="ext-line-text">
+              <span className="ext-line-label">{t.settings.account}</span>
+              <span className="ext-line-value">{email}</span>
+            </span>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
@@ -369,11 +391,10 @@ function Standard() {
       await (next ? setting.set({ value: false }) : setting.clear({})).catch(() => {})
   }
   return (
-    <div className="ext-standard">
+    <div className="ext-line ext-standard">
       <div>
-        <span id={id}>{t.list.standard}</span>
-        {/* Once it is on there is nothing left to explain. */}
-        {(state.fixed || !state.on) && <small>{state.fixed ? t.list.standardFixed : t.list.standardBody}</small>}
+        <span id={id}>{t.settings.standard}</span>
+        <small>{state.fixed ? t.settings.standardFixed : t.settings.standardBody}</small>
       </div>
       <Switch aria-labelledby={id} checked={state.on} disabled={state.fixed} onCheckedChange={(next) => void change(next).then(read, read)} />
     </div>

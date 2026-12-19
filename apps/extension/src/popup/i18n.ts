@@ -43,9 +43,13 @@ const en = {
     lock: "Lock vault",
     menu: "More",
     openApp: "Open Even inloggen",
+  },
+  settings: {
+    title: "Settings",
     standard: "Default password manager",
-    standardBody: "Turns off Chrome's passwords and addresses",
-    standardFixed: "Set by your organisation or another extension",
+    standardBody: "Chrome stops saving passwords and filling in addresses itself.",
+    standardFixed: "Set by your organisation or another extension.",
+    account: "Account",
   },
   item: {
     back: "Back",
@@ -133,9 +137,13 @@ const nl: typeof en = {
     lock: "Kluis vergrendelen",
     menu: "Meer",
     openApp: "Even inloggen openen",
+  },
+  settings: {
+    title: "Instellingen",
     standard: "Standaard wachtwoordmanager",
-    standardBody: "Zet wachtwoorden en adressen van Chrome uit",
-    standardFixed: "Vastgezet door je organisatie of een andere extensie",
+    standardBody: "Chrome bewaart zelf geen wachtwoorden meer en vult geen adressen meer in.",
+    standardFixed: "Vastgezet door je organisatie of een andere extensie.",
+    account: "Account",
   },
   item: {
     back: "Terug",
