@@ -98,6 +98,27 @@ const ITEMS: VaultItem[] = [
   },
   { type: "note", title: "Wifi thuis", notes: "x".repeat(700), fields: [], favorite: false, group: "" },
   { type: "card", title: "Bankpas", holder: "S. de Vries", number: "4111 1111 1111 1111", expiry: "12/29", code: "123", pin: "0000", notes: "", fields: [], favorite: false, group: "" },
+  {
+    type: "password",
+    title: "Router",
+    password: "not a real one",
+    url: "http://192.168.1.1",
+    history: [{ password: "the one before", until: "2026-12-01T10:00:00.000Z" }],
+    notes: "", fields: [], favorite: false, group: "",
+  },
+  { type: "api", title: "Example API", username: "client-1", key: "not-a-real-key", url: "https://api.example.nl", expires: "2027-06-30", notes: "", fields: [], favorite: false, group: "" },
+  {
+    type: "database",
+    title: "Webshop",
+    engine: "PostgreSQL",
+    server: "db.example.nl",
+    port: "5432",
+    database: "shop",
+    username: "sam",
+    password: "not a real one",
+    options: "sslmode=require",
+    notes: "", fields: [], favorite: false, group: "",
+  },
 ]
 
 describe("the Rust app and the web keep one format", () => {

@@ -247,8 +247,11 @@ const TILES: [(u32, u32); 8] = [
     (0xd9dde3ff, 0x3d4756ff),
 ];
 pub const TILE_GREEN: usize = 2;
+pub const TILE_TEAL: usize = 3;
 pub const TILE_BLUE: usize = 4;
 pub const TILE_VIOLET: usize = 5;
+pub const TILE_PINK: usize = 6;
+pub const TILE_GREY: usize = 7;
 
 /// A tile colour by its place: (fill, letter).
 pub fn tile(index: usize) -> (Rgba, Rgba) {
@@ -273,6 +276,15 @@ pub fn blue() -> Rgba {
 }
 pub fn violet() -> Rgba {
     pick(0x7c3aedff, 0xa78bfaff)
+}
+pub fn pink() -> Rgba {
+    pick(0xdb2777ff, 0xf472b6ff)
+}
+pub fn teal() -> Rgba {
+    pick(0x0d9488ff, 0x2dd4bfff)
+}
+pub fn slate() -> Rgba {
+    pick(0x475569ff, 0x94a3b8ff)
 }
 pub fn starred() -> Rgba {
     pick(0xd08700ff, 0xeba002ff)

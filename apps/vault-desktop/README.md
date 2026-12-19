@@ -58,6 +58,10 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 - Heeft de extensie net op verzoek het wachtwoord ingevuld, dan vult ze de code op de volgende stap vanzelf in: één keer, binnen drie minuten, in hetzelfde tabblad en alleen op de site van die login.
 - Een pagina krijgt alleen de code, nooit het geheim.
 
+## Soorten items
+
+Login, wachtwoord, veilige notitie, kaart, API-gegevens en database. De soorten staan in `core/src/items.rs` en `packages/vault-core/src/items.ts` en moeten gelijk blijven. Wachtwoord, API-gegevens en database komen in de zijbalk zodra er een is. De extensie toont en kopieert ze. Invullen doet ze alleen logins.
+
 ## Eigen velden
 
 Een login, notitie of kaart krijgt eigen velden: tekst, wachtwoord, website, e-mail, telefoon of datum. Het veld heeft een naam en een waarde en wordt met het item versleuteld. `Field.kind` in `core/src/items.rs` zegt de soort; een soort die deze versie niet kent wordt als tekst getoond en blijft bewaard. Een datum staat als `JJJJ-MM-DD` in het item. Zoeken kijkt ook in eigen velden, van een wachtwoord alleen naar de naam.

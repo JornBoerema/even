@@ -3,7 +3,10 @@ import {
   Add01Icon,
   ArrowLeft01Icon,
   Copy01Icon,
+  ApiIcon,
   CreditCardIcon,
+  Database01Icon,
+  LockPasswordIcon,
   Key01Icon,
   LinkSquare02Icon,
   Login03Icon,
@@ -23,7 +26,7 @@ import { Spinner } from "@even/ui/components/spinner"
 import { Switch } from "@even/ui/components/switch"
 import { cn } from "@even/ui/lib/utils"
 import { generatePassword } from "@even/vault-core/generator"
-import { fieldText, type VaultItem } from "@even/vault-core/items"
+import { dayText, fieldText, type VaultItem } from "@even/vault-core/items"
 import { providerName } from "@even/vault-core/providers"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpAbout, totpCode } from "@even/vault-core/totp"
@@ -148,11 +151,16 @@ function ClosedGate({ why, onAgain }: { why: Closed; onAgain: () => Promise<void
   )
 }
 
-const TYPE_ICONS: Record<VaultItem["type"], IconSvgElement> = { login: Login03Icon, note: Note01Icon, card: CreditCardIcon }
+const TYPE_ICONS: Record<VaultItem["type"], IconSvgElement> = { login: Login03Icon, note: Note01Icon, card: CreditCardIcon, password: LockPasswordIcon, api: ApiIcon, database: Database01Icon }
+/** The colours the app gives the kinds without letters. */
+const TYPE_TILES = { note: "violet", card: "green", password: "pink", api: "teal", database: "grey" } as const
 
 function subtitle(item: VaultItem) {
   if (item.type === "login") return item.username || item.signIns[0]?.account || hostOf(item.urls[0] ?? "") || ""
   if (item.type === "card") return item.number ? `•••• ${item.number.replace(/\s/g, "").slice(-4)}` : item.holder
+  if (item.type === "password") return hostOf(item.url) ?? ""
+  if (item.type === "api") return item.username || (hostOf(item.url) ?? "")
+  if (item.type === "database") return [item.database, item.server].filter(Boolean).join(" · ")
   return ""
 }
 
@@ -160,7 +168,7 @@ function subtitle(item: VaultItem) {
 const throughOf = (item: VaultItem | null) => (item?.type === "login" && !item.password ? item.signIns[0]?.provider : undefined)
 
 const searchable = (item: VaultItem) =>
-  [item.title, item.type === "login" ? [item.username, ...item.urls, ...item.signIns.flatMap(({ provider, account }) => [providerName(provider), account])] : [], item.type === "card" ? item.holder : "", item.fields.flatMap((field) => [field.label, field.hidden ? "" : field.value])]
+  [item.title, item.type === "login" ? [item.username, ...item.urls, ...item.signIns.flatMap(({ provider, account }) => [providerName(provider), account])] : [], item.type === "card" ? item.holder : "", item.type === "password" ? item.url : "", item.type === "api" ? [item.username, item.url] : [], item.type === "database" ? [item.engine, item.server, item.database, item.username] : [], item.fields.flatMap((field) => [field.label, field.hidden ? "" : field.value])]
     .flat()
     .join("\n")
     .toLowerCase()
@@ -441,7 +449,7 @@ function Standard() {
 
 function Avatar({ item }: { item: VaultItem | null }) {
   const letters = item?.type === "login" ? initials(item.title) : null
-  const tile = !item ? "none" : item.type === "note" ? "violet" : item.type === "card" ? "green" : tileFor(item.title)
+  const tile = !item ? "none" : item.type === "login" ? tileFor(item.title) : TYPE_TILES[item.type]
   return (
     <span className="ext-avatar" data-tile={tile} aria-hidden="true">
       {letters ?? <HugeiconsIcon icon={item ? TYPE_ICONS[item.type] : SquareLock02Icon} strokeWidth={2} />}
@@ -586,6 +594,31 @@ function Detail({
               <Line label={t.item.expiry} value={item.expiry} onCopied={copied} />
               <Line label={t.item.code} value={item.code} secret onCopied={copied} />
               <Line label={t.item.pin} value={item.pin} secret onCopied={copied} />
+            </>
+          )}
+          {item?.type === "password" && (
+            <>
+              <Line label={t.item.password} value={item.password} secret onCopied={copied} />
+              <Line label={t.item.website} value={item.url} onCopied={copied} />
+            </>
+          )}
+          {item?.type === "api" && (
+            <>
+              <Line label={t.item.usernameOrId} value={item.username} onCopied={copied} />
+              <Line label={t.item.key} value={item.key} secret onCopied={copied} />
+              <Line label={t.item.address} value={item.url} onCopied={copied} />
+              <Line label={t.item.expires} value={dayText(item.expires)} onCopied={copied} />
+            </>
+          )}
+          {item?.type === "database" && (
+            <>
+              <Line label={t.item.engine} value={item.engine} onCopied={copied} />
+              <Line label={t.item.server} value={item.server} onCopied={copied} />
+              <Line label={t.item.port} value={item.port} onCopied={copied} />
+              <Line label={t.item.database} value={item.database} onCopied={copied} />
+              <Line label={t.item.username} value={item.username} onCopied={copied} />
+              <Line label={t.item.password} value={item.password} secret onCopied={copied} />
+              <Line label={t.item.options} value={item.options} onCopied={copied} />
             </>
           )}
           {item?.fields.map((field, index) => (

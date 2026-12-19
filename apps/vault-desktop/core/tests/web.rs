@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use even_vault_core::browser::{self, asker, Ask};
 use even_vault_core::bytes::{from_base64, key_from_base64, to_base64, to_base64url};
 use even_vault_core::items::{
-    open_item, seal_item, Card, Field, Login, Note, Passkey, PastPassword, SignIn, VaultItem,
+    open_item, seal_item, Api, Card, Database, Field, Login, Note, Passkey, Password, PastPassword, SignIn, VaultItem,
 };
 use even_vault_core::keys::{
     change_password, create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
@@ -127,7 +127,7 @@ fn opens_a_vault_the_web_made() {
     assert_eq!(to_base64(vault_key.as_slice()), text(&made, &["vaultKey"]));
 
     let items = made["items"].as_array().unwrap();
-    assert_eq!(items.len(), 3);
+    assert_eq!(items.len(), 6);
     for entry in items {
         let revision = entry["revision"].as_u64().unwrap() as u32;
         let item = open_item(
@@ -193,7 +193,37 @@ fn items() -> Vec<VaultItem> {
     card.expiry = "12/29".into();
     card.code = "123".into();
     card.pin = "0000".into();
-    vec![VaultItem::Login(login), VaultItem::Note(note), VaultItem::Card(card)]
+    let mut password = Password::default();
+    password.title = "Router".into();
+    password.password = "not a real one".into();
+    password.url = "http://192.168.1.1".into();
+    password.history = vec![PastPassword {
+        password: "the one before".into(),
+        until: "2026-12-01T10:00:00.000Z".into(),
+    }];
+    let mut api = Api::default();
+    api.title = "Example API".into();
+    api.username = "client-1".into();
+    api.key = "not-a-real-key".into();
+    api.url = "https://api.example.nl".into();
+    api.expires = "2027-06-30".into();
+    let mut database = Database::default();
+    database.title = "Webshop".into();
+    database.engine = "PostgreSQL".into();
+    database.server = "db.example.nl".into();
+    database.port = "5432".into();
+    database.database = "shop".into();
+    database.username = "sam".into();
+    database.password = "not a real one".into();
+    database.options = "sslmode=require".into();
+    vec![
+        VaultItem::Login(login),
+        VaultItem::Note(note),
+        VaultItem::Card(card),
+        VaultItem::Password(password),
+        VaultItem::Api(api),
+        VaultItem::Database(database),
+    ]
 }
 
 #[test]
@@ -211,6 +241,9 @@ fn writes_a_vault_for_the_web_tests_to_open() {
         "0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81",
         "1c1b6e3f-7d68-4b52-9a4c-1d5e6f7a8b92",
         "2d2c7f40-8e79-4c63-ab5d-2e6f7a8b9ca3",
+        "3e3d8f51-9f8a-4d74-bc6e-3f7a8b9cadb4",
+        "4f4e9062-a09b-4e85-8d7f-4a8b9cadbec5",
+        "5a5fa173-b1ac-4f96-9e80-5b9cadbecfd6",
     ];
     let items: Vec<Value> = items()
         .iter()
@@ -296,6 +329,9 @@ fn writes_a_conversation_for_the_web_tests_to_open() {
         "0b0a5d2e-6c57-4a41-8f3b-0c4d5e6f7a81",
         "1c1b6e3f-7d68-4b52-9a4c-1d5e6f7a8b92",
         "2d2c7f40-8e79-4c63-ab5d-2e6f7a8b9ca3",
+        "3e3d8f51-9f8a-4d74-bc6e-3f7a8b9cadb4",
+        "4f4e9062-a09b-4e85-8d7f-4a8b9cadbec5",
+        "5a5fa173-b1ac-4f96-9e80-5b9cadbecfd6",
     ];
     let mut entries: Vec<browser::Entry> = items
         .iter()

@@ -35,7 +35,7 @@ import { useI18n } from "@/i18n"
 import { errorText } from "@/lib/api"
 import { ConflictError, remove, restore, save, trash, type Entry } from "@/lib/store"
 import { GeneratorButton } from "./generator"
-import { hostOf, Line, linkOf, TotpLine } from "./lines"
+import { hostOf, KeyLines, Line, linkOf, TotpLine } from "./lines"
 import { TYPE_ICONS } from "./sidebar"
 
 /** An empty item of a kind, to fill in. */
@@ -43,6 +43,9 @@ export function blank(type: VaultItem["type"]): VaultItem {
   const base = { title: "", notes: "", fields: [], favorite: false, group: "" }
   if (type === "login") return { type, ...base, username: "", password: "", urls: [""], totp: "", passkeys: [], signIns: [], history: [] }
   if (type === "card") return { type, ...base, holder: "", number: "", expiry: "", code: "", pin: "" }
+  if (type === "password") return { type, ...base, password: "", url: "", history: [] }
+  if (type === "api") return { type, ...base, username: "", key: "", url: "", expires: "" }
+  if (type === "database") return { type, ...base, engine: "", server: "", port: "", database: "", username: "", password: "", options: "" }
   return { type, ...base }
 }
 
@@ -252,6 +255,11 @@ export function ItemDetail({ entry, onEdit, onGone }: { entry: Entry; onEdit: ()
           <Line label={t.item.expiry} value={item.expiry} mono />
           <Line label={t.item.code} value={item.code} secret />
           <Line label={t.item.pin} value={item.pin} secret />
+        </section>
+      )}
+      {(item?.type === "password" || item?.type === "api" || item?.type === "database") && (
+        <section className="vault-lines">
+          <KeyLines item={item} />
         </section>
       )}
       {item?.notes && (

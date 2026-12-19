@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::bytes::{from_base64url, random_bytes, to_base64url, Key};
-use crate::items::{open_json, seal_json, Card, ItemError, Login, Note, VaultItem};
+use crate::items::{open_json, seal_json, Api, Card, Database, ItemError, Login, Note, Password, VaultItem};
 use crate::keys::branch;
 
 pub struct ShareKeys {
@@ -102,6 +102,46 @@ pub fn shared_copy(item: &VaultItem, along: Along) -> VaultItem {
                 copy.fields = card.fields.clone();
             }
             VaultItem::Card(copy)
+        }
+        VaultItem::Password(password) => {
+            let mut copy = Password::default();
+            copy.title = password.title.clone();
+            copy.password = password.password.clone();
+            copy.url = password.url.clone();
+            if along.notes {
+                copy.notes = password.notes.clone();
+                copy.fields = password.fields.clone();
+            }
+            VaultItem::Password(copy)
+        }
+        VaultItem::Api(api) => {
+            let mut copy = Api::default();
+            copy.title = api.title.clone();
+            copy.username = api.username.clone();
+            copy.key = api.key.clone();
+            copy.url = api.url.clone();
+            copy.expires = api.expires.clone();
+            if along.notes {
+                copy.notes = api.notes.clone();
+                copy.fields = api.fields.clone();
+            }
+            VaultItem::Api(copy)
+        }
+        VaultItem::Database(database) => {
+            let mut copy = Database::default();
+            copy.title = database.title.clone();
+            copy.engine = database.engine.clone();
+            copy.server = database.server.clone();
+            copy.port = database.port.clone();
+            copy.database = database.database.clone();
+            copy.username = database.username.clone();
+            copy.password = database.password.clone();
+            copy.options = database.options.clone();
+            if along.notes {
+                copy.notes = database.notes.clone();
+                copy.fields = database.fields.clone();
+            }
+            VaultItem::Database(copy)
         }
     }
 }
@@ -214,6 +254,30 @@ mod tests {
             assert!(copy.passkeys.is_empty() && copy.history.is_empty());
             assert!(copy.group.is_empty() && !copy.favorite);
         }
+    }
+
+    #[test]
+    fn a_database_goes_with_what_opens_it_and_without_its_place() {
+        let mut database = Database::default();
+        database.server = "db.example.nl".into();
+        database.password = "the password".into();
+        database.notes = "the notes".into();
+        database.group = "a group".into();
+        let VaultItem::Database(copy) = shared_copy(&VaultItem::Database(database), Along::default()) else {
+            unreachable!()
+        };
+        assert_eq!(
+            (copy.server.as_str(), copy.password.as_str()),
+            ("db.example.nl", "the password")
+        );
+        assert!(copy.notes.is_empty() && copy.group.is_empty());
+        let mut password = Password::default();
+        password.history = vec![PastPassword {
+            password: "the one before".into(),
+            until: String::new(),
+        }];
+        let copy = shared_copy(&VaultItem::Password(password), Along::default());
+        assert!(matches!(copy, VaultItem::Password(copy) if copy.history.is_empty()));
     }
 
     #[test]

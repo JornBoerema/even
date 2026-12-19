@@ -1,7 +1,10 @@
 import {
+  ApiIcon,
   CreditCardIcon,
+  Database01Icon,
   Delete02Icon,
   GridViewIcon,
+  LockPasswordIcon,
   Login03Icon,
   Note01Icon,
   SecurityCheckIcon,
@@ -27,6 +30,9 @@ export const TYPE_ICONS: Record<VaultItem["type"], IconSvgElement> = {
   login: Login03Icon,
   note: Note01Icon,
   card: CreditCardIcon,
+  password: LockPasswordIcon,
+  api: ApiIcon,
+  database: Database01Icon,
 }
 
 const VIEWS: { id: View; icon: IconSvgElement }[] = [

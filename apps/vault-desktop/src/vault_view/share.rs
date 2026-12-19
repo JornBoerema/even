@@ -366,6 +366,9 @@ impl VaultView {
                             Kind::Login => t("Links to this login", "Links naar deze login"),
                             Kind::Note => t("Links to this note", "Links naar deze notitie"),
                             Kind::Card => t("Links to this card", "Links naar deze kaart"),
+                            Kind::Password | Kind::Api | Kind::Database => {
+                                t("Links to this item", "Links naar dit item")
+                            }
                         }),
                 )
                 .child(
@@ -442,6 +445,10 @@ impl VaultView {
                                 Kind::Card => t(
                                     "Whoever has the link sees a copy of this card, with its number and security code, without an account. Later changes don't go along.",
                                     "Wie de link heeft, ziet een kopie van deze kaart, met nummer en beveiligingscode. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
+                                ),
+                                Kind::Password | Kind::Api | Kind::Database => t(
+                                    "Whoever has the link sees a copy of this item, with its password or key, without an account. Later changes don't go along.",
+                                    "Wie de link heeft, ziet een kopie van dit item, met wachtwoord of sleutel. Een account is niet nodig. Latere wijzigingen gaan niet mee.",
                                 ),
                             }
                             .into(),

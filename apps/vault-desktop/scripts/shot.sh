@@ -6,7 +6,7 @@
 # browser, waiting, loading, failed, setup, move, startover, unlock, recover,
 # sheet, forget, open) and, for the open
 # vault, EVEN_DEMO_VIEW (item, edit, new, fields, add, generator, bin, delete, settings, appearance, security, about, renew, key, lock,
-# vault, name, share, shared, share-note, share-card):
+# vault, name, share, shared, share-note, share-card, password, api, database, new-password, new-api, new-database):
 #   EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 # EVEN_DEMO_TOAST (done, undo, error, long) adds a toast that stays.
 # EVEN_DEMO_UPDATE (0.2.0, checking, current, failed) shows an update that waits, or a state.

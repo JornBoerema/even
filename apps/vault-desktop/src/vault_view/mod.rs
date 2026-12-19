@@ -48,7 +48,16 @@ pub enum VaultEvent {
 impl EventEmitter<VaultEvent> for VaultView {}
 
 /// What a new item can be, in the order the choice shows them.
-const KINDS: [Kind; 3] = [Kind::Login, Kind::Note, Kind::Card];
+const KINDS: [Kind; 6] = [
+    Kind::Login,
+    Kind::Password,
+    Kind::Note,
+    Kind::Card,
+    Kind::Api,
+    Kind::Database,
+];
+/// How many of them stand beside each other in the choice of what to add.
+const KINDS_IN_A_ROW: usize = 3;
 
 /// What takes a change to an item back: the toast offers it.
 type Undo = fn(&mut VaultView, &str, &mut Window, &mut Context<VaultView>);
@@ -142,7 +151,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|settings|appearance|security|about|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|password|api|database|new-password|new-api|new-database|settings|appearance|security|about|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -209,6 +218,18 @@ impl VaultView {
                 }
             }
             Ok("item") => self.selected = first,
+            Ok(screen @ ("password" | "api" | "database")) => {
+                let kind = match screen {
+                    "password" => Kind::Password,
+                    "api" => Kind::Api,
+                    _ => Kind::Database,
+                };
+                let of_kind = |entry: &&Entry| entry.item.as_ref().is_some_and(|item| item.kind() == kind);
+                self.selected = self.visible(cx).into_iter().find(of_kind).map(|entry| entry.id.clone());
+            }
+            Ok("new-password") => self.new_item(Kind::Password, window, cx),
+            Ok("new-api") => self.new_item(Kind::Api, window, cx),
+            Ok("new-database") => self.new_item(Kind::Database, window, cx),
             Ok(screen @ ("share" | "shared" | "share-note" | "share-card")) => {
                 let kind = match screen {
                     "share-note" => Kind::Note,
@@ -676,6 +697,32 @@ impl VaultView {
                     .on_click(cx.listener(move |this, _, _, cx| this.show(view.clone(), cx)))
             };
         let group = || div().flex().flex_col().flex_none().gap(px(2.));
+        // The three everyone has always show; the others once there is one.
+        let kinds: Vec<_> = KINDS
+            .into_iter()
+            .filter(|kind| {
+                let view = View::Kind(*kind);
+                matches!(kind, Kind::Login | Kind::Note | Kind::Card) || self.view == view || self.count(&view) > 0
+            })
+            .map(|kind| {
+                let id = match kind {
+                    Kind::Login => "view-logins",
+                    Kind::Note => "view-notes",
+                    Kind::Card => "view-cards",
+                    Kind::Password => "view-passwords",
+                    Kind::Api => "view-api",
+                    Kind::Database => "view-databases",
+                };
+                link(
+                    id,
+                    detail::kind_icon(kind),
+                    detail::kind_color(kind).1,
+                    detail::kind_names(kind),
+                    View::Kind(kind),
+                    cx,
+                )
+            })
+            .collect();
         // With many vaults these scroll; the bin, the settings and the lock stay where they are.
         let places = div()
             .id("places")
@@ -714,33 +761,7 @@ impl VaultView {
                                 )),
                         )
                         .child(ui::section_label(t("CATEGORIES", "CATEGORIEËN")))
-                        .child(
-                            group()
-                                .child(link(
-                                    "view-logins",
-                                    "login-03",
-                                    theme::blue(),
-                                    t("Logins", "Logins"),
-                                    View::Kind(Kind::Login),
-                                    cx,
-                                ))
-                                .child(link(
-                                    "view-notes",
-                                    "note-01",
-                                    theme::violet(),
-                                    t("Secure notes", "Veilige notities"),
-                                    View::Kind(Kind::Note),
-                                    cx,
-                                ))
-                                .child(link(
-                                    "view-cards",
-                                    "credit-card",
-                                    theme::success(),
-                                    t("Cards", "Kaarten"),
-                                    View::Kind(Kind::Card),
-                                    cx,
-                                )),
-                        )
+                        .child(group().children(kinds))
                         .child(self.render_groups(cx)),
                 )
                 .child(
@@ -831,9 +852,7 @@ impl VaultView {
             }
             View::All => t("All items", "Alle items"),
             View::Favorites => t("Favorites", "Favorieten"),
-            View::Kind(Kind::Login) => t("Logins", "Logins"),
-            View::Kind(Kind::Note) => t("Secure notes", "Veilige notities"),
-            View::Kind(Kind::Card) => t("Cards", "Kaarten"),
+            View::Kind(kind) => detail::kind_names(*kind),
             View::Bin => t("Bin", "Prullenbak"),
         };
         name.into()
@@ -945,10 +964,7 @@ impl VaultView {
             } else {
                 (
                     t("Nothing here yet", "Nog niets hier"),
-                    t(
-                        "Add your first login, note or card.",
-                        "Voeg je eerste login, notitie of kaart toe.",
-                    ),
+                    t("Add your first item.", "Voeg je eerste item toe."),
                 )
             };
             div()
@@ -1039,24 +1055,18 @@ impl VaultView {
     fn render_adding(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let at = self.adding?;
         let tiles = KINDS.iter().enumerate().map(|(place, &kind)| {
-            let (index, about) = match kind {
-                Kind::Login => (
-                    theme::TILE_BLUE,
-                    t(
-                        "A username, a password and a website",
-                        "Een gebruikersnaam, wachtwoord en website",
-                    ),
+            let about = match kind {
+                Kind::Login => t(
+                    "A username, a password and a website",
+                    "Een gebruikersnaam, wachtwoord en website",
                 ),
-                Kind::Note => (
-                    theme::TILE_VIOLET,
-                    t("Text only you can read", "Tekst die alleen jij kunt lezen"),
-                ),
-                Kind::Card => (
-                    theme::TILE_GREEN,
-                    t("A bank card or credit card", "Een bankpas of creditcard"),
-                ),
+                Kind::Password => t("Only a password", "Alleen een wachtwoord"),
+                Kind::Note => t("Text only you can read", "Tekst die alleen jij kunt lezen"),
+                Kind::Card => t("A bank card or credit card", "Een bankpas of creditcard"),
+                Kind::Api => t("A key and its address", "Een sleutel en het adres"),
+                Kind::Database => t("A server and how to get in", "Een server en hoe je erin komt"),
             };
-            let (fill, sign) = theme::tile(index);
+            let (fill, sign) = theme::tile(detail::kind_color(kind).0);
             div()
                 .id(("add-kind", place))
                 .flex_1()
@@ -1109,6 +1119,12 @@ impl VaultView {
                 }))
                 .on_click(cx.listener(move |this, _, window, cx| this.pick_new(kind, window, cx)))
         });
+        let mut tiles: Vec<_> = tiles.collect();
+        let mut rows = Vec::new();
+        while !tiles.is_empty() {
+            let row = tiles.drain(..KINDS_IN_A_ROW.min(tiles.len()));
+            rows.push(div().flex().gap(px(10.)).children(row));
+        }
         let width = (window.viewport_size().width - px(32.)).min(px(600.));
         let panel = ui::dialog_panel("add-panel", window)
             .w(width)
@@ -1119,10 +1135,12 @@ impl VaultView {
                     return;
                 };
                 match event.keystroke.key.as_str() {
-                    "right" | "down" | "tab" if !event.keystroke.modifiers.shift => {
+                    "down" => this.adding = Some((at + KINDS_IN_A_ROW) % KINDS.len()),
+                    "up" => this.adding = Some((at + KINDS.len() - KINDS_IN_A_ROW) % KINDS.len()),
+                    "right" | "tab" if !event.keystroke.modifiers.shift => {
                         this.adding = Some((at + 1) % KINDS.len());
                     }
-                    "left" | "up" | "tab" => this.adding = Some((at + KINDS.len() - 1) % KINDS.len()),
+                    "left" | "tab" => this.adding = Some((at + KINDS.len() - 1) % KINDS.len()),
                     "enter" | "space" => this.pick_new(KINDS[at], window, cx),
                     _ => return,
                 }
@@ -1137,7 +1155,7 @@ impl VaultView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(t("What would you like to add?", "Wat wil je toevoegen?")),
             )
-            .child(div().flex().gap(px(10.)).children(tiles))
+            .child(div().flex().flex_col().gap(px(10.)).children(rows))
             .child(div().absolute().top(px(12.)).right(px(12.)).child(
                 ui::icon_button("add-close", "cancel-01").on_click(cx.listener(|this, _, _, cx| this.close_adding(cx))),
             ));

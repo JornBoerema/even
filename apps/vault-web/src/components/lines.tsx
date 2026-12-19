@@ -4,6 +4,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 import { Button } from "@even/ui/components/button"
 import { cn } from "@even/ui/lib/utils"
+import { dayText, type VaultItem } from "@even/vault-core/items"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { useI18n } from "@/i18n"
 import { copySecret } from "@/lib/clipboard"
@@ -99,5 +100,37 @@ export function TotpLine({ secret }: { secret: string }) {
         </Button>
       </span>
     </div>
+  )
+}
+
+/** What is in a password, an API's credentials or a database. */
+export function KeyLines({ item }: { item: Extract<VaultItem, { type: "password" | "api" | "database" }> }) {
+  const { t } = useI18n()
+  if (item.type === "password")
+    return (
+      <>
+        <Line label={t.item.password} value={item.password} secret />
+        <Line label={t.item.website} value={item.url} />
+      </>
+    )
+  if (item.type === "api")
+    return (
+      <>
+        <Line label={t.item.usernameOrId} value={item.username} />
+        <Line label={t.item.key} value={item.key} secret />
+        <Line label={t.item.address} value={item.url} />
+        <Line label={t.item.expires} value={dayText(item.expires)} />
+      </>
+    )
+  return (
+    <>
+      <Line label={t.item.engine} value={item.engine} />
+      <Line label={t.item.server} value={item.server} />
+      <Line label={t.item.port} value={item.port} />
+      <Line label={t.item.database} value={item.database} />
+      <Line label={t.item.username} value={item.username} />
+      <Line label={t.item.password} value={item.password} secret />
+      <Line label={t.item.options} value={item.options} />
+    </>
   )
 }

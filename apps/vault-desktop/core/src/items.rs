@@ -213,6 +213,84 @@ pub struct Card {
     pub pin: String,
 }
 
+/// A password by itself: of a device, a file, a door.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Password {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub url: String,
+    /// Earlier passwords, newest first, so a mistaken change can be undone.
+    #[serde(default)]
+    pub history: Vec<PastPassword>,
+}
+
+/// What a program signs in with at an API.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Api {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
+    /// A user name, or the id that goes with the key.
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub url: String,
+    /// YYYY-MM-DD, as a date of the person's own making is.
+    #[serde(default)]
+    pub expires: String,
+}
+
+/// How to get into a database.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct Database {
+    pub title: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub favorite: bool,
+    /// The id of the group it is in ([`Group`]); empty, or one that is gone: in none.
+    #[serde(default)]
+    pub group: String,
+    /// What kind it is, in the person's own words: PostgreSQL, MySQL.
+    #[serde(default)]
+    pub engine: String,
+    #[serde(default)]
+    pub server: String,
+    #[serde(default)]
+    pub port: String,
+    #[serde(default)]
+    pub database: String,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: String,
+    /// Anything else a connection needs: "sslmode=require".
+    #[serde(default)]
+    pub options: String,
+}
+
 /// A group of items: what the app shows as a vault in its sidebar. Sealed and kept
 /// as an item of its own, so the API can't tell it from one; the items name the
 /// group's id. It has no key of its own: everything opens with the one lock.
@@ -239,6 +317,9 @@ pub enum Kind {
     Login,
     Note,
     Card,
+    Password,
+    Api,
+    Database,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,6 +328,9 @@ pub enum VaultItem {
     Login(Login),
     Note(Note),
     Card(Card),
+    Password(Password),
+    Api(Api),
+    Database(Database),
 }
 
 impl VaultItem {
@@ -256,6 +340,9 @@ impl VaultItem {
             Kind::Login => VaultItem::Login(Login::default()),
             Kind::Note => VaultItem::Note(Note::default()),
             Kind::Card => VaultItem::Card(Card::default()),
+            Kind::Password => VaultItem::Password(Password::default()),
+            Kind::Api => VaultItem::Api(Api::default()),
+            Kind::Database => VaultItem::Database(Database::default()),
         }
     }
 
@@ -264,6 +351,9 @@ impl VaultItem {
             VaultItem::Login(_) => Kind::Login,
             VaultItem::Note(_) => Kind::Note,
             VaultItem::Card(_) => Kind::Card,
+            VaultItem::Password(_) => Kind::Password,
+            VaultItem::Api(_) => Kind::Api,
+            VaultItem::Database(_) => Kind::Database,
         }
     }
 
@@ -272,6 +362,9 @@ impl VaultItem {
             VaultItem::Login(item) => &item.title,
             VaultItem::Note(item) => &item.title,
             VaultItem::Card(item) => &item.title,
+            VaultItem::Password(item) => &item.title,
+            VaultItem::Api(item) => &item.title,
+            VaultItem::Database(item) => &item.title,
         }
     }
 
@@ -280,6 +373,9 @@ impl VaultItem {
             VaultItem::Login(item) => &item.notes,
             VaultItem::Note(item) => &item.notes,
             VaultItem::Card(item) => &item.notes,
+            VaultItem::Password(item) => &item.notes,
+            VaultItem::Api(item) => &item.notes,
+            VaultItem::Database(item) => &item.notes,
         }
     }
 
@@ -288,6 +384,9 @@ impl VaultItem {
             VaultItem::Login(item) => &item.fields,
             VaultItem::Note(item) => &item.fields,
             VaultItem::Card(item) => &item.fields,
+            VaultItem::Password(item) => &item.fields,
+            VaultItem::Api(item) => &item.fields,
+            VaultItem::Database(item) => &item.fields,
         }
     }
 
@@ -296,6 +395,9 @@ impl VaultItem {
             VaultItem::Login(item) => item.fields = fields,
             VaultItem::Note(item) => item.fields = fields,
             VaultItem::Card(item) => item.fields = fields,
+            VaultItem::Password(item) => item.fields = fields,
+            VaultItem::Api(item) => item.fields = fields,
+            VaultItem::Database(item) => item.fields = fields,
         }
     }
 
@@ -304,6 +406,9 @@ impl VaultItem {
             VaultItem::Login(item) => item.favorite,
             VaultItem::Note(item) => item.favorite,
             VaultItem::Card(item) => item.favorite,
+            VaultItem::Password(item) => item.favorite,
+            VaultItem::Api(item) => item.favorite,
+            VaultItem::Database(item) => item.favorite,
         }
     }
 
@@ -312,6 +417,9 @@ impl VaultItem {
             VaultItem::Login(item) => item.favorite = favorite,
             VaultItem::Note(item) => item.favorite = favorite,
             VaultItem::Card(item) => item.favorite = favorite,
+            VaultItem::Password(item) => item.favorite = favorite,
+            VaultItem::Api(item) => item.favorite = favorite,
+            VaultItem::Database(item) => item.favorite = favorite,
         }
     }
 
@@ -320,6 +428,9 @@ impl VaultItem {
             VaultItem::Login(item) => &item.group,
             VaultItem::Note(item) => &item.group,
             VaultItem::Card(item) => &item.group,
+            VaultItem::Password(item) => &item.group,
+            VaultItem::Api(item) => &item.group,
+            VaultItem::Database(item) => &item.group,
         }
     }
 
@@ -328,6 +439,9 @@ impl VaultItem {
             VaultItem::Login(item) => item.group = group.to_string(),
             VaultItem::Note(item) => item.group = group.to_string(),
             VaultItem::Card(item) => item.group = group.to_string(),
+            VaultItem::Password(item) => item.group = group.to_string(),
+            VaultItem::Api(item) => item.group = group.to_string(),
+            VaultItem::Database(item) => item.group = group.to_string(),
         }
     }
 
@@ -387,6 +501,27 @@ impl VaultItem {
                     && text(&item.expiry, 20)
                     && text(&item.code, 20)
                     && text(&item.pin, 20)
+            }
+            VaultItem::Password(item) => {
+                text(&item.password, 10_000)
+                    && text(&item.url, 2000)
+                    && item.history.len() <= 20
+                    && item.history.iter().all(|past| text(&past.password, 10_000))
+            }
+            VaultItem::Api(item) => {
+                text(&item.username, 1000)
+                    && text(&item.key, 10_000)
+                    && text(&item.url, 2000)
+                    && text(&item.expires, 20)
+            }
+            VaultItem::Database(item) => {
+                text(&item.engine, 200)
+                    && text(&item.server, 2000)
+                    && text(&item.port, 20)
+                    && text(&item.database, 1000)
+                    && text(&item.username, 1000)
+                    && text(&item.password, 10_000)
+                    && text(&item.options, 10_000)
             }
         }
     }

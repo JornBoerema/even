@@ -10,7 +10,7 @@ import { fieldText, type VaultItem } from "@even/vault-core/items"
 import { providerName } from "@even/vault-core/providers"
 import { deriveFromShare, openShare, parseShareSecret } from "@even/vault-core/share"
 import type { OpenedShare } from "@even/vault-core/wire"
-import { Line, linkOf, TotpLine } from "@/components/lines"
+import { KeyLines, Line, linkOf, TotpLine } from "@/components/lines"
 import { TYPE_ICONS } from "@/components/sidebar"
 import { I18nProvider, useI18n } from "@/i18n"
 import { API_URL } from "@/lib/api"
@@ -135,6 +135,7 @@ function SharedItem() {
               <Line label={t.item.pin} value={item.pin} secret />
             </>
           )}
+          {(item.type === "password" || item.type === "api" || item.type === "database") && <KeyLines item={item} />}
           {item.fields.map((field, index) =>
             field.kind === "url" && !field.hidden ? (
               <WebsiteLine key={`field-${index}`} label={field.label} url={field.value} />

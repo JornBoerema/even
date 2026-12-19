@@ -56,6 +56,13 @@ pub struct ItemEditor {
     expiry: Entity<InputState>,
     code: Entity<InputState>,
     pin: Entity<InputState>,
+    /// The website of a password, the address of an API, the server of a database.
+    address: Entity<InputState>,
+    expires: Entity<InputState>,
+    engine: Entity<InputState>,
+    port: Entity<InputState>,
+    database: Entity<InputState>,
+    options: Entity<InputState>,
     notes: Entity<TextareaState>,
     sign_ins: Vec<SignInField>,
     fields: Vec<OwnField>,
@@ -160,6 +167,42 @@ fn text(input: &Entity<InputState>, cx: &App) -> String {
     input.read(cx).value().to_string()
 }
 
+fn trimmed(input: &Entity<InputState>, cx: &App) -> String {
+    text(input, cx).trim().to_string()
+}
+
+/// A day as it was typed, as it is kept: YYYY-MM-DD. Nothing stays nothing.
+fn day(label: &str, typed: &str) -> Result<String, SharedString> {
+    if typed.is_empty() {
+        return Ok(String::new());
+    }
+    match vault::typed_date(typed) {
+        Some(date) => Ok(date.format("%Y-%m-%d").to_string()),
+        None => Err(t(
+            format!("“{label}” isn't a date. Type it as 31-12-2026."),
+            format!("“{label}” is geen datum. Typ hem als 31-12-2026."),
+        )
+        .into()),
+    }
+}
+
+/// Puts a secret in the place of another. With a `history`, the one that was
+/// replaced stays with the item, so a mistaken change can be undone.
+fn replace_password(kept: &mut String, history: Option<&mut Vec<PastPassword>>, new: String) {
+    if let Some(history) = history.filter(|_| !kept.is_empty() && *kept != new) {
+        history.insert(
+            0,
+            PastPassword {
+                password: std::mem::take(kept),
+                until: vault::now_iso(),
+            },
+        );
+        history.truncate(MAX_HISTORY);
+    }
+    kept.zeroize();
+    *kept = new;
+}
+
 impl ItemEditor {
     pub fn new(
         entry: Option<Entry>,
@@ -201,13 +244,43 @@ impl ItemEditor {
                     input(&login.totp, false, cx),
                 )
             }
-            _ => (
+            VaultItem::Password(item) => (
+                input("", false, cx),
+                input(&item.password, entry.is_some(), cx),
+                Vec::new(),
+                input("", false, cx),
+            ),
+            VaultItem::Api(item) => (
+                input(&item.username, false, cx),
+                input(&item.key, entry.is_some(), cx),
+                Vec::new(),
+                input("", false, cx),
+            ),
+            VaultItem::Database(item) => (
+                input(&item.username, false, cx),
+                input(&item.password, entry.is_some(), cx),
+                Vec::new(),
+                input("", false, cx),
+            ),
+            VaultItem::Note(_) | VaultItem::Card(_) => (
                 input("", false, cx),
                 input("", false, cx),
                 Vec::new(),
                 input("", false, cx),
             ),
         };
+        let (address, expires) = match &start {
+            VaultItem::Password(item) => (item.url.as_str(), ""),
+            VaultItem::Api(item) => (item.url.as_str(), item.expires.as_str()),
+            VaultItem::Database(item) => (item.server.as_str(), ""),
+            _ => ("", ""),
+        };
+        let (address, expires) = (input(address, false, cx), input(&vault::short_date(expires), false, cx));
+        let [engine, port, database, options] = match &start {
+            VaultItem::Database(item) => [&item.engine, &item.port, &item.database, &item.options].map(String::as_str),
+            _ => [""; 4],
+        }
+        .map(|value| input(value, false, cx));
         let (holder, number, expiry, code, pin) = match &start {
             VaultItem::Card(card) => (
                 input(&card.holder, false, cx),
@@ -251,6 +324,12 @@ impl ItemEditor {
             expiry,
             code,
             pin,
+            address,
+            expires,
+            engine,
+            port,
+            database,
+            options,
             notes,
             sign_ins: Vec::new(),
             fields: Vec::new(),
@@ -479,21 +558,8 @@ impl ItemEditor {
         let mut item = self.start.clone();
         match &mut item {
             VaultItem::Login(login) => {
-                let password = text(&self.password, cx);
-                // The password that was replaced stays with the item, so a mistaken change can be undone.
-                if self.entry.is_some() && !login.password.is_empty() && login.password != password {
-                    let replaced = std::mem::take(&mut login.password);
-                    login.history.insert(
-                        0,
-                        PastPassword {
-                            password: replaced,
-                            until: vault::now_iso(),
-                        },
-                    );
-                    login.history.truncate(MAX_HISTORY);
-                }
-                login.password.zeroize();
-                login.password = password;
+                let history = self.entry.is_some().then_some(&mut login.history);
+                replace_password(&mut login.password, history, text(&self.password, cx));
                 login.title = title;
                 login.notes = notes;
                 login.username = text(&self.username, cx);
@@ -525,6 +591,33 @@ impl ItemEditor {
                 card.expiry = text(&self.expiry, cx);
                 card.code = text(&self.code, cx);
                 card.pin = text(&self.pin, cx);
+            }
+            VaultItem::Password(item) => {
+                let history = self.entry.is_some().then_some(&mut item.history);
+                replace_password(&mut item.password, history, text(&self.password, cx));
+                item.title = title;
+                item.notes = notes;
+                item.url = trimmed(&self.address, cx);
+            }
+            VaultItem::Api(item) => {
+                item.title = title;
+                item.notes = notes;
+                item.username = trimmed(&self.username, cx);
+                // Copied from a page, with the line end and all: a key never has those.
+                replace_password(&mut item.key, None, trimmed(&self.password, cx));
+                item.url = trimmed(&self.address, cx);
+                item.expires = day(t("Expires", "Verloopt"), &trimmed(&self.expires, cx))?;
+            }
+            VaultItem::Database(item) => {
+                item.title = title;
+                item.notes = notes;
+                item.engine = trimmed(&self.engine, cx);
+                item.server = trimmed(&self.address, cx);
+                item.port = trimmed(&self.port, cx);
+                item.database = trimmed(&self.database, cx);
+                item.username = trimmed(&self.username, cx);
+                replace_password(&mut item.password, None, text(&self.password, cx));
+                item.options = trimmed(&self.options, cx);
             }
         }
         item.set_fields(self.own_fields(cx)?);
@@ -766,15 +859,8 @@ impl ItemEditor {
             } else {
                 label
             };
-            if own.kind == FieldKind::Date && !value.is_empty() {
-                let Some(date) = vault::typed_date(&value) else {
-                    return Err(t(
-                        format!("“{label}” isn't a date. Type it as 31-12-2026."),
-                        format!("“{label}” is geen datum. Typ hem als 31-12-2026."),
-                    )
-                    .into());
-                };
-                value = date.format("%Y-%m-%d").to_string();
+            if own.kind == FieldKind::Date {
+                value = day(&label, &value)?;
             }
             fields.push(Field {
                 label,
@@ -1108,28 +1194,86 @@ impl ItemEditor {
             )
     }
 
-    fn render_login(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut fields = vec![
-            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
-            ui::vault_field(
-                t("Password", "Wachtwoord"),
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(ui::secret_field(&self.password, window, cx))
-                    .child(
-                        ui::icon_button("generate-password", "magic-wand-01")
-                            .tooltip(ui::tip(t("Generate password", "Wachtwoord genereren")))
-                            .when(self.generator.is_some(), |el| el.bg(theme::muted_bg()))
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_generator(cx))),
-                    ),
-            )
-            .into_any_element(),
-        ];
+    /// The password, with the generator under it when that is open.
+    fn render_password(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let field = ui::vault_field(
+            t("Password", "Wachtwoord"),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(ui::secret_field(&self.password, window, cx))
+                .child(
+                    ui::icon_button("generate-password", "magic-wand-01")
+                        .tooltip(ui::tip(t("Generate password", "Wachtwoord genereren")))
+                        .when(self.generator.is_some(), |el| el.bg(theme::muted_bg()))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_generator(cx))),
+                ),
+        );
+        let mut fields = vec![field.into_any_element()];
         if let Some(generator) = &self.generator {
             fields.push(self.render_generator(generator, cx).into_any_element());
         }
+        fields
+    }
+
+    fn render_api(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        vec![
+            ui::vault_field(
+                t("Username or ID", "Gebruikersnaam of ID"),
+                ui::field(&self.username, window, cx),
+            )
+            .into_any_element(),
+            ui::vault_field(t("Key", "Sleutel"), ui::secret_field(&self.password, window, cx)).into_any_element(),
+            ui::vault_field(t("Address", "Adres"), ui::field(&self.address, window, cx)).into_any_element(),
+            ui::vault_field(
+                t("Expires (dd-mm-yyyy)", "Verloopt (dd-mm-jjjj)"),
+                ui::field(&self.expires, window, cx),
+            )
+            .into_any_element(),
+        ]
+    }
+
+    fn render_database(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut fields = vec![
+            ui::vault_field(
+                t("Type, such as PostgreSQL", "Soort, zoals PostgreSQL"),
+                ui::field(&self.engine, window, cx),
+            )
+            .into_any_element(),
+            div()
+                .flex()
+                .gap(px(12.))
+                .child(
+                    ui::vault_field(t("Server", "Server"), ui::field(&self.address, window, cx))
+                        .flex_1()
+                        .min_w_0(),
+                )
+                .child(
+                    ui::vault_field(t("Port", "Poort"), ui::field(&self.port, window, cx))
+                        .flex_none()
+                        .w(px(110.)),
+                )
+                .into_any_element(),
+            ui::vault_field(t("Database", "Database"), ui::field(&self.database, window, cx)).into_any_element(),
+            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
+        ];
+        fields.extend(self.render_password(window, cx));
+        fields.push(
+            ui::vault_field(
+                t("Connection options", "Verbindingsopties"),
+                ui::field(&self.options, window, cx),
+            )
+            .into_any_element(),
+        );
+        fields
+    }
+
+    fn render_login(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut fields = vec![
+            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
+        ];
+        fields.extend(self.render_password(window, cx));
         fields.push(self.render_sign_ins(window, cx).into_any_element());
         let removable = self.urls.len() > 1;
         fields.push(
@@ -1202,11 +1346,22 @@ impl Render for ItemEditor {
             (false, Kind::Login) => t("New login", "Nieuwe login"),
             (false, Kind::Note) => t("New secure note", "Nieuwe veilige notitie"),
             (false, Kind::Card) => t("New card", "Nieuwe kaart"),
+            (false, Kind::Password) => t("New password", "Nieuw wachtwoord"),
+            (false, Kind::Api) => t("New API credentials", "Nieuwe API-gegevens"),
+            (false, Kind::Database) => t("New database", "Nieuwe database"),
         };
         let fields = match self.start.kind() {
             Kind::Login => self.render_login(window, cx),
             Kind::Card => self.render_card(window, cx),
             Kind::Note => Vec::new(),
+            Kind::Password => {
+                let mut fields = self.render_password(window, cx);
+                let website = ui::vault_field(t("Website", "Website"), ui::field(&self.address, window, cx));
+                fields.push(website.into_any_element());
+                fields
+            }
+            Kind::Api => self.render_api(window, cx),
+            Kind::Database => self.render_database(window, cx),
         };
         let save = ui::button("save", t("Save", "Opslaan"), Variant::Primary);
         div().id("editor").size_full().overflow_y_scroll().child(

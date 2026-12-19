@@ -945,7 +945,7 @@ impl Vault {
     #[cfg(debug_assertions)]
     pub fn demo() -> Vault {
         use even_vault_core::bytes::{random_bytes, to_base64url};
-        use even_vault_core::items::{Card, Field, FieldKind, Login, Note, Passkey, SignIn};
+        use even_vault_core::items::{Api, Card, Database, Field, FieldKind, Login, Note, Passkey, Password, SignIn};
         let key = || -> Key { Zeroizing::new(random_bytes::<32>()) };
         let kdf = KdfParams {
             alg: "argon2id".into(),
@@ -1013,6 +1013,24 @@ impl Vault {
         card.expiry = "08/29".into();
         card.code = "123".into();
         card.pin = "0000".into();
+        let mut router = Password::default();
+        router.title = "Router".into();
+        router.password = "correct-horse-battery-staple".into();
+        router.url = "http://192.168.1.1".into();
+        let mut api = Api::default();
+        api.title = "Weer-API".into();
+        api.username = "client-1".into();
+        api.key = "demo-key-0000".into();
+        api.url = "https://api.example.com/v1".into();
+        api.expires = "2027-06-30".into();
+        let mut database = Database::default();
+        database.title = "Webshop".into();
+        database.engine = "PostgreSQL".into();
+        database.server = "db.example.com".into();
+        database.port = "5432".into();
+        database.database = "shop".into();
+        database.username = "demo".into();
+        database.password = "correct-horse-battery-staple".into();
         let mut binned = Note::default();
         binned.title = "Oude notitie".into();
         let items = vec![
@@ -1025,6 +1043,9 @@ impl Vault {
             (vercel, "", false),
             (VaultItem::Note(note), "demo-home", false),
             (VaultItem::Card(card), "demo-work", false),
+            (VaultItem::Password(router), "demo-home", false),
+            (VaultItem::Api(api), "demo-work", false),
+            (VaultItem::Database(database), "demo-work", false),
             (VaultItem::Note(binned), "", true),
         ];
         let entries = items
@@ -1261,11 +1282,20 @@ pub fn subtitle(item: &VaultItem) -> String {
             format!("•••• {last}")
         }
         VaultItem::Card(card) => card.holder.clone(),
+        VaultItem::Password(password) => host_of(&password.url),
+        VaultItem::Api(api) if !api.username.is_empty() => api.username.clone(),
+        VaultItem::Api(api) => host_of(&api.url),
+        VaultItem::Database(database) => [&database.database, &database.server]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" · "),
         VaultItem::Note(note) => note.notes.lines().next().unwrap_or_default().to_string(),
     }
 }
 
-/// Whether an item answers a search: every word in its title, user name, web addresses, services signed in with, cardholder
+/// Whether an item answers a search: every word in its title, user name, web addresses, services signed in with, cardholder, server
 /// or own fields. Of a hidden field only the name counts.
 pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -1288,6 +1318,17 @@ pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
             text.push('\n');
             text.push_str(&card.holder.to_lowercase());
         }
+        VaultItem::Password(password) => {
+            text.push('\n');
+            text.push_str(&password.url.to_lowercase());
+        }
+        VaultItem::Api(api) => text.push_str(&format!("\n{}\n{}", api.username, api.url).to_lowercase()),
+        VaultItem::Database(item) => {
+            for part in [&item.engine, &item.server, &item.database, &item.username] {
+                text.push('\n');
+                text.push_str(&part.to_lowercase());
+            }
+        }
         VaultItem::Note(_) => {}
     }
     for field in item.fields() {
@@ -1304,7 +1345,7 @@ pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use even_vault_core::items::{Card, Login, Note};
+    use even_vault_core::items::{Card, Database, Login, Note};
 
     fn login(title: &str, username: &str, url: &str) -> VaultItem {
         let mut login = Login::default();
@@ -1349,6 +1390,15 @@ mod tests {
         let mut card = Card::default();
         card.number = "4111 1111 1111 1234".into();
         assert_eq!(subtitle(&VaultItem::Card(card)), "•••• 1234");
+        let mut database = Database::default();
+        database.server = "db.example.nl".into();
+        database.password = "hidden".into();
+        let mut named = database.clone();
+        named.database = "shop".into();
+        assert_eq!(subtitle(&VaultItem::Database(database)), "db.example.nl");
+        let named = VaultItem::Database(named);
+        assert_eq!(subtitle(&named), "shop · db.example.nl");
+        assert!(matches(Some(&named), "shop example") && !matches(Some(&named), "hidden"));
         let mut note = Note::default();
         note.notes = "first\nsecond".into();
         assert_eq!(subtitle(&VaultItem::Note(note)), "first");

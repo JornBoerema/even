@@ -27,6 +27,9 @@ export function fieldText({ kind, value }: Field) {
   return date ? `${date[3]}-${date[2]}-${date[1]}` : value
 }
 
+/** A kept day (YYYY-MM-DD) as it is read: 31-12-2026. */
+export const dayText = (value: string) => fieldText({ label: "", hidden: false, kind: "date", value })
+
 /** A passkey of a login. The app makes and uses them (apps/vault-desktop/core/src/passkey.rs); bytes are base64url. */
 const passkey = z.object({
   credentialId: text(1400),
@@ -48,6 +51,8 @@ const signIn = z.object({
   /** Which account there, if the person said so. */
   account: text(1000).default(""),
 })
+
+const pastPassword = z.object({ password: text(10000), until: z.string() })
 
 const base = {
   title: text(500),
@@ -74,7 +79,7 @@ export const itemSchema = z.discriminatedUnion("type", [
     /** "Sign in with Google": what the site was signed in with. No key or token, only the name of it. */
     signIns: z.array(signIn).max(20).default([]),
     /** Earlier passwords, newest first, so a mistaken change can be undone. */
-    history: z.array(z.object({ password: text(10000), until: z.string() })).max(20).default([]),
+    history: z.array(pastPassword).max(20).default([]),
   }),
   z.object({ type: z.literal("note"), ...base }),
   z.object({
@@ -85,6 +90,39 @@ export const itemSchema = z.discriminatedUnion("type", [
     expiry: text(20).default(""),
     code: text(20).default(""),
     pin: text(20).default(""),
+  }),
+  /** A password by itself: of a device, a file, a door. */
+  z.object({
+    type: z.literal("password"),
+    ...base,
+    password: text(10000).default(""),
+    url: text(2000).default(""),
+    history: z.array(pastPassword).max(20).default([]),
+  }),
+  /** What a program signs in with at an API. */
+  z.object({
+    type: z.literal("api"),
+    ...base,
+    /** A user name, or the id that goes with the key. */
+    username: text(1000).default(""),
+    key: text(10000).default(""),
+    url: text(2000).default(""),
+    /** YYYY-MM-DD. */
+    expires: text(20).default(""),
+  }),
+  /** How to get into a database. */
+  z.object({
+    type: z.literal("database"),
+    ...base,
+    /** What kind it is, in the person's own words: PostgreSQL, MySQL. */
+    engine: text(200).default(""),
+    server: text(2000).default(""),
+    port: text(20).default(""),
+    database: text(1000).default(""),
+    username: text(1000).default(""),
+    password: text(10000).default(""),
+    /** Anything else a connection needs: "sslmode=require". */
+    options: text(10000).default(""),
   }),
 ])
 

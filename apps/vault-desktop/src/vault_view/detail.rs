@@ -27,6 +27,8 @@ enum Shape {
     Mono,
     /// A web address, with a button that opens it.
     Link,
+    /// The address of an API: all of it counts, so all of it shows.
+    Address,
     /// A day, kept as YYYY-MM-DD.
     Date,
     /// A two-factor secret: shows the code of this moment.
@@ -180,6 +182,55 @@ fn lines(item: &VaultItem) -> Vec<Line> {
             ));
             lines.push(line("pin", t("PIN", "Pincode"), &card.pin, Shape::Secret));
         }
+        VaultItem::Password(item) => {
+            lines.push(line(
+                "password",
+                t("Password", "Wachtwoord"),
+                &item.password,
+                Shape::Secret,
+            ));
+            lines.push(line("url", t("Website", "Website"), &item.url, Shape::Link));
+        }
+        VaultItem::Api(item) => {
+            lines.push(line(
+                "username",
+                t("Username or ID", "Gebruikersnaam of ID"),
+                &item.username,
+                Shape::Plain,
+            ));
+            lines.push(line("key", t("Key", "Sleutel"), &item.key, Shape::Secret));
+            lines.push(line("url", t("Address", "Adres"), &item.url, Shape::Address));
+            lines.push(line("expires", t("Expires", "Verloopt"), &item.expires, Shape::Date));
+        }
+        VaultItem::Database(item) => {
+            lines.push(line("engine", t("Type", "Soort"), &item.engine, Shape::Plain));
+            lines.push(line("server", t("Server", "Server"), &item.server, Shape::Plain));
+            lines.push(line("port", t("Port", "Poort"), &item.port, Shape::Plain));
+            lines.push(line(
+                "database",
+                t("Database", "Database"),
+                &item.database,
+                Shape::Plain,
+            ));
+            lines.push(line(
+                "username",
+                t("Username", "Gebruikersnaam"),
+                &item.username,
+                Shape::Plain,
+            ));
+            lines.push(line(
+                "password",
+                t("Password", "Wachtwoord"),
+                &item.password,
+                Shape::Secret,
+            ));
+            lines.push(line(
+                "options",
+                t("Connection options", "Verbindingsopties"),
+                &item.options,
+                Shape::Plain,
+            ));
+        }
         VaultItem::Note(_) => {}
     }
     // The person's own fields.
@@ -213,6 +264,9 @@ pub fn kind_icon(kind: Kind) -> &'static str {
         Kind::Login => "login-03",
         Kind::Note => "note-01",
         Kind::Card => "credit-card",
+        Kind::Password => "lock-password",
+        Kind::Api => "api",
+        Kind::Database => "database-01",
     }
 }
 
@@ -221,6 +275,33 @@ pub fn kind_name(kind: Kind) -> &'static str {
         Kind::Login => t("Login", "Login"),
         Kind::Note => t("Secure note", "Veilige notitie"),
         Kind::Card => t("Card", "Kaart"),
+        Kind::Password => t("Password", "Wachtwoord"),
+        Kind::Api => t("API credentials", "API-gegevens"),
+        Kind::Database => t("Database", "Database"),
+    }
+}
+
+/// All items of a kind together: in the sidebar, above the list.
+pub fn kind_names(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Login => t("Logins", "Logins"),
+        Kind::Note => t("Secure notes", "Veilige notities"),
+        Kind::Card => t("Cards", "Kaarten"),
+        Kind::Password => t("Passwords", "Wachtwoorden"),
+        Kind::Api => t("API credentials", "API-gegevens"),
+        Kind::Database => t("Databases", "Databases"),
+    }
+}
+
+/// The colour of a kind: the place of its tile, and its sign in the sidebar.
+pub fn kind_color(kind: Kind) -> (usize, Rgba) {
+    match kind {
+        Kind::Login => (theme::TILE_BLUE, theme::blue()),
+        Kind::Note => (theme::TILE_VIOLET, theme::violet()),
+        Kind::Card => (theme::TILE_GREEN, theme::success()),
+        Kind::Password => (theme::TILE_PINK, theme::pink()),
+        Kind::Api => (theme::TILE_TEAL, theme::teal()),
+        Kind::Database => (theme::TILE_GREY, theme::slate()),
     }
 }
 
@@ -266,8 +347,7 @@ pub fn avatar(item: Option<&VaultItem>, size: f32) -> Div {
             square().bg(fill).text_color(letter).child(letters)
         }
         (Kind::Login, None) => sign(theme::tile_for(item.title())),
-        (Kind::Note, _) => sign(theme::tile(theme::TILE_VIOLET)),
-        (Kind::Card, _) => sign(theme::tile(theme::TILE_GREEN)),
+        (kind, _) => sign(theme::tile(kind_color(kind).0)),
     }
 }
 
@@ -376,6 +456,7 @@ impl VaultView {
                     None => line.value.to_string(),
                 })
                 .into_any_element(),
+            Shape::Address => div().child(line.value.to_string()).into_any_element(),
             Shape::Link => div().truncate().child(vault::host_of(&line.value)).into_any_element(),
             Shape::Secret if shown => div()
                 .font_family(theme::MONO)
@@ -427,7 +508,7 @@ impl VaultView {
                 .into_any_element(),
             );
         }
-        if line.shape == Shape::Link && vault::link_of(&line.value).is_some() {
+        if matches!(line.shape, Shape::Link | Shape::Address) && vault::link_of(&line.value).is_some() {
             let key = key.clone();
             actions.push(
                 ui::icon_button(SharedString::from(format!("open-{key}")), "link-square-02")
@@ -677,10 +758,7 @@ impl VaultView {
         let (title, body) = if empty {
             (
                 t("Your vault is empty", "Je kluis is nog leeg"),
-                t(
-                    "Add your first login, note or card with",
-                    "Voeg je eerste login, notitie of kaart toe met",
-                ),
+                t("Add your first item with", "Voeg je eerste item toe met"),
             )
         } else {
             (
