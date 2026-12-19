@@ -31,8 +31,8 @@ enum Shape {
     Date,
     /// A two-factor secret: shows the code of this moment.
     Totp,
-    /// Whose passkey it is: something to see, nothing to copy.
-    Passkey,
+    /// Something to see, nothing to copy: whose passkey it is, or the service signed in with.
+    Seen,
 }
 
 /// One line of an opened item. The key names it for the buttons, which look
@@ -42,6 +42,8 @@ struct Line {
     label: SharedString,
     value: Zeroizing<String>,
     shape: Shape,
+    /// A sign before the value.
+    icon: Option<&'static str>,
 }
 
 fn line(key: impl Into<String>, label: impl Into<SharedString>, value: &str, shape: Shape) -> Option<Line> {
@@ -50,6 +52,7 @@ fn line(key: impl Into<String>, label: impl Into<SharedString>, value: &str, sha
         label: label.into(),
         value: Zeroizing::new(value.to_string()),
         shape,
+        icon: None,
     })
 }
 
@@ -59,6 +62,30 @@ pub(super) fn passkey_name(passkey: &Passkey) -> &str {
         .into_iter()
         .find(|name| !name.trim().is_empty())
         .map_or("", String::as_str)
+}
+
+/// "Sign in with Google".
+fn sign_in_with(name: &str) -> String {
+    t(format!("Sign in with {name}"), format!("Inloggen met {name}"))
+}
+
+/// The sign of a service a site lets a person sign in with.
+pub(super) fn provider_icon(provider: &str) -> &'static str {
+    match provider {
+        "google" => "google",
+        "apple" => "apple",
+        "microsoft" => "microsoft",
+        "github" => "github",
+        "facebook" => "facebook-01",
+        "linkedin" => "linkedin-01",
+        "x" => "new-twitter",
+        "gitlab" => "gitlab",
+        "discord" => "discord",
+        "slack" => "slack",
+        "amazon" => "amazon",
+        "paypal" => "paypal",
+        _ => "user-circle",
+    }
 }
 
 /// What a kind of field is called: in the menu, and as the name of one that got none.
@@ -111,8 +138,21 @@ fn lines(item: &VaultItem) -> Vec<Line> {
                         format!("Passkey voor {}", passkey.rp_id),
                     ),
                     passkey_name(passkey),
-                    Shape::Passkey,
+                    Shape::Seen,
                 ));
+            }
+            for (index, sign_in) in login.sign_ins.iter().enumerate() {
+                let key = format!("sign-in-{index}");
+                let name = sign_in.name();
+                let mut line = if sign_in.account.is_empty() {
+                    line(key, t("Sign in with", "Inloggen met"), name, Shape::Seen)
+                } else {
+                    line(key, sign_in_with(name), &sign_in.account, Shape::Plain)
+                };
+                if let Some(line) = &mut line {
+                    line.icon = Some(provider_icon(&sign_in.provider));
+                }
+                lines.push(line);
             }
             for (index, url) in login.urls.iter().enumerate() {
                 lines.push(line(format!("url-{index}"), t("Website", "Website"), url, Shape::Link));
@@ -316,7 +356,16 @@ impl VaultView {
         let shown = self.revealed.contains(&key);
         let mut actions: Vec<AnyElement> = Vec::new();
         let value: AnyElement = match line.shape {
-            Shape::Plain | Shape::Passkey => div().child(line.value.to_string()).into_any_element(),
+            Shape::Plain | Shape::Seen => div()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .children(
+                    line.icon
+                        .map(|icon| theme::hi(icon).size(px(15.)).text_color(theme::muted())),
+                )
+                .child(div().min_w_0().child(line.value.to_string()))
+                .into_any_element(),
             Shape::Mono => div()
                 .font_family(theme::MONO)
                 .child(line.value.to_string())
@@ -388,7 +437,7 @@ impl VaultView {
             );
         }
         let copies = match line.shape {
-            Shape::Passkey => false,
+            Shape::Seen => false,
             Shape::Totp => code_now(&line.value).is_some(),
             _ => true,
         };

@@ -1,12 +1,14 @@
-/** What was typed into the page. */
-export type FillResult = { username: boolean; password: boolean; code: boolean } | { refused: "moved" | "frame" }
+import { pressProvider } from "./providers"
+
+/** What was typed into the page, or whether its button of a provider was pressed. */
+export type FillResult = { username: boolean; password: boolean; code: boolean; pressed?: boolean } | { refused: "moved" | "frame" }
 
 /** What the background hands over for one fill. Empty: not asked for, or the login has none. */
-export type FillValues = { host: string; username: string; password: string; code: string; submit: boolean }
+export type FillValues = { host: string; username: string; password: string; code: string; submit: boolean; /** Sign in with this one instead, by pressing the site's own button. */ provider?: string }
 
 /*
  * Finds and fills the sign-in fields of a page. Runs in the content script's own
- * world, with nothing from outside this file.
+ * world.
  */
 
 const typeOf = (input: HTMLInputElement) => input.type.toLowerCase()
@@ -164,10 +166,11 @@ async function sendCode(field: HTMLInputElement) {
  * the page, in its own top frame, and only if the page is still the site the login
  * was matched to: a page that navigated in the meantime gets nothing.
  */
-export async function fillLogin({ host, username, password, code, submit }: FillValues): Promise<FillResult> {
+export async function fillLogin({ host, username, password, code, submit, provider }: FillValues): Promise<FillResult> {
   if (window.top !== window) return { refused: "frame" }
   if (location.hostname.toLowerCase().replace(/\.$/, "") !== host) return { refused: "moved" }
   const fields = findFields()
+  if (provider) return { username: false, password: false, code: false, pressed: pressProvider(provider, fields.password !== null) }
   const filled = { username: false, password: false, code: false }
   if (fields.user && username) {
     type(fields.user, username)

@@ -62,7 +62,7 @@ async function read(): Promise<Open | null> {
 
 /** Forgets the items, and what was waiting for a page: a login to save, a code to fill in (background.ts). `why`: what the app said. */
 async function forget(why: Closed) {
-  await chrome.storage.session.remove([...STORED, "offers", "expected"])
+  await chrome.storage.session.remove([...STORED, "offers", "presses", "expected"])
   await chrome.storage.session.set({ closed: why, asked: Date.now() })
 }
 

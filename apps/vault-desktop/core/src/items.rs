@@ -17,6 +17,26 @@ use crate::seal::{open, seal, SealError, KEY_LENGTH};
 pub const MAX_PASSKEYS: usize = 20;
 /// How many fields of the person's own making one item holds.
 pub const MAX_FIELDS: usize = 100;
+/// How many services one login signs in with.
+pub const MAX_SIGN_INS: usize = 20;
+
+/// The services a site lets a person sign in with, in the order they are offered:
+/// what [`SignIn::provider`] says, and the name. The same list as
+/// packages/vault-core/src/providers.ts.
+pub const PROVIDERS: [(&str, &str); 12] = [
+    ("google", "Google"),
+    ("apple", "Apple"),
+    ("microsoft", "Microsoft"),
+    ("github", "GitHub"),
+    ("facebook", "Facebook"),
+    ("linkedin", "LinkedIn"),
+    ("x", "X"),
+    ("gitlab", "GitLab"),
+    ("discord", "Discord"),
+    ("slack", "Slack"),
+    ("amazon", "Amazon"),
+    ("paypal", "PayPal"),
+];
 
 /// A field of the person's own making.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -104,6 +124,27 @@ pub struct Passkey {
     pub created_at: String,
 }
 
+/// A service a login signs in with, instead of or beside a password: "Sign in
+/// with Google". No key or token, only which one it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct SignIn {
+    /// A key of [`PROVIDERS`]. Kept as it was read, so one only a newer version knows survives.
+    pub provider: String,
+    /// Which account there, if the person said so.
+    #[serde(default)]
+    pub account: String,
+}
+
+impl SignIn {
+    /// What the service is called; one this version doesn't know is called what it was saved as.
+    pub fn name(&self) -> &str {
+        PROVIDERS
+            .iter()
+            .find(|(key, _)| *key == self.provider)
+            .map_or(&self.provider, |(_, name)| name)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct Login {
     pub title: String,
@@ -127,6 +168,8 @@ pub struct Login {
     pub totp: String,
     #[serde(default)]
     pub passkeys: Vec<Passkey>,
+    #[serde(default, rename = "signIns")]
+    pub sign_ins: Vec<SignIn>,
     /// Earlier passwords, newest first, so a mistaken change can be undone.
     #[serde(default)]
     pub history: Vec<PastPassword>,
@@ -329,6 +372,11 @@ impl VaultItem {
                             && text(&passkey.user_display_name, 500)
                             && text(&passkey.private_key, 100)
                     })
+                    && item.sign_ins.len() <= MAX_SIGN_INS
+                    && item
+                        .sign_ins
+                        .iter()
+                        .all(|sign_in| text(&sign_in.provider, 100) && text(&sign_in.account, 1000))
                     && item.history.len() <= 20
                     && item.history.iter().all(|past| text(&past.password, 10_000))
             }
@@ -539,6 +587,29 @@ mod tests {
         let newer = read(r#"{"label":"a","value":"b","hidden":false,"kind":"colour"}"#);
         assert_eq!(newer.shown_as(), FieldKind::Text);
         assert_eq!(serde_json::to_value(&newer).unwrap()["kind"], "colour");
+    }
+
+    #[test]
+    fn a_login_keeps_what_it_signs_in_with() {
+        let read = |json: &str| serde_json::from_str::<VaultItem>(json).unwrap();
+        let VaultItem::Login(login) = read(
+            r#"{"type":"login","title":"a","signIns":[{"provider":"github"},{"provider":"newer","account":"sam"}]}"#,
+        ) else {
+            unreachable!()
+        };
+        assert_eq!(
+            (login.sign_ins[0].name(), login.sign_ins[1].name()),
+            ("GitHub", "newer")
+        );
+        let json = serde_json::to_value(&login).unwrap();
+        assert_eq!(
+            json["signIns"][1],
+            serde_json::json!({ "provider": "newer", "account": "sam" })
+        );
+        // An item from before it.
+        assert!(
+            matches!(read(r#"{"type":"login","title":"a"}"#), VaultItem::Login(login) if login.sign_ins.is_empty())
+        );
     }
 
     #[test]

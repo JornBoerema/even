@@ -5,7 +5,9 @@
 //! vault's work (super::VaultView), which hears [`EditorEvent::Save`].
 
 use even_vault_core::generator::{generate_password, GeneratorOptions};
-use even_vault_core::items::{Field, FieldKind, Kind, PastPassword, VaultItem, MAX_FIELDS};
+use even_vault_core::items::{
+    Field, FieldKind, Kind, PastPassword, SignIn, VaultItem, MAX_FIELDS, MAX_SIGN_INS, PROVIDERS,
+};
 use even_vault_core::totp::{parse_totp, totp_about};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
@@ -14,7 +16,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::{Zeroize as _, Zeroizing};
 
-use super::detail::{field_kind_name, passkey_name};
+use super::detail::{field_kind_name, passkey_name, provider_icon};
 use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Entry};
@@ -55,8 +57,9 @@ pub struct ItemEditor {
     code: Entity<InputState>,
     pin: Entity<InputState>,
     notes: Entity<TextareaState>,
+    sign_ins: Vec<SignInField>,
     fields: Vec<OwnField>,
-    /// The id the next field gets.
+    /// The id the next field or sign-in gets.
     next_field: usize,
     generator: Option<Generator>,
     error: Option<SharedString>,
@@ -75,6 +78,16 @@ struct OwnField {
     /// The kind as it was read; it may be one this version doesn't know.
     stored_kind: String,
     _subscriptions: [Subscription; 2],
+}
+
+/// A service this login signs in with, and whose account there.
+struct SignInField {
+    /// Stays with it while others come and go.
+    id: usize,
+    /// As it was read; it may be one this version doesn't know.
+    provider: String,
+    account: Entity<InputState>,
+    _subscription: Subscription,
 }
 
 fn field_icon(kind: FieldKind) -> &'static str {
@@ -218,6 +231,10 @@ impl ItemEditor {
         });
         title.update(cx, |input, cx| input.focus(window, cx));
         let kept = start.fields().to_vec();
+        let sign_ins = match &start {
+            VaultItem::Login(login) => login.sign_ins.clone(),
+            _ => Vec::new(),
+        };
         let mut editor = Self {
             entry,
             start,
@@ -235,6 +252,7 @@ impl ItemEditor {
             code,
             pin,
             notes,
+            sign_ins: Vec::new(),
             fields: Vec::new(),
             next_field: 0,
             generator: None,
@@ -244,6 +262,9 @@ impl ItemEditor {
         };
         for field in &kept {
             editor.push_field(field, true, window, cx);
+        }
+        for sign_in in &sign_ins {
+            editor.push_sign_in(sign_in, window, cx);
         }
         editor
     }
@@ -483,6 +504,14 @@ impl ItemEditor {
                     .filter(|url| !url.is_empty())
                     .collect();
                 login.totp = text(&self.totp, cx).trim().to_string();
+                login.sign_ins = self
+                    .sign_ins
+                    .iter()
+                    .map(|sign_in| SignIn {
+                        provider: sign_in.provider.clone(),
+                        account: text(&sign_in.account, cx).trim().to_string(),
+                    })
+                    .collect();
             }
             VaultItem::Note(note) => {
                 note.title = title;
@@ -541,6 +570,114 @@ impl ItemEditor {
             self.urls.remove(index);
             cx.notify();
         }
+    }
+
+    fn push_sign_in(&mut self, sign_in: &SignIn, window: &mut Window, cx: &mut Context<Self>) {
+        let account = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Which account (optional)", "Welk account (optioneel)"))
+                .default_value(sign_in.account.clone())
+        });
+        let subscription = cx.subscribe(&account, |this, _, event: &InputEvent, cx| match event {
+            InputEvent::Change => {
+                this.error = None;
+                cx.notify();
+            }
+            InputEvent::PressEnter { .. } => this.submit(cx),
+            _ => {}
+        });
+        self.sign_ins.push(SignInField {
+            id: self.next_field,
+            provider: sign_in.provider.clone(),
+            account,
+            _subscription: subscription,
+        });
+        self.next_field += 1;
+    }
+
+    fn add_sign_in(&mut self, provider: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sign_ins.len() >= MAX_SIGN_INS {
+            return;
+        }
+        let mut sign_in = SignIn::default();
+        sign_in.provider = provider.into();
+        self.push_sign_in(&sign_in, window, cx);
+        if let Some(added) = self.sign_ins.last() {
+            added.account.update(cx, |input, cx| input.focus(window, cx));
+        }
+        cx.notify();
+    }
+
+    fn remove_sign_in(&mut self, id: usize, cx: &mut Context<Self>) {
+        self.sign_ins.retain(|sign_in| sign_in.id != id);
+        cx.notify();
+    }
+
+    /// The services this login signs in with, and the menu that adds one.
+    fn render_sign_ins(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let rows: Vec<Div> = self
+            .sign_ins
+            .iter()
+            .map(|field| {
+                let id = field.id;
+                let mut sign_in = SignIn::default();
+                sign_in.provider = field.provider.clone();
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(8.))
+                            .w(px(160.))
+                            .px(px(4.))
+                            .text_size(px(14.))
+                            .child(
+                                theme::hi(provider_icon(&field.provider))
+                                    .size(px(16.))
+                                    .text_color(theme::muted()),
+                            )
+                            .child(div().min_w_0().truncate().child(sign_in.name().to_string())),
+                    )
+                    .child(div().flex_1().min_w_0().child(ui::field(&field.account, window, cx)))
+                    .child(
+                        ui::icon_button(("remove-sign-in", id), "cancel-01")
+                            .tooltip(ui::tip(t("Remove", "Weghalen")))
+                            .on_click(cx.listener(move |this, _, _, cx| this.remove_sign_in(id, cx))),
+                    )
+            })
+            .collect();
+        let view = cx.entity().downgrade();
+        let options = PROVIDERS
+            .iter()
+            .map(|(key, name)| (provider_icon(key), SharedString::from(*name)))
+            .collect();
+        let add = ui::menu_link(
+            "add-sign-in",
+            "add-01",
+            t("Add Google, Apple or another", "Google, Apple of een ander toevoegen"),
+            options,
+            move |index, window, cx| {
+                let Some((provider, _)) = PROVIDERS.get(index) else {
+                    return;
+                };
+                let _ = view.update(cx, |this, cx| this.add_sign_in(provider, window, cx));
+            },
+        );
+        ui::vault_field(
+            t("Sign in with", "Inloggen met"),
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(rows)
+                .when(self.sign_ins.len() < MAX_SIGN_INS, |el| {
+                    el.child(div().flex().ml(px(-6.)).child(add))
+                }),
+        )
     }
 
     /// Puts a field in the form. `masked`: a password starts as dots.
@@ -993,6 +1130,7 @@ impl ItemEditor {
         if let Some(generator) = &self.generator {
             fields.push(self.render_generator(generator, cx).into_any_element());
         }
+        fields.push(self.render_sign_ins(window, cx).into_any_element());
         let removable = self.urls.len() > 1;
         fields.push(
             ui::vault_field(

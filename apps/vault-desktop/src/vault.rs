@@ -945,7 +945,7 @@ impl Vault {
     #[cfg(debug_assertions)]
     pub fn demo() -> Vault {
         use even_vault_core::bytes::{random_bytes, to_base64url};
-        use even_vault_core::items::{Card, Field, FieldKind, Login, Note, Passkey};
+        use even_vault_core::items::{Card, Field, FieldKind, Login, Note, Passkey, SignIn};
         let key = || -> Key { Zeroizing::new(random_bytes::<32>()) };
         let kdf = KdfParams {
             alg: "argon2id".into(),
@@ -965,6 +965,10 @@ impl Vault {
             login.favorite = favorite;
             VaultItem::Login(login)
         };
+        let sign_in = |provider: &str, account: &str| SignIn {
+            provider: provider.into(),
+            account: account.into(),
+        };
         let mut github = login(
             "GitHub",
             "demo@example.com",
@@ -982,6 +986,7 @@ impl Vault {
             passkey.private_key = to_base64url(&[7; 32]);
             passkey.created_at = "2026-12-17T10:00:00.000Z".into();
             login.passkeys = vec![passkey];
+            login.sign_ins = vec![sign_in("google", "demo@example.com")];
             let field = |label: &str, value: &str, kind: FieldKind| Field {
                 label: label.into(),
                 value: value.into(),
@@ -992,6 +997,11 @@ impl Vault {
                 field("Herstelcode", "a1b2c-3d4e5", FieldKind::Password),
                 field("Verloopt", "2027-03-01", FieldKind::Date),
             ];
+        }
+        let mut vercel = login("Vercel", "", "vercel.com", "", false);
+        if let VaultItem::Login(login) = &mut vercel {
+            login.password.clear();
+            login.sign_ins = vec![sign_in("github", "")];
         }
         let mut note = Note::default();
         note.title = "Wifi thuis".into();
@@ -1012,7 +1022,7 @@ impl Vault {
                 "demo-work",
                 false,
             ),
-            (login("Vercel", "demo", "vercel.com", "", false), "", false),
+            (vercel, "", false),
             (VaultItem::Note(note), "demo-home", false),
             (VaultItem::Card(card), "demo-work", false),
             (VaultItem::Note(binned), "", true),
@@ -1235,6 +1245,15 @@ pub fn host_of(value: &str) -> String {
 pub fn subtitle(item: &VaultItem) -> String {
     match item {
         VaultItem::Login(login) if !login.username.is_empty() => login.username.clone(),
+        VaultItem::Login(login) if !login.sign_ins.is_empty() => {
+            let sign_in = &login.sign_ins[0];
+            if sign_in.account.is_empty() {
+                let name = sign_in.name();
+                t(format!("Sign in with {name}"), format!("Inloggen met {name}"))
+            } else {
+                sign_in.account.clone()
+            }
+        }
         VaultItem::Login(login) => host_of(login.urls.first().map(String::as_str).unwrap_or_default()),
         VaultItem::Card(card) if !card.number.is_empty() => {
             let digits: Vec<char> = card.number.chars().filter(|c| !c.is_whitespace()).collect();
@@ -1246,7 +1265,7 @@ pub fn subtitle(item: &VaultItem) -> String {
     }
 }
 
-/// Whether an item answers a search: every word in its title, user name, web addresses, cardholder
+/// Whether an item answers a search: every word in its title, user name, web addresses, services signed in with, cardholder
 /// or own fields. Of a hidden field only the name counts.
 pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
     let query = query.trim().to_lowercase();
@@ -1260,6 +1279,9 @@ pub fn matches(item: Option<&VaultItem>, query: &str) -> bool {
             for part in std::iter::once(&login.username).chain(&login.urls) {
                 text.push('\n');
                 text.push_str(&part.to_lowercase());
+            }
+            for sign_in in &login.sign_ins {
+                text.push_str(&format!("\n{}\n{}", sign_in.name(), sign_in.account).to_lowercase());
             }
         }
         VaultItem::Card(card) => {
@@ -1334,6 +1356,14 @@ mod tests {
 
     #[test]
     fn finds_items_by_every_word() {
+        let mut through = login("Vercel", "", "vercel.com");
+        if let VaultItem::Login(login) = &mut through {
+            let mut sign_in = even_vault_core::items::SignIn::default();
+            sign_in.provider = "github".into();
+            login.sign_ins = vec![sign_in];
+        }
+        assert!(matches(Some(&through), "vercel github"));
+        assert!(subtitle(&through).ends_with("GitHub"));
         let item = login("GitHub", "sam@example.nl", "https://github.com");
         assert!(matches(Some(&item), ""));
         assert!(matches(Some(&item), "git SAM"));

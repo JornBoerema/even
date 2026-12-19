@@ -41,6 +41,14 @@ const passkey = z.object({
   createdAt: z.string(),
 })
 
+/** A service this login signs in with, instead of or beside a password. */
+const signIn = z.object({
+  /** A key of PROVIDERS (providers.ts), or of a newer version's. */
+  provider: text(100),
+  /** Which account there, if the person said so. */
+  account: text(1000).default(""),
+})
+
 const base = {
   title: text(500),
   notes: text(100000).default(""),
@@ -63,6 +71,8 @@ export const itemSchema = z.discriminatedUnion("type", [
     /** An otpauth:// address or a bare base32 secret. */
     totp: text(2000).default(""),
     passkeys: z.array(passkey).max(20).default([]),
+    /** "Sign in with Google": what the site was signed in with. No key or token, only the name of it. */
+    signIns: z.array(signIn).max(20).default([]),
     /** Earlier passwords, newest first, so a mistaken change can be undone. */
     history: z.array(z.object({ password: text(10000), until: z.string() })).max(20).default([]),
   }),

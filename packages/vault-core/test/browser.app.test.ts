@@ -65,6 +65,7 @@ const LOGIN: VaultItem = {
   urls: ["example.com"],
   totp: "",
   passkeys: [],
+  signIns: [],
   notes: "",
   fields: [],
   favorite: false,

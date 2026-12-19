@@ -39,6 +39,7 @@ const LOGIN: VaultItem = {
   urls: ["https://github.com/login"],
   totp: "",
   passkeys: [],
+  signIns: [],
   notes: "Line one\nLine two",
   fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
   favorite: true,

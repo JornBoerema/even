@@ -54,6 +54,10 @@ const en = {
   item: {
     back: "Back",
     fill: "Fill in",
+    signIn: "Sign in",
+    signInThrough: "Sign in with",
+    signInWith: (name: string) => `Sign in with ${name}`,
+    pickProvider: (name: string) => `Choose ${name} on the site itself.`,
     username: "Username",
     password: "Password",
     totp: "Two-factor code",
@@ -172,6 +176,10 @@ const nl: typeof en = {
   item: {
     back: "Terug",
     fill: "Invullen",
+    signIn: "Inloggen",
+    signInThrough: "Inloggen met",
+    signInWith: (name: string) => `Inloggen met ${name}`,
+    pickProvider: (name: string) => `Kies ${name} op de site zelf.`,
     username: "Gebruikersnaam",
     password: "Wachtwoord",
     totp: "Tweestapscode",

@@ -14,7 +14,9 @@ use std::path::PathBuf;
 
 use even_vault_core::browser::{self, asker, Ask};
 use even_vault_core::bytes::{from_base64, key_from_base64, to_base64, to_base64url};
-use even_vault_core::items::{open_item, seal_item, Card, Field, Login, Note, Passkey, PastPassword, VaultItem};
+use even_vault_core::items::{
+    open_item, seal_item, Card, Field, Login, Note, Passkey, PastPassword, SignIn, VaultItem,
+};
 use even_vault_core::keys::{
     change_password, create_account, create_vault_key, derive_from_password, derive_from_recovery, open_account_key,
     open_account_key_by_recovery, open_private_key, open_secret_key, open_vault_key, public_key_of, read_recovery_key,
@@ -171,6 +173,10 @@ fn items() -> Vec<VaultItem> {
     passkey.private_key = to_base64url(&[7; 32]);
     passkey.created_at = "2026-12-19T10:00:00.000Z".into();
     login.passkeys = vec![passkey];
+    login.sign_ins = vec![SignIn {
+        provider: "google".into(),
+        account: "sam@example.nl".into(),
+    }];
     login.favorite = true;
     login.group = "3e3d8051-9f8a-4d74-bc6e-3f7a8b9cadb4".into();
     login.history = vec![PastPassword {

@@ -7,6 +7,7 @@ import { Spinner } from "@even/ui/components/spinner"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { toBase64 } from "@even/vault-core/bytes"
 import { fieldText, type VaultItem } from "@even/vault-core/items"
+import { providerName } from "@even/vault-core/providers"
 import { deriveFromShare, openShare, parseShareSecret } from "@even/vault-core/share"
 import type { OpenedShare } from "@even/vault-core/wire"
 import { Line, linkOf, TotpLine } from "@/components/lines"
@@ -117,6 +118,9 @@ function SharedItem() {
               <Line label={t.item.username} value={item.username} />
               <Line label={t.item.password} value={item.password} secret />
               <TotpLine secret={item.totp} />
+              {item.signIns.map(({ provider, account }, index) => (
+                <Line key={`sign-in-${index}`} label={account ? t.item.signInWith(providerName(provider)) : t.item.signInThrough} value={account || providerName(provider)} />
+              ))}
               {item.urls.filter(Boolean).map((url, index) => (
                 <WebsiteLine key={index} label={t.item.website} url={url} />
               ))}

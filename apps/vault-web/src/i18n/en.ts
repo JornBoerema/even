@@ -86,6 +86,8 @@ export const en = {
     title: "Title",
     username: "Username",
     password: "Password",
+    signInThrough: "Sign in with",
+    signInWith: (name: string) => `Sign in with ${name}`,
     website: "Website",
     addWebsite: "Add website",
     totp: "Two-factor code",

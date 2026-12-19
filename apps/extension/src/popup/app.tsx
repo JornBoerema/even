@@ -24,6 +24,7 @@ import { Switch } from "@even/ui/components/switch"
 import { cn } from "@even/ui/lib/utils"
 import { generatePassword } from "@even/vault-core/generator"
 import { fieldText, type VaultItem } from "@even/vault-core/items"
+import { providerName } from "@even/vault-core/providers"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
 import { parseTotp, totpAbout, totpCode } from "@even/vault-core/totp"
 import type { FillAnswer, Message } from "@/background"
@@ -150,13 +151,16 @@ function ClosedGate({ why, onAgain }: { why: Closed; onAgain: () => Promise<void
 const TYPE_ICONS: Record<VaultItem["type"], IconSvgElement> = { login: Login03Icon, note: Note01Icon, card: CreditCardIcon }
 
 function subtitle(item: VaultItem) {
-  if (item.type === "login") return item.username || hostOf(item.urls[0] ?? "") || ""
+  if (item.type === "login") return item.username || item.signIns[0]?.account || hostOf(item.urls[0] ?? "") || ""
   if (item.type === "card") return item.number ? `•••• ${item.number.replace(/\s/g, "").slice(-4)}` : item.holder
   return ""
 }
 
+/** The provider to sign in with when there is no password to fill in. */
+const throughOf = (item: VaultItem | null) => (item?.type === "login" && !item.password ? item.signIns[0]?.provider : undefined)
+
 const searchable = (item: VaultItem) =>
-  [item.title, item.type === "login" ? [item.username, ...item.urls] : [], item.type === "card" ? item.holder : "", item.fields.flatMap((field) => [field.label, field.hidden ? "" : field.value])]
+  [item.title, item.type === "login" ? [item.username, ...item.urls, ...item.signIns.flatMap(({ provider, account }) => [providerName(provider), account])] : [], item.type === "card" ? item.holder : "", item.fields.flatMap((field) => [field.label, field.hidden ? "" : field.value])]
     .flat()
     .join("\n")
     .toLowerCase()
@@ -226,13 +230,15 @@ function Vault({
     if (!fitOf(entry)) return setNotice(t.item.otherSite)
     if (!safeToFill(page.url)) return setNotice(t.item.notSecure)
     // The background decides once more, on what the browser says the page is.
-    const answer = (await send({ type: "fill", itemId: entry.id, tabId: page.tabId, submit: false }).catch(() => undefined)) as FillAnswer | undefined
+    const provider = throughOf(entry.item)
+    const answer = (await send({ type: "fill", itemId: entry.id, tabId: page.tabId, submit: false, provider }).catch(() => undefined)) as FillAnswer | undefined
     if (!answer) return setNotice(t.item.cantReach)
     if (!answer.ok)
       return setNotice(answer.reason === "other-site" ? t.item.moved : answer.reason === "not-secure" ? t.item.notSecure : t.item.cantReach)
     const result = answer.result
     if ("refused" in result) return setNotice(result.refused === "moved" ? t.item.moved : t.item.cantReach)
-    if (!result.username && !result.password && !result.code) return setNotice(t.item.noFields)
+    if (provider && !result.pressed) return setNotice(t.item.pickProvider(providerName(provider)))
+    if (!provider && !result.username && !result.password && !result.code) return setNotice(t.item.noFields)
     if (answer.codeCopied) {
       setNotice(t.item.codeCopied)
       return void setTimeout(() => window.close(), 1400)
@@ -298,7 +304,7 @@ function Vault({
       </button>
       {fitOf(entry) && (
         <Button size="sm" className="ext-row-fill ext-fill" onClick={() => void fill(entry)}>
-          {t.item.fill}
+          {throughOf(entry.item) ? t.item.signIn : t.item.fill}
         </Button>
       )}
     </li>
@@ -544,7 +550,7 @@ function Detail({
         <span className="ext-detail-title">{item ? item.title || t.list.untitled : t.list.unreadable}</span>
         {item?.type === "login" && canFill && (
           <Button size="sm" className="ext-fill" onClick={onFill}>
-            {t.item.fill}
+            {throughOf(item) ? t.item.signIn : t.item.fill}
           </Button>
         )}
       </header>
@@ -557,6 +563,14 @@ function Detail({
               <Line label={t.item.username} value={item.username} onCopied={copied} />
               <Line label={t.item.password} value={item.password} secret onCopied={copied} />
               <TotpLine secret={item.totp} onCopied={copied} />
+              {item.signIns.map(({ provider, account }, index) => (
+                <Line
+                  key={`sign-in-${index}`}
+                  label={account ? t.item.signInWith(providerName(provider)) : t.item.signInThrough}
+                  value={account || providerName(provider)}
+                  onCopied={account ? copied : undefined}
+                />
+              ))}
               {item.passkeys.map((passkey) => (
                 <Line key={passkey.credentialId} label={t.item.passkey(passkey.rpId)} value={passkey.userName || passkey.userDisplayName || passkey.rpId} />
               ))}
@@ -741,6 +755,7 @@ function AddLogin({ page, onCancel, onSaved }: { page: NonNullable<Page>; onCanc
           urls: [site],
           totp: "",
           passkeys: [],
+          signIns: [],
           notes: "",
           fields: [],
           favorite: false,

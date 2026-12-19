@@ -62,6 +62,18 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 
 Een login, notitie of kaart krijgt eigen velden: tekst, wachtwoord, website, e-mail, telefoon of datum. Het veld heeft een naam en een waarde en wordt met het item versleuteld. `Field.kind` in `core/src/items.rs` zegt de soort; een soort die deze versie niet kent wordt als tekst getoond en blijft bewaard. Een datum staat als `JJJJ-MM-DD` in het item. Zoeken kijkt ook in eigen velden, van een wachtwoord alleen naar de naam.
 
+## Inloggen met Google en andere diensten
+
+Een login bewaart met welke dienst je inlogt (`signIns`: Google, Apple, Microsoft, GitHub en meer), met of zonder wachtwoord. Er staat alleen welke dienst het is en, als je dat invult, welk account. Er komt geen sleutel of token aan te pas. De lijst staat op twee plekken die gelijk moeten blijven: `PROVIDERS` in `core/src/items.rs` en `packages/vault-core/src/providers.ts`.
+
+Toevoegen kan in de app, onder "Inloggen met". De extensie doet het zo (`apps/extension/src/lib/providers.ts`):
+
+- Druk je op een site op "Inloggen met Google" en vraagt de site daarna niet meer om in te loggen, dan biedt de balk aan dat te bewaren. Heeft de kluis precies één login voor die site, dan komt het daarbij. Anders wordt het een nieuwe login.
+- De volgende keer zegt de balk met welke dienst je hier inlogt. "Inloggen" drukt dan op de eigen knop van de site.
+- Een knop telt alleen als zijn hele tekst over inloggen met die dienst gaat. Een artikel over inloggen met Google telt dus niet.
+- Googles eigen knop staat soms in een frame van Google. Die kan de extensie niet indrukken: de balk vraagt dan om dat zelf te doen.
+- Welk Google-account het was kan de extensie niet zien.
+
 ## Passkeys
 
 De app is zelf de passkey-authenticator; de extensie is alleen de weg erheen. De app maakt de privésleutel, bewaart hem versleuteld in de login en zet er zelf de handtekening mee (`core/src/passkey.rs`, ES256). De extensie en de site krijgen hem nooit: `browser::Entry::new` laat hem weg uit alles wat naar de extensie gaat.
@@ -231,6 +243,7 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 - Passkeys in een frame, via verwante domeinen (related origins), met de PRF-extensie of overgezet uit een andere wachtwoordmanager
 - Een kluis delen, en een kluis kiezen in de extensie
 - Codevelden in een frame van een andere site invullen
+- Googles losse inlogvenster (One Tap) herkennen
 - Het noodblad printen, items importeren en wachtwoordgeschiedenis bewerken
 - Een lijst van gekoppelde apparaten, een ander apparaat uitloggen en een nieuwe geheime sleutel maken
 - Een gewijzigd e-mailadres van het Even-account volgen op een gekoppeld apparaat

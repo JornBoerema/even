@@ -88,6 +88,8 @@ export const nl: typeof en = {
     title: "Titel",
     username: "Gebruikersnaam",
     password: "Wachtwoord",
+    signInThrough: "Inloggen met",
+    signInWith: (name: string) => `Inloggen met ${name}`,
     website: "Website",
     addWebsite: "Website toevoegen",
     totp: "Tweestapscode",

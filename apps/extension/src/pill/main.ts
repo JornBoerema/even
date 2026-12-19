@@ -1,11 +1,13 @@
 import "./pill.css"
 import type { FillAnswer, Message, PasskeyUse, PillItem, PillOffer, PillPasskey } from "@/background"
+import { providerName } from "@even/vault-core/providers"
 
 /**
  * Even's bar above a sign-in page. A page of the extension, shown in a frame by
  * content.ts: the site around it can't read it or press its button. It shows which
  * login fits (never the password) and asks the background to fill it in. After
- * signing in with a login the vault doesn't have, it offers to save that one. For
+ * signing in with a login the vault doesn't have, it offers to save that one, also
+ * when that was with Google or another provider. For
  * a locked vault it only offers to unlock. On a page that asks for a two-factor
  * code it offers that, for the logins that have one. And when the site asks for a
  * passkey, it asks where a new one should go, or which one to sign in with; closed,
@@ -27,6 +29,9 @@ const t = nl
       codeCopied: "Tweestapscode gekopieerd",
       saveTitle: "Login bewaren?",
       updateTitle: "Wachtwoord bijwerken?",
+      throughTitle: (name: string) => `${name}-login bewaren?`,
+      through: (name: string) => `Met ${name}`,
+      pickProvider: (name: string) => `Kies ${name} op de site zelf`,
       save: "Bewaren",
       update: "Bijwerken",
       saved: "Bewaard in je kluis",
@@ -58,6 +63,9 @@ const t = nl
       codeCopied: "Two-factor code copied",
       saveTitle: "Save this login?",
       updateTitle: "Update the password?",
+      throughTitle: (name: string) => `Save ${name} sign-in?`,
+      through: (name: string) => `With ${name}`,
+      pickProvider: (name: string) => `Choose ${name} on the site itself`,
       save: "Save",
       update: "Update",
       saved: "Saved in your vault",
@@ -83,6 +91,8 @@ const root = document.getElementById("root")!
 const about = location.hash.slice(1).split(",")
 const forCode = about.includes("code")
 const forPasskey = about.includes("passkey")
+/** The page has no fields, only buttons such as "Sign in with Google". */
+const forThrough = about.includes("through")
 document.documentElement.lang = nl ? "nl" : "en"
 document.documentElement.classList.toggle("dark", about.includes("dark"))
 
@@ -195,9 +205,9 @@ async function signIn() {
   busy = true
   listOpen = false
   render()
-  const answer = await send<FillAnswer>({ type: "fill", itemId: item.id, submit: true }).catch(() => undefined)
+  const answer = await send<FillAnswer>({ type: "fill", itemId: item.id, submit: true, provider: item.provider }).catch(() => undefined)
   busy = false
-  if (answer?.ok && !("refused" in answer.result) && (answer.result.username || answer.result.password || answer.result.code)) {
+  if (answer?.ok && !("refused" in answer.result) && (answer.result.username || answer.result.password || answer.result.code || answer.result.pressed)) {
     done = true
     note = answer.codeCopied ? t.codeCopied : ""
     render()
@@ -205,7 +215,7 @@ async function signIn() {
   }
   // The vault locked in the meantime: nothing to offer any more.
   if (answer && !answer.ok && answer.reason === "locked") return close(false)
-  note = answer?.ok ? (forCode ? t.noCodeField : t.noFields) : t.failed
+  note = answer?.ok && item.provider ? t.pickProvider(providerName(item.provider)) : answer?.ok ? (forCode ? t.noCodeField : t.noFields) : t.failed
   render()
   setTimeout(() => {
     note = ""
@@ -247,13 +257,13 @@ function renderOffer(offer: PillOffer) {
   mark.alt = ""
   const text = el("span", "text")
   const about = [offer.username, offer.host].filter(Boolean).join(" · ")
-  text.append(el("span", "title", offer.kind === "update" ? t.updateTitle : t.saveTitle), el("span", note ? "sub is-note" : "sub", note || about))
+  text.append(el("span", "title", offer.provider ? t.throughTitle(providerName(offer.provider)) : offer.kind === "update" ? t.updateTitle : t.saveTitle), el("span", note ? "sub is-note" : "sub", note || about))
   who.append(mark, text)
   const go = el("button", done ? "go is-done" : "go")
   go.type = "button"
   go.disabled = busy || done
   if (done) go.innerHTML = ICONS.check
-  else go.textContent = offer.kind === "update" ? t.update : t.save
+  else go.textContent = offer.kind === "update" && !offer.provider ? t.update : t.save
   go.addEventListener("click", () => void saveOffer())
   bar.append(
     who,
@@ -310,7 +320,7 @@ function renderKnown({ account, host }: { account: string; host: string }) {
 /** The bar's second line: whose login, or where a new passkey goes. */
 function under(item: PillItem) {
   if (passkey?.kind === "create") return [item.id ? `${t.passkeyIn} ${item.title || t.untitled}` : t.passkeyNew, item.username || passkey.account].filter(Boolean).join(" · ")
-  return [forCode && t.code, item.credentialId && t.passkey, item.username].filter(Boolean).join(" · ")
+  return [forCode && t.code, item.credentialId && t.passkey, item.provider && t.through(providerName(item.provider)), item.username].filter(Boolean).join(" · ")
 }
 
 function render() {
@@ -360,7 +370,7 @@ function render() {
       const button = el("button", index === chosen ? "row is-chosen" : "row")
       button.type = "button"
       const rowText = el("span", "text")
-      rowText.append(el("span", "title", other.title || t.untitled), el("span", "sub", saving ? other.username : [other.credentialId && t.passkey, other.username].filter(Boolean).join(" · ")))
+      rowText.append(el("span", "title", other.title || t.untitled), el("span", "sub", saving ? other.username : [other.credentialId && t.passkey, other.provider && t.through(providerName(other.provider)), other.username].filter(Boolean).join(" · ")))
       button.append(avatar(other), rowText)
       button.addEventListener("click", () => {
         chosen = index
@@ -381,7 +391,7 @@ document.addEventListener("keydown", (event) => event.key === "Escape" && dismis
 
 if (forPasskey) await ask()
 else {
-  const answer = await send<{ items: PillItem[]; offer: PillOffer | null; locked: boolean }>({ type: "pill-items", code: forCode }).catch(() => undefined)
+  const answer = await send<{ items: PillItem[]; offer: PillOffer | null; locked: boolean }>({ type: "pill-items", code: forCode, through: forThrough }).catch(() => undefined)
   items = answer?.items ?? []
   offer = answer?.offer ?? null
   locked = answer?.locked === true

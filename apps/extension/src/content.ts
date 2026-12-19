@@ -1,6 +1,7 @@
 import type { FillRequestAnswer } from "./background"
 import type { PasskeyAnswer } from "./passkeys"
 import { codeFields, fillLogin, wanted } from "./lib/fill"
+import { inGoogleFrame, pressedProvider, providerButtons } from "./lib/providers"
 
 /**
  * The one script Even runs inside web pages. It looks for sign-in fields; when the
@@ -19,7 +20,8 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
  *
  * It also tells the background what you signed in with here, so Even can offer to
  * save a login it doesn't have yet. That is what you typed into this page; nothing
- * comes back but whether there is an offer to show.
+ * comes back but whether there is an offer to show. The same goes for a press on
+ * "Sign in with Google": it tells which provider that was, never an account.
  */
 ;(() => {
   const scope = globalThis as { evenContent?: boolean }
@@ -40,6 +42,7 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
   /** It came without a press: the page only says it would take one. */
   let unasked = false
   let again = false
+  let settling = 0
 
   const visible = (input: HTMLInputElement) => {
     const box = input.getBoundingClientRect()
@@ -64,7 +67,7 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
     frame = document.createElement("iframe")
     frame.title = "Even"
     // The bar is dark when the computer is; only out here can that be asked (see pill.css).
-    const about = [matchMedia("(prefers-color-scheme: dark)").matches && "dark", (show === "code" || show === "passkey") && show].filter(Boolean)
+    const about = [matchMedia("(prefers-color-scheme: dark)").matches && "dark", ["code", "passkey", "through"].includes(show) && show].filter(Boolean)
     frame.src = `${chrome.runtime.getURL("pill.html")}#${about.join(",")}`
     // color-scheme matches the frame's own page, or the browser would paint it a solid backdrop.
     frame.style.cssText =
@@ -74,17 +77,23 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
   }
 
   /** Shows or takes away the bar, by asking the background whether this site has a login. */
-  async function check(always: boolean) {
+  async function check(always: boolean, settled = false) {
     if (asking) return void (again ||= always)
     const codes = codeFields()
     const code = codes.length > 0
     const fields = hasFields(codes)
-    const now = `${location.href} ${fields} ${code}`
+    const providers = Array.from(providerButtons(fields).keys())
+    const now = `${location.href} ${fields} ${code} ${providers.join()}`
     if (!always && now === asked) return
     asked = now
     asking = true
     try {
-      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields, code, passkey })) as { show?: string | null } | undefined
+      const answer = (await chrome.runtime.sendMessage({ type: "page-check", fields, code, providers, settled, passkey })) as { show?: string | null; later?: boolean } | undefined
+      // Signed in through a provider, it seems: see whether the page stays this way.
+      if (answer?.later) {
+        clearTimeout(settling)
+        settling = window.setTimeout(() => document.hasFocus() && void check(true, true), 1500)
+      }
       const show = answer?.show ?? null
       if (show === mode) return
       unmount()
@@ -169,9 +178,19 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
 
   /** What was last reported, so one sign-in is reported once. */
   let reported = ""
+  /** When a provider's button was last pressed. */
+  let through = 0
+
+  /** You are signing in with Google, or another: Even may keep that with the login. */
+  function pressed(provider: string) {
+    through = Date.now()
+    chrome.runtime.sendMessage({ type: "page-provider", provider }).catch(() => {})
+  }
 
   /** You are signing in: tell the background what with, in case the vault doesn't have it. */
   function capture() {
+    // That press was on a provider's button: what stands in the fields is not what signs in.
+    if (Date.now() - through < 1000) return
     // A two-factor code is no password, also where its field hides what you type.
     const codes = codeFields()
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input")).filter((input) => visible(input) && !codes.includes(input))
@@ -202,12 +221,17 @@ import { codeFields, fillLogin, wanted } from "./lib/fill"
   document.addEventListener(
     "click",
     (event) => {
+      const provider = pressedProvider(event, hasFields(codeFields()))
+      // Only a person's own press: not a page's, nor the one Even does when asked to.
+      if (provider) return void (event.isTrusted ? pressed(provider) : (through = Date.now()))
       const button = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input[type="submit"], [role="button"]') : null
       // Not the eye that shows a password, or other helpers inside a form.
       if (button && button.getAttribute("type") !== "button") capture()
     },
     true
   )
+
+  window.addEventListener("blur", () => inGoogleFrame() && pressed("google"))
 
   let timer = 0
   const soon = () => {

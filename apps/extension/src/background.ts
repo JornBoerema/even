@@ -1,6 +1,8 @@
 import "./lib/zod"
 import { z } from "zod"
+import type { LoginItem } from "@even/vault-core/items"
 import { hostOf, matchLogin, safeToFill } from "@even/vault-core/match"
+import { isProvider, ownHost, type ProviderKey } from "@even/vault-core/providers"
 import { parseTotp, totpCode } from "@even/vault-core/totp"
 import { CLIPBOARD_SECONDS } from "./lib/config"
 import type { FillResult, FillValues } from "./lib/fill"
@@ -24,8 +26,8 @@ import type { PasskeyAnswer } from "./passkeys"
  *   itself says the page asking is on that login's site. A page of that site that
  *   asks for the two-factor code right after gets the code of that same login, as
  *   part of the sign-in you pressed for. It may also report what
- *   you signed in with on its own page, so Even can offer to save it; that goes
- *   in, never out.
+ *   you signed in with on its own page, or through which provider, so Even can
+ *   offer to save it; that goes in, never out.
  */
 
 /** What Even's bar shows of a login: never its password. */
@@ -35,6 +37,8 @@ export type PillItem = {
   username: string
   /** Signs in with this passkey, not by filling in. */
   credentialId?: string
+  /** Signs in with this provider (Google, Apple), by the site's own button. */
+  provider?: string
 }
 /** What the bar shows when the site asks for a passkey. */
 export type PillPasskey =
@@ -46,7 +50,7 @@ export type PillPasskey =
   | { kind: "get"; items: PillItem[] }
 export type PasskeyUse = { ok: true } | { ok: false; reason: "locked" | "failed" | "gone" }
 /** What the bar shows of a login it offers to save: never its password. */
-export type PillOffer = { kind: "new" | "update"; host: string; username: string }
+export type PillOffer = { kind: "new" | "update"; host: string; username: string; /** Not a password, but the provider it was signed in with. */ provider?: string }
 
 export type FillAnswer =
   | { ok: true; result: FillResult; codeCopied: boolean }
@@ -56,9 +60,9 @@ export type FillAnswer =
 export type Message =
   | { type: "clipboard-copied" }
   /** Fill a login in; `tabId` from the popup, the bar's own tab otherwise. */
-  | { type: "fill"; itemId: string; tabId?: number; submit: boolean }
-  /** `code`: the page asks for a two-factor code, so only logins that have one. */
-  | { type: "pill-items"; code: boolean }
+  | { type: "fill"; itemId: string; tabId?: number; submit: boolean; provider?: string }
+  /** `code`: the page asks for a two-factor code, so only logins that have one. `through`: it only has buttons of providers. */
+  | { type: "pill-items"; code: boolean; through: boolean }
   /** The bar of a locked vault asks for the app, to unlock it there. */
   | { type: "show-app" }
   /** What to show for the passkey the site asks for. `again`: ask the app now whether it was unlocked. */
@@ -74,8 +78,8 @@ export type Message =
 
 /** From the content script in a page. */
 type PageMessage =
-  /** What the page asks for: a sign-in, a two-factor code. */
-  | { type: "page-check"; fields: boolean; code: boolean; passkey: string | null }
+  /** What the page asks for: a sign-in, a two-factor code. `providers`: what it has buttons for. `settled`: it has been like this for a moment. */
+  | { type: "page-check"; fields: boolean; code: boolean; providers: string[]; settled: boolean; passkey: string | null }
   /** The site asks for a passkey (passkeys.ts), or no longer does. */
   | { type: "passkey-ask"; question: unknown }
   | { type: "passkey-cancel"; id: string }
@@ -83,6 +87,8 @@ type PageMessage =
   | { type: "fill-request"; login: boolean; code: boolean }
   /** What was typed into a sign-in form on the page, as it was sent. */
   | { type: "page-submitted"; username: string; password: string }
+  /** The page's button of a provider was pressed. */
+  | { type: "page-provider"; provider: string }
 
 /** What the content script gets back when it asks for the login it was told to expect. */
 export type FillRequestAnswer =
@@ -105,6 +111,12 @@ async function writeClipboard(text = "") {
 }
 
 const clearClipboardLater = () => chrome.alarms.create("clear-clipboard", { when: Date.now() + CLIPBOARD_SECONDS * 1000 })
+
+/** The ways to sign in with a login, a line for each: its password, and the providers it has. */
+const waysOf = (id: string, { title, username, password, signIns }: LoginItem): PillItem[] => [
+  ...(password || !signIns.length ? [{ id, title, username }] : []),
+  ...signIns.map(({ provider, account }) => ({ id, title, username: account || username, provider })),
+]
 
 /** The logins of an open vault that belong to this page, the exact site first. */
 async function loginsFor(url: string | undefined) {
@@ -148,14 +160,14 @@ async function takeExpected(tabId: number, url: string | undefined) {
 }
 
 /** A fill somebody pressed a button for, waiting for the page's content script to come and get it. */
-const pending = new Map<number, { itemId: string; submit: boolean; until: number }>()
+const pending = new Map<number, { itemId: string; submit: boolean; provider?: string; until: number }>()
 
-async function fill(tabId: number, itemId: string, submit: boolean): Promise<FillAnswer> {
+async function fill(tabId: number, itemId: string, submit: boolean, provider?: string): Promise<FillAnswer> {
   const entries = await openEntries()
   if (!entries) return { ok: false, reason: "locked" }
   const item = entries.find((entry) => entry.id === itemId)?.item
   if (item?.type !== "login") return { ok: false, reason: "unreachable" }
-  pending.set(tabId, { itemId, submit, until: Date.now() + 5000 })
+  pending.set(tabId, { itemId, submit, provider, until: Date.now() + 5000 })
   const ask = () => chrome.tabs.sendMessage(tabId, { type: "even-fill" }, { frameId: 0 }) as Promise<FillResult | { failed: "locked" | "other-site" | "not-secure" } | undefined>
   try {
     let result = await ask().catch(() => undefined)
@@ -198,6 +210,11 @@ async function handOver(tabId: number, url: string, wants: { login: boolean; cod
   if (!waiting || item?.type !== "login" || !host) return { failed: "locked" }
   if (!matchLogin(item.urls, url)) return { failed: "other-site" }
   if (!safeToFill(url)) return { failed: "not-secure" }
+  // Through a provider: nothing of the login goes along, only which button to press.
+  if (waiting.provider) {
+    if (!item.signIns.some(({ provider }) => provider === waiting.provider)) return { failed: "locked" }
+    return { host, username: "", password: "", code: "", submit: false, provider: waiting.provider }
+  }
   const totp = wants.code ? parseTotp(item.totp) : null
   return {
     host,
@@ -236,10 +253,73 @@ async function offerFor(tabId: number) {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
+/**
+ * A press on "Sign in with Google", until it shows whether that went anywhere: the
+ * site is back, or still there, and asks for no sign-in any more. Then it becomes an
+ * offer. Per tab, for ten minutes at most. Which provider and which site, no more.
+ */
+type Press = { provider: ProviderKey; url: string; until: number }
+const PRESS_MINUTES = 10
+
+const readPresses = async () => (((await chrome.storage.session.get("presses")) as { presses?: Record<string, Press> }).presses ?? {})
+
+async function dropPress(tabId: number) {
+  const presses = await readPresses()
+  if (!presses[tabId]) return
+  delete presses[tabId]
+  await chrome.storage.session.set({ presses })
+}
+
+const signsInWith = (logins: Awaited<ReturnType<typeof loginsFor>>, providers: unknown[]) =>
+  logins.some(({ item }) => item.signIns.some(({ provider }) => providers.includes(provider)))
+
+async function notePress(tabId: number, url: string, provider: unknown) {
+  const host = hostOf(url)
+  if (!isProvider(provider) || !host || !safeToFill(url) || ownHost(provider, host)) return
+  // Known already, or a locked vault that can't tell: nothing is kept.
+  if (!(await openEntries()) || signsInWith(await loginsFor(url), [provider])) return dropPress(tabId)
+  await dropOffer(tabId)
+  await chrome.storage.session.set({ presses: { ...(await readPresses()), [tabId]: { provider, url, until: Date.now() + PRESS_MINUTES * 60_000 } } })
+}
+
+/** Signing in often starts on login.example.com and ends on app.example.com. Only for whether to offer; what is saved is where the press was. */
+const family = (url: string) => hostOf(url)?.split(".").slice(-2).join(".")
+
+/** The press of this tab whose sign-in seems done, as the page that is there now asks for none. */
+async function donePress(tabId: number, url: string) {
+  const press = (await readPresses())[tabId]
+  if (!press) return null
+  if (press.until < Date.now() || !(await openEntries())) {
+    await dropPress(tabId)
+    return null
+  }
+  return family(press.url) === family(url) ? press : null
+}
+
+/** Offers to keep the provider: with the site's only login, or else as a new one. */
+async function offerPress(tabId: number, { provider, url }: Press) {
+  const logins = await loginsFor(url)
+  await dropPress(tabId)
+  if (signsInWith(logins, [provider])) return null
+  const existing = logins.length === 1 ? logins[0] : undefined
+  const offer: Offer = {
+    kind: existing ? "update" : "new",
+    itemId: existing?.id,
+    host: hostOf(url)!.replace(/^www\./, ""),
+    username: existing?.item.username ?? "",
+    provider,
+    password: "",
+    until: Date.now() + OFFER_MINUTES * 60_000,
+  }
+  await chrome.storage.session.set({ offers: { ...(await readOffers()), [tabId]: offer } })
+  return offer
+}
+
 /** A page reports what was signed in with. Decides whether that is worth offering to save. */
 async function noteSubmitted(tabId: number, url: string, username: string, password: string) {
   const host = hostOf(url)
   if (!host || !safeToFill(url) || !password || password.length > 10000 || username.length > 1000) return { offer: false }
+  await dropPress(tabId)
   const logins = await loginsFor(url)
   // A locked vault can't tell what it has, nor save: nothing is kept.
   if (!(await openEntries())) return { offer: false }
@@ -269,13 +349,15 @@ async function saveOffer(tabId: number) {
     // On top of the newest version, so a change made elsewhere isn't lost.
     const item = (await refresh())?.find((entry) => entry.id === offer.itemId)?.item
     if (item?.type !== "login") return { ok: false }
-    await change(offer.itemId, {
+    if (offer.provider) {
+      if (!item.signIns.some(({ provider }) => provider === offer.provider)) await change(offer.itemId, { ...item, signIns: [...item.signIns, { provider: offer.provider, account: "" }] })
+    } else await change(offer.itemId, {
       ...item,
       password: offer.password,
       history: [{ password: item.password, until: new Date().toISOString() }, ...item.history].slice(0, 20),
     })
   } else {
-    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", passkeys: [], notes: "", fields: [], favorite: false, group: "", history: [] })
+    await add({ type: "login", title: offer.host, username: offer.username, password: offer.password, urls: [offer.host], totp: "", passkeys: [], signIns: offer.provider ? [{ provider: offer.provider, account: "" }] : [], notes: "", fields: [], favorite: false, group: "", history: [] })
   }
   await dropOffer(tabId)
   return { ok: true }
@@ -385,7 +467,7 @@ async function showQuestion(tabId: number, url: string | undefined, again: boole
     // No one asked for a passkey yet: the site's other logins can be chosen here too.
     if (question.conditional && items.length > 0)
       for (const { id, item } of await loginsFor(url))
-        if (item.password && !items.some((known) => known.id === id)) items.push({ id, title: item.title, username: item.username })
+        if ((item.password || item.signIns.length) && !items.some((known) => known.id === id)) items.push(...waysOf(id, item))
     if (items.length > 0) return { kind: "get", items }
   }
   // Unlocked, and there is none for this site: the browser may have one.
@@ -437,6 +519,7 @@ async function dropExpected(tabId: number) {
 chrome.tabs.onRemoved.addListener((tabId) => {
   void dropOffer(tabId)
   void dropExpected(tabId)
+  void dropPress(tabId)
   void dropQuestion(tabId)
 })
 
@@ -466,16 +549,25 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
     if (message.type === "page-check") {
       const fields = message.fields === true
       const code = message.code === true && !fields
+      const providers = Array.isArray(message.providers) ? message.providers : []
       return answer(
         offerFor(tabId).then(async (offer) => {
           if (await questionShows(tabId, url, typeof message.passkey === "string" ? message.passkey : null)) return { show: "passkey" }
           const next = code && safeToFill(url) ? await takeExpected(tabId, url) : null
           if (next) void fill(tabId, next, true)
           if (offer) return { show: "offer" }
-          if (next || !(fields || code) || !safeToFill(url)) return { show: null }
+          const press = fields || code || providers.length ? null : await donePress(tabId, url)
+          if (press) {
+            // A page that only passes you on is gone in a moment.
+            if (message.settled !== true) return { show: null, later: true }
+            if (await offerPress(tabId, press)) return { show: "offer" }
+          }
+          if (next || !(fields || code || providers.length) || !safeToFill(url)) return { show: null }
           const logins = await loginsFor(url)
           if (code && withCode(logins).length > 0) return { show: "code" }
           if (fields && logins.length > 0) return { show: "logins" }
+          if (!fields && signsInWith(logins, providers)) return { show: "through" }
+          if (!fields && !code) return { show: null }
           // A locked vault can't tell whether it has a login for this site: it offers to be opened.
           return { show: (await lockedVault()) ? "locked" : null }
         })
@@ -484,6 +576,7 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
     if (message.type === "passkey-ask") return answer(takeQuestion(tabId, url, message.question))
     if (message.type === "passkey-cancel") return answer(dropQuestion(tabId, String(message.id)))
     if (message.type === "page-submitted") return answer(noteSubmitted(tabId, url, String(message.username ?? ""), String(message.password ?? "")))
+    if (message.type === "page-provider") return answer(notePress(tabId, url, message.provider))
     if (message.type === "fill-request") return answer(handOver(tabId, url, { login: message.login === true, code: message.code === true }))
     return
   }
@@ -493,15 +586,17 @@ chrome.runtime.onMessage.addListener((message: Message | PageMessage, sender, re
   if (message.type === "fill") {
     const target = message.tabId ?? tabId
     if (target === undefined) return
-    return answer(fill(target, message.itemId, message.submit))
+    return answer(fill(target, message.itemId, message.submit, message.provider))
   }
   if (tabId === undefined) return
   if (message.type === "pill-items")
     return answer(
       Promise.all([offerFor(tabId), loginsFor(sender.tab?.url)]).then(async ([offer, logins]) => ({
         locked: !offer && !logins.length && (await lockedVault()),
-        offer: offer ? ({ kind: offer.kind, host: offer.host, username: offer.username } satisfies PillOffer) : null,
-        items: (message.code ? withCode(logins) : logins).map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username })),
+        offer: offer ? ({ kind: offer.kind, host: offer.host, username: offer.username, provider: offer.provider } satisfies PillOffer) : null,
+        items: message.code
+          ? withCode(logins).map(({ id, item }): PillItem => ({ id, title: item.title, username: item.username }))
+          : logins.flatMap(({ id, item }) => waysOf(id, item)).filter(({ provider }) => provider || !message.through),
       }))
     )
   if (message.type === "pill-passkey") return answer(showQuestion(tabId, sender.tab?.url, message.again === true))

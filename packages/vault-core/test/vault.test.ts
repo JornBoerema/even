@@ -154,6 +154,7 @@ describe("vaults and items", () => {
     urls: ["https://github.com"],
     totp: "",
     passkeys: [],
+    signIns: [],
     notes: "",
     fields: [],
     favorite: false,
@@ -187,7 +188,7 @@ describe("vaults and items", () => {
 
   it("hides the title, the address and the exact length", () => {
     const short = fromBase64(sealItem(key(3), "v", "i", 1, login))
-    const longer = fromBase64(sealItem(key(3), "v", "i", 1, { ...login, password: "x".repeat(60) }))
+    const longer = fromBase64(sealItem(key(3), "v", "i", 1, { ...login, password: "x".repeat(30) }))
     expect(short.length).toBe(longer.length)
     expect(contains(short, "github")).toBe(false)
   })

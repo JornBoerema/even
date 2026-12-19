@@ -89,6 +89,7 @@ const ITEMS: VaultItem[] = [
         createdAt: "2026-12-19T10:00:00.000Z",
       },
     ],
+    signIns: [{ provider: "google", account: "sam@example.nl" }],
     notes: "Line one\nLine two",
     fields: [{ label: "Herstelcode", value: "1234-5678", hidden: true }],
     favorite: true,

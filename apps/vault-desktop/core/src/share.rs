@@ -69,6 +69,8 @@ pub fn shared_copy(item: &VaultItem, along: Along) -> VaultItem {
             copy.username = login.username.clone();
             copy.password = login.password.clone();
             copy.urls = login.urls.clone();
+            // Only which service it is, and whose account: nothing that opens one.
+            copy.sign_ins = login.sign_ins.clone();
             if along.totp {
                 copy.totp = login.totp.clone();
             }
