@@ -38,6 +38,20 @@ pub const PROVIDERS: [(&str, &str); 12] = [
     ("paypal", "PayPal"),
 ];
 
+/// The kinds of database to choose from. The item keeps the name itself, so one
+/// that isn't here stays what it was.
+pub const ENGINES: [&str; 9] = [
+    "PostgreSQL",
+    "MySQL",
+    "MariaDB",
+    "Microsoft SQL Server",
+    "SQLite",
+    "MongoDB",
+    "Redis",
+    "Oracle",
+    "Other",
+];
+
 /// A field of the person's own making.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct Field {

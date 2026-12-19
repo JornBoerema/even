@@ -203,7 +203,12 @@ fn lines(item: &VaultItem) -> Vec<Line> {
             lines.push(line("expires", t("Expires", "Verloopt"), &item.expires, Shape::Date));
         }
         VaultItem::Database(item) => {
-            lines.push(line("engine", t("Type", "Soort"), &item.engine, Shape::Plain));
+            lines.push(line(
+                "engine",
+                t("Type", "Soort"),
+                engine_name(&item.engine),
+                Shape::Plain,
+            ));
             lines.push(line("server", t("Server", "Server"), &item.server, Shape::Plain));
             lines.push(line("port", t("Port", "Poort"), &item.port, Shape::Plain));
             lines.push(line(
@@ -270,6 +275,14 @@ pub fn kind_icon(kind: Kind) -> &'static str {
     }
 }
 
+/// What a kind of database is called: its own name, and only "other" in the person's language.
+pub fn engine_name(engine: &str) -> &str {
+    match engine {
+        "Other" => t("Other", "Anders"),
+        name => name,
+    }
+}
+
 pub fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Login => t("Login", "Login"),
@@ -316,39 +329,43 @@ fn initials(title: &str) -> Option<String> {
 /// The square before an item, in a colour of its own: a login's two letters
 /// in the colour its title gives it, a sign in the colour of its kind for the rest.
 pub fn avatar(item: Option<&VaultItem>, size: f32) -> Div {
-    let square = || {
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(size))
-            .rounded(px(size * 0.26))
-            .text_size(px(size * 0.4))
-            .font_weight(FontWeight::SEMIBOLD)
-    };
-    let Some(item) = item else {
-        return square().bg(theme::muted_bg()).child(
+    match item {
+        Some(item) => avatar_of(item.kind(), item.title(), size),
+        None => square(size).bg(theme::muted_bg()).child(
             theme::hi("square-lock-02")
                 .size(px(size * 0.5))
                 .text_color(theme::muted()),
-        );
-    };
+        ),
+    }
+}
+
+/// As [`avatar`], for an item that is still being made.
+pub fn avatar_of(kind: Kind, title: &str, size: f32) -> Div {
     let sign = |(fill, letter): (Rgba, Rgba)| {
-        square().bg(fill).child(
-            theme::hi(kind_icon(item.kind()))
-                .size(px(size * 0.5))
-                .text_color(letter),
-        )
+        square(size)
+            .bg(fill)
+            .child(theme::hi(kind_icon(kind)).size(px(size * 0.5)).text_color(letter))
     };
-    match (item.kind(), initials(item.title())) {
+    match (kind, initials(title)) {
         (Kind::Login, Some(letters)) => {
-            let (fill, letter) = theme::tile_for(item.title());
-            square().bg(fill).text_color(letter).child(letters)
+            let (fill, letter) = theme::tile_for(title);
+            square(size).bg(fill).text_color(letter).child(letters)
         }
-        (Kind::Login, None) => sign(theme::tile_for(item.title())),
+        (Kind::Login, None) => sign(theme::tile_for(title)),
         (kind, _) => sign(theme::tile(kind_color(kind).0)),
     }
+}
+
+fn square(size: f32) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(size * 0.26))
+        .text_size(px(size * 0.4))
+        .font_weight(FontWeight::SEMIBOLD)
 }
 
 pub fn title_of(item: Option<&VaultItem>) -> SharedString {

@@ -62,6 +62,8 @@ De extensie vult de code in (`apps/extension/src/lib/fill.ts`), in één veld of
 
 Login, wachtwoord, veilige notitie, kaart, API-gegevens en database. De soorten staan in `core/src/items.rs` en `packages/vault-core/src/items.ts` en moeten gelijk blijven. Wachtwoord, API-gegevens en database komen in de zijbalk zodra er een is. De extensie toont en kopieert ze. Invullen doet ze alleen logins.
 
+Het formulier (`src/vault_view/editor.rs`) ziet eruit als het item zelf: regels in kaarten, met `ui::form_card` en `ui::FormRow`. Een datum kies je in een eigen kalender (`src/date_picker.rs`), bij een kaart alleen de maand. De soort database komt uit de lijst `ENGINES` in `core/src/items.rs`. Een soort die daar niet in staat blijft bewaard.
+
 ## Eigen velden
 
 Een login, notitie of kaart krijgt eigen velden: tekst, wachtwoord, website, e-mail, telefoon of datum. Het veld heeft een naam en een waarde en wordt met het item versleuteld. `Field.kind` in `core/src/items.rs` zegt de soort; een soort die deze versie niet kent wordt als tekst getoond en blijft bewaard. Een datum staat als `JJJJ-MM-DD` in het item. Zoeken kijkt ook in eigen velden, van een wachtwoord alleen naar de naam.

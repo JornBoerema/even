@@ -151,7 +151,7 @@ impl VaultView {
             _sheet: None,
             _clock: clock,
         };
-        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|password|api|database|new-password|new-api|new-database|settings|appearance|security|about|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
+        // `EVEN_DEMO_VIEW=vault|name|share|shared|share-note|share-card|password|api|database|new-password|new-api|new-database|calendar|calendar-month|settings|appearance|security|about|bin|edit|new|fields|add|generator|item|delete|renew|key|lock` opens the demo vault there, to look at.
         #[cfg(debug_assertions)]
         if std::env::var_os("EVEN_DEMO").is_some() {
             view.demo(window, cx);
@@ -226,6 +226,13 @@ impl VaultView {
                 };
                 let of_kind = |entry: &&Entry| entry.item.as_ref().is_some_and(|item| item.kind() == kind);
                 self.selected = self.visible(cx).into_iter().find(of_kind).map(|entry| entry.id.clone());
+            }
+            Ok(screen @ ("calendar" | "calendar-month")) => {
+                let kind = if screen == "calendar" { Kind::Api } else { Kind::Card };
+                self.new_item(kind, window, cx);
+                if let Some(editor) = &self.editor {
+                    editor.update(cx, |editor, cx| editor.demo_calendar(cx));
+                }
             }
             Ok("new-password") => self.new_item(Kind::Password, window, cx),
             Ok("new-api") => self.new_item(Kind::Api, window, cx),

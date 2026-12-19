@@ -609,11 +609,6 @@ pub fn secret_field(input: &Entity<InputState>, window: &Window, cx: &App) -> Di
         .child(Input::new(input).appearance(false).mask_toggle())
 }
 
-/// As [`field`], in the letter-by-letter font: codes, card numbers.
-pub fn mono_field(input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
-    field(input, window, cx).font_family(theme::MONO)
-}
-
 pub fn field_shell(focused: bool) -> Div {
     div()
         .flex()
@@ -648,6 +643,322 @@ pub fn area(input: &Entity<TextareaState>, window: &Window, cx: &App) -> Div {
         .bg(theme::mix(theme::input(), 50.))
         .text_size(px(14.))
         .child(Textarea::new(input).appearance(false))
+}
+
+/// One line of a [`form_card`]: a small label above its control, as the lines an
+/// item is shown in, with what can be done about it at the right.
+pub struct FormRow {
+    label: Option<AnyElement>,
+    control: AnyElement,
+    note: Option<AnyElement>,
+    leading: Option<AnyElement>,
+    actions: Vec<AnyElement>,
+    focus: Option<FocusHandle>,
+    focused: bool,
+    bare: bool,
+}
+
+impl FormRow {
+    pub fn new(label: impl Into<SharedString>, control: impl IntoElement) -> Self {
+        let label: SharedString = label.into();
+        Self {
+            label: Some(label.into_any_element()),
+            ..Self::bare(control)
+        }
+    }
+
+    /// Only the control, with the card's own room around it: links.
+    pub fn bare(control: impl IntoElement) -> Self {
+        Self {
+            label: None,
+            control: control.into_any_element(),
+            note: None,
+            leading: None,
+            actions: Vec::new(),
+            focus: None,
+            focused: false,
+            bare: false,
+        }
+    }
+
+    /// The control draws the whole line itself.
+    pub fn filled(control: impl IntoElement) -> Self {
+        Self {
+            bare: true,
+            ..Self::bare(control)
+        }
+    }
+
+    /// A line to type in.
+    pub fn text(label: impl Into<SharedString>, input: &Entity<InputState>, window: &Window, cx: &App) -> Self {
+        Self::new(label, line_input(input)).typed(input, window, cx)
+    }
+
+    /// As [`FormRow::text`], in the letter-by-letter font.
+    pub fn mono(label: impl Into<SharedString>, input: &Entity<InputState>, window: &Window, cx: &App) -> Self {
+        Self::new(label, div().font_family(theme::MONO).child(line_input(input))).typed(input, window, cx)
+    }
+
+    /// A line for a secret: dots, with the eye that shows it.
+    pub fn secret(label: impl Into<SharedString>, input: &Entity<InputState>, window: &Window, cx: &App) -> Self {
+        let shown = !input.read(cx).presentation().is_masked();
+        let line = div()
+            .when(shown, |el| el.font_family(theme::MONO))
+            .child(line_input(input));
+        let (sign, word) = if shown {
+            ("view-off", t("Hide", "Verbergen"))
+        } else {
+            ("view", t("Show", "Tonen"))
+        };
+        let secret = input.clone();
+        let eye = icon_button(("eye", input.entity_id()), sign)
+            .tooltip(tip(word))
+            .on_click(move |_, window, cx| {
+                secret.update(cx, |input, cx| input.set_masked(shown, window, cx));
+            });
+        Self::new(label, line).typed(input, window, cx).action(eye)
+    }
+
+    /// Pressed anywhere, the line gives `input` the keyboard.
+    pub fn typed(mut self, input: &Entity<InputState>, window: &Window, cx: &App) -> Self {
+        let handle = input.read(cx).focus_handle(cx);
+        self.focused |= handle.is_focused(window);
+        self.focus = Some(handle);
+        self
+    }
+
+    /// The label is something to type in as well.
+    pub fn typed_label(mut self, label: &Entity<InputState>, window: &Window, cx: &App) -> Self {
+        self.focused |= label.read(cx).focus_handle(cx).is_focused(window);
+        self.label = Some(
+            line_input_of(label, 16.)
+                .line_height(px(16.))
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .into_any_element(),
+        );
+        self
+    }
+
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused |= focused;
+        self
+    }
+
+    pub fn note(mut self, note: impl IntoElement) -> Self {
+        self.note = Some(note.into_any_element());
+        self
+    }
+
+    pub fn leading(mut self, sign: impl IntoElement) -> Self {
+        self.leading = Some(sign.into_any_element());
+        self
+    }
+
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
+        self
+    }
+
+    fn render(self, place: usize) -> Stateful<Div> {
+        let row = div().id(("row", place)).w_full();
+        if self.bare {
+            return row.child(self.control);
+        }
+        row.flex()
+            .items_center()
+            .gap(px(12.))
+            .min_h(px(if self.label.is_some() { 56. } else { 44. }))
+            .px(px(16.))
+            .py(px(if self.label.is_some() { 9. } else { 8. }))
+            .when_some(self.focus, |el, focus| {
+                el.cursor_text().on_click(move |_, window, cx| focus.focus(window, cx))
+            })
+            .children(self.leading)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .children(self.label.map(|label| {
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(if self.focused {
+                                theme::primary_mark()
+                            } else {
+                                theme::muted()
+                            })
+                            .child(label)
+                    }))
+                    .child(self.control)
+                    .children(self.note.map(|note| div().pt(px(4.)).child(note))),
+            )
+            .when(!self.actions.is_empty(), |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(2.))
+                        .mr(px(-6.))
+                        .children(self.actions),
+                )
+            })
+    }
+}
+
+/// The lines of a form that belong together, in the card an item is shown in.
+pub fn form_card(id: impl Into<ElementId>, rows: Vec<FormRow>) -> Stateful<Div> {
+    let last = rows.len().saturating_sub(1);
+    // Within the card's edge, so a filled line keeps to its corners.
+    let round = theme::RADIUS - px(1.);
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .rounded(theme::RADIUS)
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::card())
+        .children(rows.into_iter().enumerate().map(move |(place, row)| {
+            let focused = row.focused;
+            row.render(place)
+                .when(place == 0, |el| el.rounded_t(round))
+                .when(place == last, |el| el.rounded_b(round))
+                .when(place < last, |el| el.border_b_1().border_color(theme::border()))
+                .when(focused, |el| el.bg(theme::mix(theme::muted_bg(), 60.)))
+        }))
+}
+
+/// A field with nothing around it: the line it is on is its edge.
+pub fn line_input(input: &Entity<InputState>) -> Input {
+    line_input_of(input, 22.).text_size(px(14.))
+}
+
+/// As [`line_input`], as tall as the text wants.
+pub fn line_input_of(input: &Entity<InputState>, height: f32) -> Input {
+    let input = Input::new(input).appearance(false).px(px(0.)).py(px(0.));
+    // Not the input's own `h`: that one is for several lines.
+    Styled::h(input, px(height)).line_height(px(height))
+}
+
+/// What is chosen on a line of a form, with the sign that says it opens
+/// something: the trigger of a menu or a calendar.
+#[derive(IntoElement)]
+pub struct RowTrigger {
+    base: Stateful<Div>,
+    open: bool,
+}
+
+impl RowTrigger {
+    /// `empty` stands there, quieter, while nothing is chosen.
+    pub fn new(
+        id: impl Into<ElementId>,
+        value: impl Into<SharedString>,
+        empty: impl Into<SharedString>,
+        icon: &str,
+    ) -> Self {
+        let value: SharedString = value.into();
+        let (text, color) = if value.is_empty() {
+            (empty.into(), theme::muted())
+        } else {
+            (value, theme::foreground())
+        };
+        Self {
+            base: div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .w_full()
+                .h(px(22.))
+                .text_size(px(14.))
+                .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .child(div().flex_1().min_w_0().truncate().text_color(color).child(text))
+                .child(theme::hi(icon).text_color(theme::muted())),
+            open: false,
+        }
+    }
+
+    /// Small and to itself, for beside other text: the vault an item is in.
+    pub fn small(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Self {
+        Self {
+            base: div()
+                .id(id)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(theme::RADIUS_SM)
+                .text_size(px(13.5))
+                .text_color(theme::muted())
+                .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .hover(|el| el.bg(theme::muted_bg()).text_color(theme::foreground()))
+                .child(value.into())
+                .child(theme::hi("arrow-down-01").size(px(14.)).text_color(theme::muted())),
+            open: false,
+        }
+    }
+}
+
+impl Styled for RowTrigger {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.base.style()
+    }
+}
+
+impl InteractiveElement for RowTrigger {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.base.interactivity()
+    }
+}
+
+impl gpui_kit::component::Selectable for RowTrigger {
+    fn selected(mut self, selected: bool) -> Self {
+        self.open = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.open
+    }
+}
+
+impl gpui_kit::component::menu::DropdownMenu for RowTrigger {}
+
+impl RenderOnce for RowTrigger {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.base.focus_visible(|el| el.text_color(theme::primary_mark()))
+    }
+}
+
+/// A menu of choices behind a [`RowTrigger`]; the chosen one is ticked.
+pub fn choices(
+    trigger: RowTrigger,
+    options: Vec<SelectOption>,
+    on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+
+    let on_pick = std::rc::Rc::new(on_pick);
+    trigger.dropdown_menu(move |mut menu, _, _| {
+        menu = menu.min_w(px(200.));
+        for (index, option) in options.iter().enumerate() {
+            let on_pick = on_pick.clone();
+            let item = PopupMenuItem::new(option.label.clone()).checked(option.selected);
+            menu = menu.item(item.on_click(move |_, window, cx| on_pick(index, window, cx)));
+        }
+        menu
+    })
 }
 
 /// `.vault-field`: a small label above its control, a hint under it.

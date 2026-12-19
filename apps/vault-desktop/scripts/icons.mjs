@@ -15,6 +15,8 @@ const ICONS = [
   "ApiIcon",
   "AppleIcon",
   "ArrowDown01Icon",
+  "ArrowLeft01Icon",
+  "ArrowRight01Icon",
   "ArrowTurnBackwardIcon",
   "ArrowUpRight01Icon",
   "Calendar03Icon",

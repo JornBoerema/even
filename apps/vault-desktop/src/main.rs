@@ -8,6 +8,7 @@ mod assets;
 mod auth;
 mod browser;
 mod clipboard;
+mod date_picker;
 #[cfg(test)]
 mod fake_api;
 mod gate;

@@ -6,19 +6,20 @@
 
 use even_vault_core::generator::{generate_password, GeneratorOptions};
 use even_vault_core::items::{
-    Field, FieldKind, Kind, PastPassword, SignIn, VaultItem, MAX_FIELDS, MAX_SIGN_INS, PROVIDERS,
+    Field, FieldKind, Kind, PastPassword, SignIn, VaultItem, ENGINES, MAX_FIELDS, MAX_SIGN_INS, PROVIDERS,
 };
 use even_vault_core::totp::{parse_totp, totp_about};
-use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use zeroize::{Zeroize as _, Zeroizing};
 
-use super::detail::{field_kind_name, passkey_name, provider_icon};
+use super::detail::{avatar_of, engine_name, field_kind_name, kind_name, passkey_name, provider_icon};
+use crate::date_picker::{Changed, DatePicker, Pick};
 use crate::i18n::t;
-use crate::ui::{self, Variant};
+use crate::ui::{self, FormRow, RowTrigger, SelectOption, Variant};
 use crate::vault::{self, Entry};
 use crate::{prefs, qr, theme};
 
@@ -53,13 +54,14 @@ pub struct ItemEditor {
     scanned: Option<Result<SharedString, SharedString>>,
     holder: Entity<InputState>,
     number: Entity<InputState>,
-    expiry: Entity<InputState>,
+    expiry: Entity<DatePicker>,
     code: Entity<InputState>,
     pin: Entity<InputState>,
     /// The website of a password, the address of an API, the server of a database.
     address: Entity<InputState>,
-    expires: Entity<InputState>,
-    engine: Entity<InputState>,
+    expires: Entity<DatePicker>,
+    /// What kind of database it is: one of [`ENGINES`], or what it was saved as.
+    engine: String,
     port: Entity<InputState>,
     database: Entity<InputState>,
     options: Entity<InputState>,
@@ -79,12 +81,18 @@ struct OwnField {
     /// Stays with it while others come and go.
     id: usize,
     label: Entity<InputState>,
-    value: Entity<InputState>,
+    value: FieldValue,
     /// How it is typed and shown.
     kind: FieldKind,
     /// The kind as it was read; it may be one this version doesn't know.
     stored_kind: String,
     _subscriptions: [Subscription; 2],
+}
+
+/// What a field of the person's own holds: typed, or picked from a calendar.
+enum FieldValue {
+    Typed(Entity<InputState>),
+    Date(Entity<DatePicker>),
 }
 
 /// A service this login signs in with, and whose account there.
@@ -169,21 +177,6 @@ fn text(input: &Entity<InputState>, cx: &App) -> String {
 
 fn trimmed(input: &Entity<InputState>, cx: &App) -> String {
     text(input, cx).trim().to_string()
-}
-
-/// A day as it was typed, as it is kept: YYYY-MM-DD. Nothing stays nothing.
-fn day(label: &str, typed: &str) -> Result<String, SharedString> {
-    if typed.is_empty() {
-        return Ok(String::new());
-    }
-    match vault::typed_date(typed) {
-        Some(date) => Ok(date.format("%Y-%m-%d").to_string()),
-        None => Err(t(
-            format!("“{label}” isn't a date. Type it as 31-12-2026."),
-            format!("“{label}” is geen datum. Typ hem als 31-12-2026."),
-        )
-        .into()),
-    }
 }
 
 /// Puts a secret in the place of another. With a `history`, the one that was
@@ -275,17 +268,20 @@ impl ItemEditor {
             VaultItem::Database(item) => (item.server.as_str(), ""),
             _ => ("", ""),
         };
-        let (address, expires) = (input(address, false, cx), input(&vault::short_date(expires), false, cx));
-        let [engine, port, database, options] = match &start {
-            VaultItem::Database(item) => [&item.engine, &item.port, &item.database, &item.options].map(String::as_str),
-            _ => [""; 4],
+        let address = input(address, false, cx);
+        let [port, database, options] = match &start {
+            VaultItem::Database(item) => [&item.port, &item.database, &item.options].map(String::as_str),
+            _ => [""; 3],
         }
         .map(|value| input(value, false, cx));
-        let (holder, number, expiry, code, pin) = match &start {
+        let engine = match &start {
+            VaultItem::Database(item) => item.engine.clone(),
+            _ => String::new(),
+        };
+        let (holder, number, code, pin) = match &start {
             VaultItem::Card(card) => (
                 input(&card.holder, false, cx),
                 input(&card.number, false, cx),
-                input(&card.expiry, false, cx),
                 input(&card.code, true, cx),
                 input(&card.pin, true, cx),
             ),
@@ -294,15 +290,32 @@ impl ItemEditor {
                 input("", false, cx),
                 input("", false, cx),
                 input("", false, cx),
-                input("", false, cx),
             ),
         };
+        let expiry = match &start {
+            VaultItem::Card(card) => card.expiry.as_str(),
+            _ => "",
+        };
+        let expiry = cx.new(|cx| DatePicker::new(Pick::Month, expiry, cx));
+        let expires = cx.new(|cx| DatePicker::new(Pick::Day, expires, cx));
+        for picker in [&expiry, &expires] {
+            subscriptions.push(cx.subscribe(picker, |this, _, _: &Changed, cx| this.changed(cx)));
+        }
         let notes = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(4, 14)
+                .auto_grow(3, 14)
                 .default_value(start.notes().to_string())
         });
-        title.update(cx, |input, cx| input.focus(window, cx));
+        title.update(cx, |input, cx| {
+            input.set_placeholder(t("Title", "Titel"), window, cx);
+            input.focus(window, cx)
+        });
+        for (input, example) in [
+            (&address, address_example(start.kind())),
+            (&port, port_example(&engine)),
+        ] {
+            input.update(cx, |input, cx| input.set_placeholder(example, window, cx));
+        }
         let kept = start.fields().to_vec();
         let sign_ins = match &start {
             VaultItem::Login(login) => login.sign_ins.clone(),
@@ -346,6 +359,12 @@ impl ItemEditor {
             editor.push_sign_in(sign_in, window, cx);
         }
         editor
+    }
+
+    /// Something in the form is no longer what it was: what was wrong with it may be gone.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.error = None;
+        cx.notify();
     }
 
     /// The save didn't go through: say why, and let it be tried again.
@@ -493,24 +512,19 @@ impl ItemEditor {
     }
 
     /// The field for the two-factor secret, and the ways to fill it from a QR code.
-    fn render_totp(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let focused = self.totp.read(cx).focus_handle(cx).is_focused(window);
+    fn render_totp(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let view = cx.entity().downgrade();
-        let field =
-            ui::field_shell(focused)
-                .font_family(theme::MONO)
-                .child(
-                    Input::new(&self.totp)
-                        .appearance(false)
-                        .on_paste(move |item, window, cx| {
-                            view.update(cx, |this, cx| this.paste(item, window, cx))
-                                .unwrap_or(false)
-                        }),
-                );
+        let field = div()
+            .font_family(theme::MONO)
+            .child(ui::line_input(&self.totp).on_paste(move |item, window, cx| {
+                view.update(cx, |this, cx| this.paste(item, window, cx))
+                    .unwrap_or(false)
+            }));
         let note = match &self.scanned {
             _ if self.totp_wrong(cx) => ui::error(t("This isn't a two-factor secret.", "Dit is geen tweestapsgeheim.")),
             Some(Err(why)) => ui::error(why.clone()),
             Some(Ok(whom)) if !text(&self.totp, cx).is_empty() => ui::hint(whom.clone()),
+            _ if !text(&self.totp, cx).is_empty() => div(),
             _ => ui::hint(t(
                 "Scan the QR code the site shows when you turn on two-factor, or paste a picture of it or its secret key here.",
                 "Scan de QR-code die de site toont als je tweestapsverificatie aanzet, of plak hier een afbeelding ervan of de geheime sleutel.",
@@ -535,9 +549,10 @@ impl ItemEditor {
         if self.scanning {
             ways = ways.child(ui::spinner());
         }
-        ui::vault_field(t("Two-factor secret", "Tweestapsgeheim"), field)
-            .child(note)
-            .child(ways)
+        let secret = FormRow::new(t("Two-factor secret", "Tweestapsgeheim"), field)
+            .typed(&self.totp, window, cx)
+            .note(note);
+        ui::form_card("form-totp", vec![secret, FormRow::bare(ways)])
     }
 
     fn totp_wrong(&self, cx: &App) -> bool {
@@ -588,7 +603,7 @@ impl ItemEditor {
                 card.notes = notes;
                 card.holder = text(&self.holder, cx);
                 card.number = text(&self.number, cx);
-                card.expiry = text(&self.expiry, cx);
+                card.expiry = self.expiry.read(cx).value().to_string();
                 card.code = text(&self.code, cx);
                 card.pin = text(&self.pin, cx);
             }
@@ -606,12 +621,12 @@ impl ItemEditor {
                 // Copied from a page, with the line end and all: a key never has those.
                 replace_password(&mut item.key, None, trimmed(&self.password, cx));
                 item.url = trimmed(&self.address, cx);
-                item.expires = day(t("Expires", "Verloopt"), &trimmed(&self.expires, cx))?;
+                item.expires = self.expires.read(cx).value().to_string();
             }
             VaultItem::Database(item) => {
                 item.title = title;
                 item.notes = notes;
-                item.engine = trimmed(&self.engine, cx);
+                item.engine = self.engine.clone();
                 item.server = trimmed(&self.address, cx);
                 item.port = trimmed(&self.port, cx);
                 item.database = trimmed(&self.database, cx);
@@ -620,7 +635,7 @@ impl ItemEditor {
                 item.options = trimmed(&self.options, cx);
             }
         }
-        item.set_fields(self.own_fields(cx)?);
+        item.set_fields(self.own_fields(cx));
         if !item.within_limits() {
             return Err(vault::Error::TooLong.to_string().into());
         }
@@ -646,7 +661,7 @@ impl ItemEditor {
         if self.urls.len() >= MAX_URLS {
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("https://"));
         self._subscriptions
             .push(cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
@@ -707,106 +722,91 @@ impl ItemEditor {
     }
 
     /// The services this login signs in with, and the menu that adds one.
-    fn render_sign_ins(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let rows: Vec<Div> = self
-            .sign_ins
-            .iter()
-            .map(|field| {
-                let id = field.id;
-                let mut sign_in = SignIn::default();
-                sign_in.provider = field.provider.clone();
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(8.))
-                            .w(px(160.))
-                            .px(px(4.))
-                            .text_size(px(14.))
-                            .child(
-                                theme::hi(provider_icon(&field.provider))
-                                    .size(px(16.))
-                                    .text_color(theme::muted()),
-                            )
-                            .child(div().min_w_0().truncate().child(sign_in.name().to_string())),
-                    )
-                    .child(div().flex_1().min_w_0().child(ui::field(&field.account, window, cx)))
-                    .child(
-                        ui::icon_button(("remove-sign-in", id), "cancel-01")
-                            .tooltip(ui::tip(t("Remove", "Weghalen")))
-                            .on_click(cx.listener(move |this, _, _, cx| this.remove_sign_in(id, cx))),
-                    )
-            })
-            .collect();
-        let view = cx.entity().downgrade();
-        let options = PROVIDERS
-            .iter()
-            .map(|(key, name)| (provider_icon(key), SharedString::from(*name)))
-            .collect();
-        let add = ui::menu_link(
-            "add-sign-in",
-            "add-01",
-            t("Add Google, Apple or another", "Google, Apple of een ander toevoegen"),
-            options,
-            move |index, window, cx| {
-                let Some((provider, _)) = PROVIDERS.get(index) else {
-                    return;
-                };
-                let _ = view.update(cx, |this, cx| this.add_sign_in(provider, window, cx));
-            },
-        );
-        ui::vault_field(
-            t("Sign in with", "Inloggen met"),
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .children(rows)
-                .when(self.sign_ins.len() < MAX_SIGN_INS, |el| {
-                    el.child(div().flex().ml(px(-6.)).child(add))
-                }),
-        )
+    fn render_sign_ins(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut rows: Vec<FormRow> = Vec::new();
+        for field in &self.sign_ins {
+            let id = field.id;
+            let mut sign_in = SignIn::default();
+            sign_in.provider = field.provider.clone();
+            rows.push(
+                FormRow::text(
+                    t(
+                        format!("Sign in with {}", sign_in.name()),
+                        format!("Inloggen met {}", sign_in.name()),
+                    ),
+                    &field.account,
+                    window,
+                    cx,
+                )
+                .leading(
+                    theme::hi(provider_icon(&field.provider))
+                        .size(px(20.))
+                        .text_color(theme::muted()),
+                )
+                .action(
+                    remove_button(("remove-sign-in", id))
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove_sign_in(id, cx))),
+                ),
+            );
+        }
+        if self.sign_ins.len() < MAX_SIGN_INS {
+            let view = cx.entity().downgrade();
+            let options = PROVIDERS
+                .iter()
+                .map(|(key, name)| (provider_icon(key), SharedString::from(*name)))
+                .collect();
+            rows.push(add_row(ui::menu_link(
+                "add-sign-in",
+                "add-01",
+                t(
+                    "Sign in with Google, Apple or another",
+                    "Inloggen met Google, Apple of een ander",
+                ),
+                options,
+                move |index, window, cx| {
+                    let Some((provider, _)) = PROVIDERS.get(index) else {
+                        return;
+                    };
+                    let _ = view.update(cx, |this, cx| this.add_sign_in(provider, window, cx));
+                },
+            )));
+        }
+        ui::form_card("form-sign-ins", rows)
     }
 
     /// Puts a field in the form. `masked`: a password starts as dots.
     fn push_field(&mut self, field: &Field, masked: bool, window: &mut Window, cx: &mut Context<Self>) {
         let kind = field.shown_as();
-        let value = match kind {
-            FieldKind::Date => vault::short_date(&field.value),
-            _ => field.value.clone(),
-        };
-        let example = match kind {
-            FieldKind::Url => "https://",
-            FieldKind::Date => t("dd-mm-yyyy", "dd-mm-jjjj"),
-            _ => "",
-        };
         let label = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(field_kind_name(kind))
                 .default_value(field.label.clone())
         });
-        let value = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(example)
-                .default_value(value)
-                .masked(masked && kind == FieldKind::Password)
-        });
         let hear = |input: &Entity<InputState>, cx: &mut Context<Self>| {
             cx.subscribe(input, |this, _, event: &InputEvent, cx| match event {
-                InputEvent::Change => {
-                    this.error = None;
-                    cx.notify();
-                }
+                InputEvent::Change => this.changed(cx),
                 InputEvent::PressEnter { .. } => this.submit(cx),
                 _ => {}
             })
         };
-        let subscriptions = [hear(&label, cx), hear(&value, cx)];
+        let (value, heard) = if kind == FieldKind::Date {
+            let picker = cx.new(|cx| DatePicker::new(Pick::Day, &field.value, cx));
+            let heard = cx.subscribe(&picker, |this, _, _: &Changed, cx| this.changed(cx));
+            (FieldValue::Date(picker), heard)
+        } else {
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(match kind {
+                        FieldKind::Url => "https://",
+                        _ => t("Value", "Waarde"),
+                    })
+                    .default_value(field.value.clone())
+                    .masked(masked && kind == FieldKind::Password)
+            });
+            let heard = hear(&input, cx);
+            (FieldValue::Typed(input), heard)
+        };
+        let subscriptions = [hear(&label, cx), heard];
         self.fields.push(OwnField {
             id: self.next_field,
             label,
@@ -843,11 +843,14 @@ impl ItemEditor {
     }
 
     /// The person's own fields as the form has them; one without a name and a value is left out.
-    fn own_fields(&self, cx: &App) -> Result<Vec<Field>, SharedString> {
+    fn own_fields(&self, cx: &App) -> Vec<Field> {
         let mut fields = Vec::new();
         for own in &self.fields {
             let label = text(&own.label, cx).trim().to_string();
-            let mut value = text(&own.value, cx);
+            let mut value = match &own.value {
+                FieldValue::Typed(input) => text(input, cx),
+                FieldValue::Date(picker) => picker.read(cx).value().to_string(),
+            };
             if own.kind != FieldKind::Password {
                 value = value.trim().to_string();
             }
@@ -859,9 +862,6 @@ impl ItemEditor {
             } else {
                 label
             };
-            if own.kind == FieldKind::Date {
-                value = day(&label, &value)?;
-            }
             fields.push(Field {
                 label,
                 value,
@@ -869,78 +869,68 @@ impl ItemEditor {
                 kind: own.stored_kind.clone(),
             });
         }
-        Ok(fields)
+        fields
     }
 
-    /// The person's own fields, name before value, and the menu that adds one.
-    fn render_own_fields(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let rows: Vec<Div> = self
-            .fields
-            .iter()
-            .map(|field| {
-                let id = field.id;
-                let value = match field.kind {
-                    FieldKind::Password => ui::secret_field(&field.value, window, cx),
-                    _ => ui::field(&field.value, window, cx),
-                };
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(div().flex_none().w(px(160.)).child(ui::field(&field.label, window, cx)))
-                    .child(div().flex_1().min_w_0().child(value))
-                    .child(
-                        ui::icon_button(("remove-field", id), "cancel-01")
-                            .tooltip(ui::tip(t("Remove", "Weghalen")))
-                            .on_click(cx.listener(move |this, _, _, cx| this.remove_field(id, cx))),
-                    )
-            })
-            .collect();
-        let view = cx.entity().downgrade();
-        let options = FieldKind::ALL
-            .into_iter()
-            .map(|kind| (field_icon(kind), field_kind_name(kind).into()))
-            .collect();
-        let add = ui::menu_link(
-            "add-field",
-            "add-01",
-            t("Add field", "Veld toevoegen"),
-            options,
-            move |index, window, cx| {
-                let Some(kind) = FieldKind::ALL.get(index).copied() else {
-                    return;
-                };
-                let _ = view.update(cx, |this, cx| this.add_field(kind, window, cx));
-            },
-        );
-        ui::vault_field(
-            t("Own fields", "Eigen velden"),
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .children(rows)
-                .when(self.fields.len() < MAX_FIELDS, |el| {
-                    el.child(div().flex().ml(px(-6.)).child(add))
-                }),
-        )
+    /// The person's own fields, name above value, and the menu that adds one.
+    fn render_own_fields(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut rows: Vec<FormRow> = Vec::new();
+        for field in &self.fields {
+            let id = field.id;
+            let row = match &field.value {
+                FieldValue::Typed(input) if field.kind == FieldKind::Password => FormRow::secret("", input, window, cx),
+                FieldValue::Typed(input) => FormRow::text("", input, window, cx),
+                FieldValue::Date(picker) => {
+                    let open = picker.read(cx).is_open();
+                    FormRow::new("", picker.clone()).focused(open)
+                }
+            };
+            rows.push(
+                row.typed_label(&field.label, window, cx).action(
+                    remove_button(("remove-field", id))
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove_field(id, cx))),
+                ),
+            );
+        }
+        if self.fields.len() < MAX_FIELDS {
+            let view = cx.entity().downgrade();
+            let options = FieldKind::ALL
+                .into_iter()
+                .map(|kind| (field_icon(kind), field_kind_name(kind).into()))
+                .collect();
+            rows.push(add_row(ui::menu_link(
+                "add-field",
+                "add-01",
+                t("Add field", "Veld toevoegen"),
+                options,
+                move |index, window, cx| {
+                    let Some(kind) = FieldKind::ALL.get(index).copied() else {
+                        return;
+                    };
+                    let _ = view.update(cx, |this, cx| this.add_field(kind, window, cx));
+                },
+            )));
+        }
+        ui::form_card("form-fields", rows)
     }
 
     /// Which vault it is in; nothing to choose while there are none.
-    fn render_group(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn render_group(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.groups.is_empty() {
             return None;
         }
         let place = self.groups.iter().position(|(id, _)| id == self.start.group());
-        let mut options = vec![ui::SelectOption::new(t("No vault", "Geen kluis")).selected(place.is_none())];
+        let none = t("No vault", "Geen kluis");
+        let current = place.map_or(none.into(), |place| self.groups[place].1.clone());
+        let mut options = vec![SelectOption::new(none).selected(place.is_none())];
         options.extend(
             self.groups
                 .iter()
                 .enumerate()
-                .map(|(index, (_, name))| ui::SelectOption::new(name.clone()).selected(place == Some(index))),
+                .map(|(index, (_, name))| SelectOption::new(name.clone()).selected(place == Some(index))),
         );
         let view = cx.entity().downgrade();
-        let select = ui::select("group", options, move |index, _, cx| {
+        let select = ui::choices(RowTrigger::small("group", current), options, move |index, _, cx| {
             let _ = view.update(cx, |this, cx| {
                 let id = index.checked_sub(1).and_then(|index| this.groups.get(index));
                 let id = id.map(|(id, _)| id.clone()).unwrap_or_default();
@@ -948,7 +938,7 @@ impl ItemEditor {
                 cx.notify();
             });
         });
-        Some(ui::vault_field(t("Vault", "Kluis"), div().flex().child(select)))
+        Some(select.into_any_element())
     }
 
     /// Takes a passkey out of the form; it is gone once the form is saved.
@@ -962,47 +952,28 @@ impl ItemEditor {
     }
 
     /// The passkeys of this login: made and used through the browser, so all there is to do is take one out.
-    fn render_passkeys(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn render_passkeys(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let VaultItem::Login(login) = &self.start else {
             return None;
         };
         if login.passkeys.is_empty() {
             return None;
         }
-        let rows = login.passkeys.iter().enumerate().map(|(index, passkey)| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(
-                    ui::field_shell(false)
-                        .px(px(12.))
-                        .text_size(px(14.))
-                        .child(div().truncate().child(passkey_name(passkey).to_string()))
-                        .child(
-                            div()
-                                .flex_none()
-                                .ml(px(8.))
-                                .text_color(theme::muted())
-                                .child(passkey.rp_id.clone()),
-                        ),
-                )
-                .child(
-                    ui::icon_button(("remove-passkey", index), "cancel-01")
-                        .tooltip(ui::tip(t("Remove", "Weghalen")))
+        let mut rows: Vec<FormRow> = Vec::new();
+        for (index, passkey) in login.passkeys.iter().enumerate() {
+            let name = div().truncate().child(passkey_name(passkey).to_string());
+            rows.push(
+                FormRow::new(format!("Passkey · {}", passkey.rp_id), name).action(
+                    remove_button(("remove-passkey", index))
                         .on_click(cx.listener(move |this, _, _, cx| this.remove_passkey(index, cx))),
-                )
-        });
-        Some(
-            ui::vault_field(
-                t("Passkeys", "Passkeys"),
-                div().flex().flex_col().gap(px(6.)).children(rows),
-            )
-            .child(ui::hint(t(
-                "Removing one here doesn't remove it at the site: do that there too.",
-                "Haal je er hier een weg, dan kent de site hem nog: verwijder hem daar ook.",
-            ))),
-        )
+                ),
+            );
+        }
+        rows.push(FormRow::bare(ui::hint(t(
+            "Removing one here doesn't remove it at the site: do that there too.",
+            "Haal je er hier een weg, dan kent de site hem nog: verwijder hem daar ook.",
+        ))));
+        Some(ui::form_card("form-passkeys", rows))
     }
 
     // The generator.
@@ -1088,12 +1059,8 @@ impl ItemEditor {
         div()
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .p(px(12.))
-            .rounded(theme::RADIUS)
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::card())
+            .gap(px(14.))
+            .p(px(16.))
             .child(
                 div()
                     .flex()
@@ -1195,154 +1162,137 @@ impl ItemEditor {
     }
 
     /// The password, with the generator under it when that is open.
-    fn render_password(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let field = ui::vault_field(
-            t("Password", "Wachtwoord"),
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(ui::secret_field(&self.password, window, cx))
-                .child(
-                    ui::icon_button("generate-password", "magic-wand-01")
-                        .tooltip(ui::tip(t("Generate password", "Wachtwoord genereren")))
-                        .when(self.generator.is_some(), |el| el.bg(theme::muted_bg()))
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_generator(cx))),
-                ),
+    fn render_password(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<FormRow> {
+        let field = FormRow::secret(t("Password", "Wachtwoord"), &self.password, window, cx).action(
+            ui::icon_button("generate-password", "magic-wand-01")
+                .tooltip(ui::tip(t("Generate password", "Wachtwoord genereren")))
+                .when(self.generator.is_some(), |el| el.bg(theme::muted_bg()))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_generator(cx))),
         );
-        let mut fields = vec![field.into_any_element()];
+        let mut rows = vec![field];
         if let Some(generator) = &self.generator {
-            fields.push(self.render_generator(generator, cx).into_any_element());
+            rows.push(FormRow::filled(self.render_generator(generator, cx)));
         }
-        fields
+        rows
     }
 
-    fn render_api(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        vec![
-            ui::vault_field(
-                t("Username or ID", "Gebruikersnaam of ID"),
-                ui::field(&self.username, window, cx),
-            )
-            .into_any_element(),
-            ui::vault_field(t("Key", "Sleutel"), ui::secret_field(&self.password, window, cx)).into_any_element(),
-            ui::vault_field(t("Address", "Adres"), ui::field(&self.address, window, cx)).into_any_element(),
-            ui::vault_field(
-                t("Expires (dd-mm-yyyy)", "Verloopt (dd-mm-jjjj)"),
-                ui::field(&self.expires, window, cx),
-            )
-            .into_any_element(),
-        ]
-    }
-
-    fn render_database(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut fields = vec![
-            ui::vault_field(
-                t("Type, such as PostgreSQL", "Soort, zoals PostgreSQL"),
-                ui::field(&self.engine, window, cx),
-            )
-            .into_any_element(),
-            div()
-                .flex()
-                .gap(px(12.))
-                .child(
-                    ui::vault_field(t("Server", "Server"), ui::field(&self.address, window, cx))
-                        .flex_1()
-                        .min_w_0(),
-                )
-                .child(
-                    ui::vault_field(t("Port", "Poort"), ui::field(&self.port, window, cx))
-                        .flex_none()
-                        .w(px(110.)),
-                )
-                .into_any_element(),
-            ui::vault_field(t("Database", "Database"), ui::field(&self.database, window, cx)).into_any_element(),
-            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
-        ];
-        fields.extend(self.render_password(window, cx));
-        fields.push(
-            ui::vault_field(
-                t("Connection options", "Verbindingsopties"),
-                ui::field(&self.options, window, cx),
-            )
-            .into_any_element(),
-        );
-        fields
-    }
-
+    /// The cards a login has beside its name and password.
     fn render_login(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut fields = vec![
-            ui::vault_field(t("Username", "Gebruikersnaam"), ui::field(&self.username, window, cx)).into_any_element(),
-        ];
-        fields.extend(self.render_password(window, cx));
-        fields.push(self.render_sign_ins(window, cx).into_any_element());
         let removable = self.urls.len() > 1;
-        fields.push(
-            ui::vault_field(
-                t("Website", "Website"),
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .children(self.urls.iter().enumerate().map(|(index, url)| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(ui::field(url, window, cx))
-                            .when(removable, |el| {
-                                el.child(
-                                    ui::icon_button(("remove-url", index), "cancel-01")
-                                        .tooltip(ui::tip(t("Remove", "Weghalen")))
-                                        .on_click(cx.listener(move |this, _, _, cx| this.remove_url(index, cx))),
-                                )
-                            })
-                    }))
-                    .when(self.urls.len() < MAX_URLS, |el| {
-                        el.child(
-                            div().flex().child(
-                                ui::link("add-url", Some("add-01"), t("Add website", "Website toevoegen"))
-                                    .ml(px(-6.))
-                                    .on_click(cx.listener(|this, _, window, cx| this.add_url(window, cx))),
-                            ),
-                        )
-                    }),
-            )
-            .into_any_element(),
-        );
-        fields.push(self.render_totp(window, cx).into_any_element());
-        fields.extend(self.render_passkeys(cx).map(IntoElement::into_any_element));
-        fields
-    }
-
-    fn render_card(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        vec![
-            ui::vault_field(t("Cardholder", "Kaarthouder"), ui::field(&self.holder, window, cx)).into_any_element(),
-            ui::vault_field(
-                t("Card number", "Kaartnummer"),
-                ui::mono_field(&self.number, window, cx),
-            )
-            .into_any_element(),
-            div()
-                .flex()
-                .gap(px(12.))
-                .child(ui::vault_field(t("Expires", "Geldig tot"), ui::mono_field(&self.expiry, window, cx)).flex_1())
-                .child(
-                    ui::vault_field(
-                        t("Security code", "Beveiligingscode"),
-                        ui::secret_field(&self.code, window, cx),
-                    )
-                    .flex_1(),
+        let mut websites: Vec<FormRow> = Vec::new();
+        for (index, url) in self.urls.iter().enumerate() {
+            let row = FormRow::text(t("Website", "Website"), url, window, cx);
+            websites.push(if removable {
+                row.action(
+                    remove_button(("remove-url", index))
+                        .on_click(cx.listener(move |this, _, _, cx| this.remove_url(index, cx))),
                 )
-                .into_any_element(),
-            ui::vault_field(t("PIN", "Pincode"), ui::secret_field(&self.pin, window, cx)).into_any_element(),
-        ]
+            } else {
+                row
+            });
+        }
+        if self.urls.len() < MAX_URLS {
+            websites.push(add_row(
+                ui::link("add-url", Some("add-01"), t("Add website", "Website toevoegen"))
+                    .on_click(cx.listener(|this, _, window, cx| this.add_url(window, cx))),
+            ));
+        }
+        let mut cards = vec![
+            ui::form_card("form-websites", websites).into_any_element(),
+            self.render_sign_ins(window, cx).into_any_element(),
+            self.render_totp(window, cx).into_any_element(),
+        ];
+        cards.extend(self.render_passkeys(cx).map(IntoElement::into_any_element));
+        cards
     }
-}
 
-impl Render for ItemEditor {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let heading = match (self.entry.is_some(), self.start.kind()) {
-            (true, _) => t("Edit", "Bewerken"),
+    /// Which kind of database: a list, with what it was saved as when that isn't on it.
+    fn render_engine(&self, cx: &mut Context<Self>) -> FormRow {
+        let mut names: Vec<String> = ENGINES.map(String::from).to_vec();
+        if !self.engine.is_empty() && !names.contains(&self.engine) {
+            names.insert(0, self.engine.clone());
+        }
+        let options = names
+            .iter()
+            .map(|name| SelectOption::new(engine_name(name).to_string()).selected(*name == self.engine))
+            .collect();
+        let trigger = RowTrigger::new(
+            "engine",
+            engine_name(&self.engine).to_string(),
+            t("Choose a type", "Kies een soort"),
+            "arrow-down-01",
+        );
+        let view = cx.entity().downgrade();
+        let choice = ui::choices(trigger, options, move |index, window, cx| {
+            let Some(name) = names.get(index).cloned() else { return };
+            let _ = view.update(cx, |this, cx| {
+                let example = port_example(&name);
+                this.port
+                    .update(cx, |input, cx| input.set_placeholder(example, window, cx));
+                this.engine = name;
+                this.changed(cx);
+            });
+        });
+        FormRow::new(t("Type", "Soort"), choice)
+    }
+
+    /// The lines of the first card: what the item is about.
+    fn render_main(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<FormRow> {
+        match self.start.kind() {
+            Kind::Note => Vec::new(),
+            Kind::Login => {
+                let username = t("Username", "Gebruikersnaam");
+                let mut rows = vec![FormRow::text(username, &self.username, window, cx)];
+                rows.extend(self.render_password(window, cx));
+                rows
+            }
+            Kind::Password => {
+                let mut rows = self.render_password(window, cx);
+                rows.push(FormRow::text(t("Website", "Website"), &self.address, window, cx));
+                rows
+            }
+            Kind::Card => {
+                let open = self.expiry.read(cx).is_open();
+                vec![
+                    FormRow::text(t("Cardholder", "Kaarthouder"), &self.holder, window, cx),
+                    FormRow::mono(t("Card number", "Kaartnummer"), &self.number, window, cx),
+                    FormRow::new(t("Valid to", "Geldig tot"), self.expiry.clone()).focused(open),
+                    FormRow::secret(t("Security code", "Beveiligingscode"), &self.code, window, cx),
+                    FormRow::secret(t("PIN", "Pincode"), &self.pin, window, cx),
+                ]
+            }
+            Kind::Api => {
+                let open = self.expires.read(cx).is_open();
+                let username = t("Username or ID", "Gebruikersnaam of ID");
+                vec![
+                    FormRow::text(username, &self.username, window, cx),
+                    FormRow::secret(t("Key", "Sleutel"), &self.password, window, cx),
+                    FormRow::text(t("Address", "Adres"), &self.address, window, cx),
+                    FormRow::new(t("Expires", "Verloopt"), self.expires.clone()).focused(open),
+                ]
+            }
+            Kind::Database => {
+                let mut rows = vec![
+                    self.render_engine(cx),
+                    FormRow::text(t("Server", "Server"), &self.address, window, cx),
+                    FormRow::text(t("Port", "Poort"), &self.port, window, cx),
+                    FormRow::text(t("Database", "Database"), &self.database, window, cx),
+                    FormRow::text(t("Username", "Gebruikersnaam"), &self.username, window, cx),
+                ];
+                rows.extend(self.render_password(window, cx));
+                let options = t("Connection options", "Verbindingsopties");
+                rows.push(FormRow::text(options, &self.options, window, cx));
+                rows
+            }
+        }
+    }
+
+    /// The square the item will have, its title to type, and what and where it is.
+    fn render_header(&self, cx: &mut Context<Self>) -> Div {
+        // As it will look: the colour and letters of a login follow its title.
+        let square = avatar_of(self.start.kind(), &text(&self.title, cx), 56.);
+        let kind = match (self.entry.is_some(), self.start.kind()) {
+            (true, kind) => kind_name(kind),
             (false, Kind::Login) => t("New login", "Nieuwe login"),
             (false, Kind::Note) => t("New secure note", "Nieuwe veilige notitie"),
             (false, Kind::Card) => t("New card", "Nieuwe kaart"),
@@ -1350,62 +1300,136 @@ impl Render for ItemEditor {
             (false, Kind::Api) => t("New API credentials", "Nieuwe API-gegevens"),
             (false, Kind::Database) => t("New database", "Nieuwe database"),
         };
-        let fields = match self.start.kind() {
-            Kind::Login => self.render_login(window, cx),
-            Kind::Card => self.render_card(window, cx),
-            Kind::Note => Vec::new(),
-            Kind::Password => {
-                let mut fields = self.render_password(window, cx);
-                let website = ui::vault_field(t("Website", "Website"), ui::field(&self.address, window, cx));
-                fields.push(website.into_any_element());
-                fields
-            }
-            Kind::Api => self.render_api(window, cx),
-            Kind::Database => self.render_database(window, cx),
-        };
-        let save = ui::button("save", t("Save", "Opslaan"), Variant::Primary);
-        div().id("editor").size_full().overflow_y_scroll().child(
+        div().flex().items_center().gap(px(16.)).child(square).child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(16.))
-                .w_full()
-                .max_w(px(560.))
-                .mx_auto()
-                .px(px(32.))
-                .pt(px(28.))
-                .pb(px(40.))
+                .flex_1()
+                .min_w_0()
                 .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(heading),
+                    ui::line_input_of(&self.title, 32.)
+                        .text_size(px(24.))
+                        .font_weight(FontWeight::BOLD),
                 )
-                .child(ui::vault_field(t("Title", "Titel"), ui::field(&self.title, window, cx)))
-                .children(self.render_group(cx))
-                .children(fields)
-                .child(self.render_own_fields(window, cx))
-                .child(ui::vault_field(
-                    t("Notes", "Notities"),
-                    ui::area(&self.notes, window, cx),
-                ))
-                .children(self.error.clone().map(ui::error))
                 .child(
                     div()
                         .flex()
-                        .justify_end()
-                        .gap(px(8.))
-                        .pt(px(4.))
-                        .child(
-                            ui::button("cancel", t("Cancel", "Annuleren"), Variant::Ghost)
-                                .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Cancel))),
-                        )
-                        .child(if self.busy {
-                            ui::disabled(save.child(ui::spinner()))
-                        } else {
-                            save.on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
+                        .items_center()
+                        .gap(px(2.))
+                        .text_size(px(13.5))
+                        .text_color(theme::muted())
+                        .child(kind)
+                        .when_some(self.render_group(cx), |el, group| {
+                            el.child(div().ml(px(6.)).child("·")).child(group)
                         }),
                 ),
         )
+    }
+
+    /// Cancel and save, always in sight, with what stands in the way of saving beside them.
+    fn render_bar(&self, cx: &mut Context<Self>) -> Div {
+        let save = ui::button("save", t("Save", "Opslaan"), Variant::Primary);
+        div().flex_none().border_t_1().border_color(theme::border()).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .w_full()
+                .max_w(px(FORM_WIDTH))
+                .mx_auto()
+                .px(px(32.))
+                .py(px(12.))
+                .child(div().flex_1().min_w_0().children(self.error.clone().map(ui::error)))
+                .child(
+                    ui::button("cancel", t("Cancel", "Annuleren"), Variant::Ghost)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Cancel))),
+                )
+                .child(if self.busy {
+                    ui::disabled(save.child(ui::spinner()))
+                } else {
+                    save.on_click(cx.listener(|this, _, _, cx| this.submit(cx)))
+                }),
+        )
+    }
+
+    #[cfg(debug_assertions)]
+    pub(super) fn demo_calendar(&mut self, cx: &mut Context<Self>) {
+        let picker = match self.start.kind() {
+            Kind::Card => &self.expiry,
+            _ => &self.expires,
+        };
+        picker.update(cx, |picker, cx| picker.set_open(true, cx));
+    }
+}
+
+/// As wide as an item is shown, so nothing jumps between looking and changing.
+const FORM_WIDTH: f32 = 600.;
+
+fn remove_button(id: impl Into<ElementId>) -> Stateful<Div> {
+    ui::icon_button(id, "cancel-01").tooltip(ui::tip(t("Remove", "Weghalen")))
+}
+
+/// The last line of a card that can have more lines. The link brings 6 points of room of its own.
+fn add_row(link: impl IntoElement) -> FormRow {
+    FormRow::bare(div().flex().ml(px(-6.)).child(link))
+}
+
+fn address_example(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Database => "db.example.com",
+        _ => "https://",
+    }
+}
+
+/// The port a database listens on unless told otherwise.
+fn port_example(engine: &str) -> &'static str {
+    match engine {
+        "PostgreSQL" => "5432",
+        "MySQL" | "MariaDB" => "3306",
+        "Microsoft SQL Server" => "1433",
+        "MongoDB" => "27017",
+        "Redis" => "6379",
+        "Oracle" => "1521",
+        _ => "",
+    }
+}
+
+impl Render for ItemEditor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let main = self.render_main(window, cx);
+        let more = match self.start.kind() {
+            Kind::Login => self.render_login(window, cx),
+            _ => Vec::new(),
+        };
+        let notes = FormRow::new(
+            t("Notes", "Notities"),
+            Textarea::new(&self.notes)
+                .appearance(false)
+                .px(px(0.))
+                .py(px(0.))
+                .text_size(px(14.)),
+        )
+        .focused(self.notes.read(cx).focus_handle(cx).is_focused(window));
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .w_full()
+            .max_w(px(FORM_WIDTH))
+            .mx_auto()
+            .px(px(32.))
+            .pt(px(32.))
+            .pb(px(32.))
+            .child(self.render_header(cx).mb(px(8.)))
+            .when(!main.is_empty(), |el| el.child(ui::form_card("form-main", main)))
+            .children(more)
+            .child(self.render_own_fields(window, cx))
+            .child(ui::form_card("form-notes", vec![notes]));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().id("editor").flex_1().min_h_0().overflow_y_scroll().child(form))
+            .child(self.render_bar(cx))
     }
 }

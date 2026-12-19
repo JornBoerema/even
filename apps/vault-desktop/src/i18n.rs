@@ -108,22 +108,20 @@ const MONTHS_NL: [&str; 12] = [
     "december",
 ];
 
-/// A month with its year: "December 2026", "december 2026".
-pub fn month_of_year(month: u32, year: i32) -> String {
-    let months = t(MONTHS_EN, MONTHS_NL);
-    let month = months
+/// A month by its number, from 1: "December", "december".
+pub fn month_name(month: u32) -> &'static str {
+    t(MONTHS_EN, MONTHS_NL)
         .get(month.saturating_sub(1) as usize)
         .copied()
-        .unwrap_or_default();
-    format!("{month} {year}")
+        .unwrap_or_default()
+}
+
+/// A month with its year: "December 2026", "december 2026".
+pub fn month_of_year(month: u32, year: i32) -> String {
+    format!("{} {year}", month_name(month))
 }
 
 /// A day as the web writes it: "17 December 2026", "17 december 2026".
 pub fn long_date(day: u32, month: u32, year: i32) -> String {
-    let months = t(MONTHS_EN, MONTHS_NL);
-    let month = months
-        .get(month.saturating_sub(1) as usize)
-        .copied()
-        .unwrap_or_default();
-    format!("{day} {month} {year}")
+    format!("{day} {} {year}", month_name(month))
 }
