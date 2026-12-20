@@ -14,7 +14,7 @@ use crate::gate::{self, NewPassword, Sheet, SheetDone, SubmitNewPassword};
 use crate::i18n::{self, t, Lang};
 use crate::ui::{self, Variant};
 use crate::vault;
-use crate::{browser, menu_bar, theme, updates, window as app_window};
+use crate::{browser, login_item, menu_bar, theme, updates, window as app_window};
 
 /// The pages, in the order the dialog lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +80,7 @@ impl Page {
         match self {
             Page::Account => "email e-mail sign out uitloggen",
             Page::Appearance => {
-                "theme thema dark donker light licht colour color kleur language taal menu bar menubalk dock"
+                "theme thema dark donker light licht colour color kleur language taal menu bar menubalk dock start login opstarten"
             }
             Page::Security => "lock vergrendelen slot password hoofdwachtwoord master wachtwoord",
             Page::Keys => "secret key geheime sleutel recovery herstelsleutel emergency",
@@ -826,27 +826,47 @@ impl VaultView {
     }
 
     fn render_menu_bar(&self, cx: &mut Context<Self>) -> Div {
-        ui::settings_section(
-            t("Menu bar", "Menubalk"),
-            None,
-            vec![ui::settings_row(
-                t("Show in the menu bar", "Toon in de menubalk"),
-                Some(
-                    t(
-                        "Close the window and Even inloggen leaves the Dock, but keeps running behind its icon at the top of your screen. Off: it stays in the Dock.",
-                        "Sluit je het venster, dan gaat Even inloggen uit het Dock en blijft het draaien achter het icoon boven in je scherm. Uit: het blijft in het Dock.",
-                    )
-                    .into(),
-                ),
-                Switch::new("menu-bar")
-                    .checked(menu_bar::enabled())
-                    .on_click(cx.listener(|_, on: &bool, _, cx| {
-                        menu_bar::set_enabled(*on, cx);
-                        cx.notify();
-                    })),
-            )
-            .into_any_element()],
+        let mut rows = vec![ui::settings_row(
+            t("Show in the menu bar", "Toon in de menubalk"),
+            Some(
+                t(
+                    "Close the window and Even inloggen leaves the Dock, but keeps running behind its icon at the top of your screen. Off: it stays in the Dock.",
+                    "Sluit je het venster, dan gaat Even inloggen uit het Dock en blijft het draaien achter het icoon boven in je scherm. Uit: het blijft in het Dock.",
+                )
+                .into(),
+            ),
+            Switch::new("menu-bar")
+                .checked(menu_bar::enabled())
+                .on_click(cx.listener(|_, on: &bool, _, cx| {
+                    menu_bar::set_enabled(*on, cx);
+                    cx.notify();
+                })),
         )
+        .into_any_element()];
+        if login_item::available() {
+            rows.push(
+                ui::settings_row(
+                    t("Start with your Mac", "Start samen met je Mac"),
+                    Some(
+                        t(
+                            "Even inloggen is ready after you log in to your Mac, without opening a window. Your vault stays locked until you open it.",
+                            "Even inloggen staat klaar zodra je inlogt op je Mac, zonder een venster te openen. Je kluis blijft op slot tot je hem opent.",
+                        )
+                        .into(),
+                    ),
+                    Switch::new("login-item")
+                        .checked(login_item::enabled())
+                        .on_click(cx.listener(|_, on: &bool, window, cx| {
+                            if !login_item::set_enabled(*on) {
+                                ui::toast_error(t("That didn't work.", "Dat is niet gelukt."), window, cx);
+                            }
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+            );
+        }
+        ui::settings_section(t("On your Mac", "Op je Mac"), None, rows)
     }
 
     fn render_locking(&self, cx: &mut Context<Self>) -> Div {

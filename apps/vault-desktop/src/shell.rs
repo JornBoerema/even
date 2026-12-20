@@ -25,7 +25,7 @@ use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, browser, clipboard, link, menu_bar, theme, toast, updates, window as app_window};
+use crate::{auth, browser, clipboard, link, login_item, menu_bar, theme, toast, updates, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewItem, SignOut]);
 
@@ -301,6 +301,8 @@ impl Shell {
                         // The vault has its own lock now: whatever Even session led here is done.
                         this.even = None;
                         this.session = Some(session.clone());
+                        // With a vault here, the extension and the menu bar are there from the start of the day.
+                        login_item::add_once();
                         this.show_vault(session, vault, window, cx);
                     }
                 }

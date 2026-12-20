@@ -30,6 +30,7 @@ mod native {
     pub fn close(_: &mut Window, cx: &mut App) {
         cx.hide();
     }
+    pub fn start_closed(_: &mut App) {}
     pub fn show_behind() {}
     pub fn in_dock(_: &mut App) {}
 }
@@ -178,6 +179,14 @@ mod native {
         }
     }
 
+    /// Started without a window: only the icon, or the Dock's for who switched that one off.
+    pub fn start_closed(cx: &mut App) {
+        if wanted() {
+            cx.default_global::<MenuBar>().closed = true;
+            cx.set_activation_policy(ActivationPolicy::Accessory);
+        }
+    }
+
     /// The app's own window, and not the one macOS keeps for the icon.
     fn each_window(f: impl Fn(*mut AnyObject)) {
         // SAFETY: GPUI runs the app on the main thread; the list is AppKit's and outlives the loop.
@@ -216,7 +225,7 @@ mod native {
 }
 
 use native::show_behind;
-pub use native::{close, in_dock, init, refresh};
+pub use native::{close, in_dock, init, refresh, start_closed};
 
 /// Brings the window to the front, from wherever the app was.
 pub fn come_forward(cx: &mut App) {

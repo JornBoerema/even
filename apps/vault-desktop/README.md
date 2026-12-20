@@ -27,6 +27,10 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 
 Sluit je het venster, dan gaat de app uit het Dock en draait ze verder achter het icoon in de menubalk (`src/menu_bar.rs`). De browserextensie blijft dus werken, en de kluis gaat op slot na de gekozen tijd. Het menu opent het venster, vergrendelt de kluis, opent de instellingen en stopt de app; het toont nooit iets uit de kluis. Uitzetten kan onder Instellingen, Weergave: dan blijft een gesloten app in het Dock. Dat doet ze ook als het venster schermvullend was. ⌘Q stopt de app echt.
 
+## Starten met de Mac
+
+De eerste keer dat er een kluis opengaat, zet een uitgebrachte versie zichzelf bij de inlogonderdelen van macOS (`src/login_item.rs`). Daarna is het aan de gebruiker: de schakelaar staat onder Instellingen, Weergave, en uitzetten in Systeeminstellingen telt ook. Zo gestart opent de app geen venster, alleen het icoon in de menubalk, en is de kluis op slot. Vanaf macOS 13. `scripts/login-item-test.sh` controleert of macOS de app op de lijst zet en er weer af haalt; `EVEN_DEMO_AT_LOGIN=1` start de ontwikkelversie alsof de Mac dat deed.
+
 ## De browserextensie
 
 De extensie (`apps/extension`) heeft geen eigen inlog, geen sleutels (ook niet die van passkeys) en geen toegang tot de API. Ze toont wat de kluis in deze app open heeft, en gaat mee op slot. Uitzetten kan onder Instellingen, Browserextensie: dan weet geen browser meer van de app.
@@ -188,6 +192,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/share.rs` | Een item delen met een link: de kopie versleutelen, versturen en stoppen |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
 | `src/menu_bar.rs` | Het icoon in de menubalk en het sluiten daarheen |
+| `src/login_item.rs` | Starten samen met de Mac |
 | `src/updates.rs` | Een nieuwe versie zoeken, controleren en installeren |
 | `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
 | `src/vault_view/` | Zijbalk, kluizen, lijst, item, bewerken, generator en instellingen |

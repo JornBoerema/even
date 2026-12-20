@@ -14,6 +14,7 @@ mod fake_api;
 mod gate;
 mod i18n;
 mod link;
+mod login_item;
 mod menu_bar;
 mod prefs;
 mod qr;
@@ -47,12 +48,21 @@ fn main() {
         window::init(cx);
         menu_bar::init(cx);
         updates::watch(cx);
-        let options = window::options(cx);
+        // Started along with the Mac: nobody asked for a window yet.
+        let at_login = login_item::started_the_app();
+        let options = WindowOptions {
+            show: !at_login,
+            focus: !at_login,
+            ..window::options(cx)
+        };
         gpui_kit::open_window(options, cx, |window, cx| {
             window::keep_running_when_closed(window, cx);
             cx.new(|cx| Shell::new(window, cx))
         })
         .expect("could not open the window");
+        if at_login {
+            return menu_bar::start_closed(cx);
+        }
         // A run that only checks the look stays behind what the person is doing.
         // So does one that scripts/dev.mjs starts again after a change: the person is typing in the editor.
         let restarted = cfg!(debug_assertions) && std::env::var_os("EVEN_RESTARTED").is_some();
