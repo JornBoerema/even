@@ -20,8 +20,12 @@ Alle bestanden staan in de datamap van de app en zijn alleen leesbaar voor de ge
 | --- | --- |
 | `device.json` | E-mailadres, geheime sleutel en het sessietoken van de kluis. Hierdoor vraagt een gekoppeld apparaat alleen om het hoofdwachtwoord. "Uitloggen op dit apparaat" wist het |
 | `pending.json` | De geheime sleutel van een kluis die net wordt aangemaakt of verhuisd, tot de API het slot kent. Zo gaat hij niet verloren als de app halverwege stopt |
-| voorkeuren | Thema, taal, vergrendeltijd, de plek van het venster en of de browserextensie erbij mag |
+| voorkeuren | Thema, taal, vergrendeltijd, de plek van het venster, of de browserextensie erbij mag en of de app in de menubalk staat |
 | `browser.sock` | Geen inhoud: het loket waar de browserextensie aanklopt zolang de app draait (zie hieronder) |
+
+## In de menubalk
+
+Sluit je het venster, dan gaat de app uit het Dock en draait ze verder achter het icoon in de menubalk (`src/menu_bar.rs`). De browserextensie blijft dus werken, en de kluis gaat op slot na de gekozen tijd. Het menu opent het venster, vergrendelt de kluis, opent de instellingen en stopt de app; het toont nooit iets uit de kluis. Uitzetten kan onder Instellingen, Weergave: dan blijft een gesloten app in het Dock. Dat doet ze ook als het venster schermvullend was. ⌘Q stopt de app echt.
 
 ## De browserextensie
 
@@ -183,6 +187,7 @@ De app heeft de migratie `20261219150000_vault_own_lock` en de routes `/api/vaul
 | `src/link.rs` | De koppeling van dit apparaat: `device.json` en `pending.json` |
 | `src/share.rs` | Een item delen met een link: de kopie versleutelen, versturen en stoppen |
 | `src/browser.rs` | De weg naar de browserextensie: de helper, de socket en de aanmelding bij browsers |
+| `src/menu_bar.rs` | Het icoon in de menubalk en het sluiten daarheen |
 | `src/updates.rs` | Een nieuwe versie zoeken, controleren en installeren |
 | `src/qr.rs` | QR-codes lezen van het scherm, uit een bestand of van het klembord |
 | `src/vault_view/` | Zijbalk, kluizen, lijst, item, bewerken, generator en instellingen |
@@ -220,7 +225,7 @@ cd apps/vault-desktop && cargo build
 EVEN_DEMO=open EVEN_DEMO_VIEW=item EVEN_THEME=dark EVEN_LANG=nl scripts/shot.sh /tmp/item.png
 ```
 
-`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `about`, `renew`, `key`, `lock`, `vault`, `name`, `share`, `shared`, `share-note` en `share-card`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_UPDATE` toont een versie die klaarstaat (`0.2.0`) of een toestand (`checking`, `current`, `failed`). `EVEN_DEMO_KEY` (`new`, `settings` of `lock`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). De demo zit alleen in de ontwikkelversie.
+`EVEN_DEMO` kent `signin`, `browser`, `waiting`, `loading`, `failed`, `setup`, `move`, `startover`, `unlock`, `recover`, `sheet`, `forget` en `open`. Voor de open kluis kiest `EVEN_DEMO_VIEW` uit `item`, `edit`, `new`, `add`, `generator`, `bin`, `delete`, `settings`, `appearance`, `security`, `about`, `renew`, `key`, `lock`, `vault`, `name`, `share`, `shared`, `share-note` en `share-card`. `EVEN_DEMO_TOAST` (`done`, `undo`, `error` of `long`) zet er een melding bij die blijft staan. `EVEN_DEMO_UPDATE` toont een versie die klaarstaat (`0.2.0`) of een toestand (`checking`, `current`, `failed`). `EVEN_DEMO_KEY` (`new`, `settings`, `lock` of `close`) doet na het openen wat die sneltoets doet. `EVEN_BROWSER_SOCKET` laat de demokluis op die socket antwoorden op wat de extensie vraagt (`scripts/link-check.sh`). Het icoon in de menubalk staat er dan alleen met `EVEN_DEMO_MENU_BAR=1`. De demo zit alleen in de ontwikkelversie.
 
 ## Iconen en het merkteken
 
@@ -232,6 +237,7 @@ Het merkteken is de tegel van Even waarin de punt een slot is geworden: een rond
 | --- | --- |
 | `assets/brand/inloggen.svg` | De tegel in kleur. De app toont de afbeelding `inloggen.png` ervan |
 | `assets/brand/mark.svg` | Het teken zonder tegel, in één kleur (de lege staat naast de lijst) |
+| `assets/brand/menubar.svg` | Hetzelfde teken voor de menubalk. De app toont `menubar.png` ervan (`rsvg-convert -w 36 -h 36`) |
 | `assets/app/icon.svg` | Het app-icoon; `scripts/bundle.sh` maakt er `Inloggen.icns` van |
 
 Na een wijziging aan de tegel:

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use gpui_kit::component::input as text_input;
 
 use crate::i18n::t;
-use crate::{prefs, shell};
+use crate::{menu_bar, prefs, shell};
 
 /// The size the first time, and the least: under it the list and an item no longer fit side by side.
 pub const DEFAULT: (f32, f32) = (1120., 720.);
@@ -106,7 +106,7 @@ static CURRENT: Mutex<Option<Saved>> = Mutex::new(None);
 static WRITTEN: Mutex<Option<Saved>> = Mutex::new(None);
 
 /// A run that only looks (scripts/shot.sh) leaves the user's window alone.
-fn looking_only() -> bool {
+pub fn looking_only() -> bool {
     std::env::var_os("EVEN_BACKGROUND").is_some()
 }
 
@@ -215,12 +215,13 @@ pub fn options(cx: &App) -> WindowOptions {
     }
 }
 
-/// Closing the window keeps the app running; the Dock icon brings it back.
+/// Closing the window keeps the app running: the icon in the menu bar brings it
+/// back (src/menu_bar.rs), or the Dock icon for who switched that one off.
 /// The vault still locks by itself after the chosen time.
 pub fn keep_running_when_closed(window: &mut Window, cx: &mut App) {
-    window.on_window_should_close(cx, |_, cx| {
+    window.on_window_should_close(cx, |window, cx| {
         save();
-        cx.hide();
+        menu_bar::close(window, cx);
         false
     });
 }
@@ -379,11 +380,11 @@ pub fn init(cx: &mut App) {
     // Closing hides (see `keep_running_when_closed`).
     cx.on_action(|_: &CloseWindow, cx| {
         save();
-        cx.hide();
+        in_window(cx, menu_bar::close);
     });
-    cx.on_action(|_: &Minimize, cx| in_window(cx, |window| window.minimize_window()));
-    cx.on_action(|_: &Zoom, cx| in_window(cx, |window| window.zoom_window()));
-    cx.on_action(|_: &ToggleFullScreen, cx| in_window(cx, |window| window.toggle_fullscreen()));
+    cx.on_action(|_: &Minimize, cx| in_window(cx, |window, _| window.minimize_window()));
+    cx.on_action(|_: &Zoom, cx| in_window(cx, |window, _| window.zoom_window()));
+    cx.on_action(|_: &ToggleFullScreen, cx| in_window(cx, |window, _| window.toggle_fullscreen()));
     set_menus(cx);
 }
 
@@ -391,16 +392,17 @@ pub fn init(cx: &mut App) {
 pub fn set_menus(cx: &mut App) {
     cx.set_menus(menus());
     name_system_menus();
+    menu_bar::refresh(cx);
 }
 
 /// A moment later: an action arrives while its window is being worked on,
 /// and a window is not worked on twice at once.
-fn in_window(cx: &mut App, f: impl FnOnce(&mut Window) + 'static) {
+pub fn in_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
     cx.defer(move |cx| {
         let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
             return;
         };
-        let _ = window.update(cx, |_, window, _| f(window));
+        let _ = window.update(cx, |_, window, cx| f(window, cx));
     });
 }
 

@@ -14,6 +14,7 @@ mod fake_api;
 mod gate;
 mod i18n;
 mod link;
+mod menu_bar;
 mod prefs;
 mod qr;
 #[cfg(test)]
@@ -36,14 +37,15 @@ fn main() {
     // A browser starts this executable to pass on its extension's question: then it never becomes the app.
     browser::run_as_helper_if_asked();
     let app = gpui_kit::application().with_assets(assets::Assets);
-    // The Dock icon brings the window back.
-    app.on_reopen(|cx| cx.activate(true));
+    // The Dock icon brings the window back, and so does opening the app again.
+    app.on_reopen(menu_bar::come_forward);
     app.run(|cx| {
         gpui_kit::init(cx);
         assets::load_fonts(cx);
         theme::apply(cx);
         shell::bind_keys(cx);
         window::init(cx);
+        menu_bar::init(cx);
         updates::watch(cx);
         let options = window::options(cx);
         gpui_kit::open_window(options, cx, |window, cx| {

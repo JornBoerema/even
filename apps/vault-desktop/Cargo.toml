@@ -53,6 +53,8 @@ libc = "0.2"
 # An update of the app comes as a .tar.gz (src/updates.rs).
 flate2 = "1"
 tar = "0.4"
+# The icon in the menu bar (src/menu_bar.rs).
+tray-icon = { version = "0.25", default-features = false }
 
 # Shows the folder a recovery key was saved in; on a Mac, Finder does (src/gate.rs).
 [target.'cfg(not(target_os = "macos"))'.dependencies]

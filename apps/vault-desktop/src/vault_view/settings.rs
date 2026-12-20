@@ -14,7 +14,7 @@ use crate::gate::{self, NewPassword, Sheet, SheetDone, SubmitNewPassword};
 use crate::i18n::{self, t, Lang};
 use crate::ui::{self, Variant};
 use crate::vault;
-use crate::{browser, theme, updates, window as app_window};
+use crate::{browser, menu_bar, theme, updates, window as app_window};
 
 /// The pages, in the order the dialog lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +79,9 @@ impl Page {
     fn keywords(self) -> &'static str {
         match self {
             Page::Account => "email e-mail sign out uitloggen",
-            Page::Appearance => "theme thema dark donker light licht colour color kleur language taal",
+            Page::Appearance => {
+                "theme thema dark donker light licht colour color kleur language taal menu bar menubalk dock"
+            }
             Page::Security => "lock vergrendelen slot password hoofdwachtwoord master wachtwoord",
             Page::Keys => "secret key geheime sleutel recovery herstelsleutel emergency",
             Page::Browser => "chrome arc brave edge dia extensie koppeling",
@@ -641,7 +643,13 @@ impl VaultView {
     fn render_settings_page(&self, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
         match page {
             Page::Account => vec![self.render_account(cx)],
-            Page::Appearance => vec![Self::render_appearance()],
+            Page::Appearance => {
+                let mut sections = vec![Self::render_appearance()];
+                if cfg!(target_os = "macos") {
+                    sections.push(self.render_menu_bar(cx));
+                }
+                sections
+            }
             Page::Security => vec![
                 self.render_locking(cx),
                 self.render_change_password(window, cx),
@@ -814,6 +822,30 @@ impl VaultView {
                 )
                 .into_any_element(),
             ],
+        )
+    }
+
+    fn render_menu_bar(&self, cx: &mut Context<Self>) -> Div {
+        ui::settings_section(
+            t("Menu bar", "Menubalk"),
+            None,
+            vec![ui::settings_row(
+                t("Show in the menu bar", "Toon in de menubalk"),
+                Some(
+                    t(
+                        "Close the window and Even inloggen leaves the Dock, but keeps running behind its icon at the top of your screen. Off: it stays in the Dock.",
+                        "Sluit je het venster, dan gaat Even inloggen uit het Dock en blijft het draaien achter het icoon boven in je scherm. Uit: het blijft in het Dock.",
+                    )
+                    .into(),
+                ),
+                Switch::new("menu-bar")
+                    .checked(menu_bar::enabled())
+                    .on_click(cx.listener(|_, on: &bool, _, cx| {
+                        menu_bar::set_enabled(*on, cx);
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()],
         )
     }
 
@@ -1011,6 +1043,7 @@ mod tests {
         assert_eq!(found(""), Page::ALL);
         assert_eq!(found(" Uitloggen "), [Page::Account]);
         assert_eq!(found("taal"), [Page::Appearance]);
+        assert_eq!(found("menubalk"), [Page::Appearance]);
         assert_eq!(found("recovery"), [Page::Keys]);
         assert!(found("nothing like this").is_empty());
     }

@@ -25,7 +25,7 @@ use crate::i18n::t;
 use crate::ui::{self, Variant};
 use crate::vault::{self, Remote, Vault};
 use crate::vault_view::{VaultEvent, VaultView};
-use crate::{auth, browser, clipboard, link, theme, toast, updates, window as app_window};
+use crate::{auth, browser, clipboard, link, menu_bar, theme, toast, updates, window as app_window};
 
 actions!(inloggen, [OpenSettings, LockVault, NewItem, SignOut]);
 
@@ -74,6 +74,13 @@ fn in_shell(cx: &mut App, f: impl FnOnce(&mut Shell, &mut Window, &mut Context<S
             let _ = shell.update(cx, |shell, cx| f(shell, window, cx));
         });
     });
+}
+
+/// Whether the vault is open now, for the menu bar.
+pub fn vault_is_open(cx: &App) -> bool {
+    cx.try_global::<Here>()
+        .and_then(|here| here.shell.upgrade())
+        .is_some_and(|shell| matches!(shell.read(cx).screen, Screen::Open(_)))
 }
 
 /// Says why an update didn't go in.
@@ -133,6 +140,14 @@ impl Shell {
         // Where the window is and how big, for the next launch.
         app_window::remember(window, cx);
         let bounds = cx.observe_window_bounds(window, |_, window, cx| app_window::remember(window, cx));
+        // However the window came back: with it in front, the app belongs in the Dock.
+        let shown = cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                menu_bar::in_dock(cx);
+            }
+        });
+        // The menu bar's menu follows the vault as it opens and locks.
+        let changed = cx.observe_self(|_, cx| menu_bar::refresh(cx));
         cx.set_global(Here {
             shell: cx.weak_entity(),
             window: window.window_handle(),
@@ -146,14 +161,14 @@ impl Shell {
             forgetting: false,
             talks: Vec::new(),
             turn: 0,
-            _subscriptions: vec![appearance, bounds],
+            _subscriptions: vec![appearance, bounds, shown, changed],
             _screen: Vec::new(),
         };
         // `EVEN_DEMO=…` shows a screen with made-up content and no API, to look at (scripts/shot.sh).
         #[cfg(debug_assertions)]
         if let Ok(demo) = std::env::var("EVEN_DEMO") {
             shell.demo(&demo, window, cx);
-            // `EVEN_DEMO_KEY=new|settings|lock` does what that shortcut does, as the key would.
+            // `EVEN_DEMO_KEY=new|settings|lock|close` does what that shortcut does, as the key would.
             // Once the window is drawn: before that nothing listens yet.
             if let Ok(key) = std::env::var("EVEN_DEMO_KEY") {
                 cx.spawn_in(window, async move |_, cx| {
@@ -163,6 +178,7 @@ impl Shell {
                     let _ = cx.update(|window, cx| match key.as_str() {
                         "new" => window.dispatch_action(Box::new(NewItem), cx),
                         "settings" => window.dispatch_action(Box::new(OpenSettings), cx),
+                        "close" => window.dispatch_action(Box::new(app_window::CloseWindow), cx),
                         "lock" => window.dispatch_action(Box::new(LockVault), cx),
                         _ => {}
                     });
@@ -493,7 +509,7 @@ impl Shell {
                 match result {
                     Ok(token) => {
                         this.load(token, window, cx);
-                        cx.activate(true);
+                        menu_bar::come_forward(cx);
                     }
                     Err(error) if error.to_string() == "cancelled" => {}
                     Err(_) => {
@@ -588,7 +604,7 @@ impl Shell {
             }
             // To unlock, or to look something up: the window comes to the front.
             Some("show") => {
-                cx.activate(true);
+                menu_bar::come_forward(cx);
                 window.activate_window();
                 question.answer(about)
             }
