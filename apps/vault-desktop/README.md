@@ -46,7 +46,9 @@ Wat de kluis verlaat is verzegeld. Extensie en app spreken per gesprek een sleut
 
 De items lezen telt niet als gebruik van de kluis; de extensie gebruiken en iets opslaan wel. Zo houdt een open browser de kluis niet eeuwig open.
 
-De ontwikkelversie en de uitgebrachte app melden zich onder dezelfde naam aan: de browser praat met de versie die het laatst is gestart. `scripts/link-check.sh` controleert de hele weg met de echte app en de demokluis, op een eigen socket.
+De app laat de extensie uit de zip en die uit de Chrome Web Store toe. De twee ID's staan in `EXTENSION_IDS` in `src/browser.rs`. De browser, de helper en de app gebruiken dezelfde lijst.
+
+De ontwikkelversie en de uitgebrachte app melden zich onder dezelfde naam aan. De browser praat met de versie die het laatst is gestart. `scripts/link-check.sh` controleert beide ID's met de echte app en de demokluis, op een eigen socket.
 
 ## Tweestapscodes
 
@@ -257,7 +259,6 @@ Een item krijgt in de lijst een vakje in een eigen kleur. Die kleur volgt uit de
 ## Nog niet gebouwd
 
 - De browserextensie op Windows en Linux, en in Firefox en Safari
-- De extensie uit de Chrome Web Store: die krijgt een eigen id, dat in `EXTENSION_IDS` (`src/browser.rs`) moet staan
 - Een downloadknop voor deze app op jornboerema.nl/download
 - Windows en Linux (de code is er niet op getest)
 - Een export uit Google Authenticator (`otpauth-migration://`) inlezen, en codes met een teller (HOTP)

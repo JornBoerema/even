@@ -36,9 +36,12 @@ use crate::prefs;
 #[cfg(target_os = "macos")]
 const HOST_NAME: &str = "nl.jornboerema.inloggen";
 
-/// The extensions that may ask. Keep in step with packages/auth/src/extension.ts.
+/// Only these builds may use the local helper. Neither needs API access.
 #[cfg(target_os = "macos")]
-const EXTENSION_IDS: &[&str] = &["beadehgmibbaoajfcjgdppgomdojdlki"];
+const EXTENSION_IDS: &[&str] = &[
+    "beadehgmibbaoajfcjgdppgomdojdlki", // Downloadable zip
+    "gfaebnkdaidppphcafhejaajninehmkl", // Chrome Web Store
+];
 
 /// Under this much goes in one answer: a browser takes no more than 1 MB from a helper.
 pub const PAGE_BYTES: usize = 400_000;
@@ -488,7 +491,8 @@ mod mac {
         use std::process::{Command, Stdio};
         use std::{fs, thread};
 
-        const OURS: &str = "chrome-extension://beadehgmibbaoajfcjgdppgomdojdlki/";
+        const ZIP: &str = "chrome-extension://beadehgmibbaoajfcjgdppgomdojdlki/";
+        const STORE: &str = "chrome-extension://gfaebnkdaidppphcafhejaajninehmkl/";
 
         fn scratch(name: &str) -> PathBuf {
             // Short: a socket's path may not be long.
@@ -512,11 +516,11 @@ mod mac {
 
         #[test]
         fn only_listed_extensions_are_heard() {
-            assert!(allowed_origin(OURS));
+            for origin in [ZIP, STORE] {
+                assert!(allowed_origin(origin));
+                assert!(!allowed_origin(&format!("{}.evil/", origin.trim_end_matches('/'))));
+            }
             assert!(!allowed_origin("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"));
-            assert!(!allowed_origin(
-                "chrome-extension://beadehgmibbaoajfcjgdppgomdojdlki.evil/"
-            ));
         }
 
         #[test]
@@ -529,7 +533,7 @@ mod mac {
             let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
             assert_eq!(written["name"], HOST_NAME);
             assert_eq!(written["path"], exe.to_str().unwrap());
-            assert_eq!(written["allowed_origins"], json!([OURS]));
+            assert_eq!(written["allowed_origins"], json!([ZIP, STORE]));
             assert!(!folder.join("Microsoft Edge").exists());
             remove_manifests(&folder).unwrap();
             assert!(!file.exists());
@@ -566,10 +570,12 @@ mod mac {
                 .unwrap();
                 read_line(&stream).unwrap()
             };
-            assert_eq!(
-                ask(OURS),
-                json!({ "v": 2, "state": "locked", "asked": { "v": 2, "type": "status" } })
-            );
+            for origin in [ZIP, STORE] {
+                assert_eq!(
+                    ask(origin),
+                    json!({ "v": 2, "state": "locked", "asked": { "v": 2, "type": "status" } })
+                );
+            }
             assert_eq!(
                 ask("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"),
                 unreachable()
@@ -600,7 +606,7 @@ mod mac {
                 .stdout(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let question = format!("{{\"origin\":\"{OURS}\",\"request\":{{\"v\":2,\"type\":\"status\"}}}}\n");
+            let question = format!("{{\"origin\":\"{STORE}\",\"request\":{{\"v\":2,\"type\":\"status\"}}}}\n");
             child.stdin.take().unwrap().write_all(question.as_bytes()).unwrap();
             let mut answer = String::new();
             BufReader::new(child.stdout.take().unwrap())

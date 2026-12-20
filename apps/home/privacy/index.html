@@ -156,21 +156,31 @@
 
         <h2>Even inloggen in your browser</h2>
         <p>
-          The browser extension of Even inloggen looks for sign-in fields on the pages you open, and
-          at the address of the page, to show which of your logins belongs there. It fills in a
-          login only when you press its button, and only on the site that login is for. If that site
-          then asks for a two-factor code, the code is filled in as part of the same sign-in.
+          Even inloggen checks the address of the page you open and looks for sign-in fields and
+          buttons. This lets it show matching logins and fill in the one you choose on that site.
+          If the site then asks for a two-factor code, the extension can fill it in as part of the
+          same sign-in. When you use a passkey, the Mac app signs the request and the extension
+          passes the result back to the site. The private key stays in the app.
         </p>
         <p>
-          When you sign in with a login your vault doesn't have, the extension holds what you typed
-          in memory to ask if you want to save it. It looks at a picture of the page only when you ask
-          it to scan a QR code, and doesn't keep that picture.
+          The extension detects sign-in actions such as submitting a form, pressing Enter or
+          clicking a provider's sign-in button. It temporarily holds the site address and the
+          username and password you entered, or the provider you chose, in memory so it can
+          offer to save or update a login. It keeps no browsing history. When you ask it to
+          scan a two-factor QR code, it reads a picture of the visible tab on your Mac and
+          discards the picture.
         </p>
         <p>
-          The extension makes no connection to the internet. It only talks to the Even inloggen app
-          on your own computer, keeps what it shows from your vault in memory while your vault is
-          open, and keeps no list of the sites you visit. Your data is used for nothing else: it is
-          not sold, not passed on and not used for advertising. This use adheres to the
+          The extension gets your account email and vault entries, including any saved payment
+          cards, from the Mac app. It keeps those entries in memory and clears them when it
+          detects that the vault has locked or the app is unavailable. You can copy individual
+          fields to the clipboard. During sign-in the extension may also copy a two-factor code.
+          It schedules the clipboard to be cleared after 30 seconds. The Mac app handles encrypted
+          vault sync. The extension makes no network requests of its own.
+        </p>
+        <p>
+          We use this information only to provide the password manager. We do not sell it or use
+          it for advertising, credit checks or lending. This use adheres to the
           <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use" target="_blank" rel="noopener">Chrome Web Store User Data Policy</a>,
           including the Limited Use requirements.
         </p>

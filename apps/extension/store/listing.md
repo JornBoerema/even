@@ -8,26 +8,27 @@ Language: English. Category: Tools.
 
 **Description**
 
-> Even inloggen fills in your logins when you ask for it. It works together with the free Even inloggen app on your Mac, which holds your vault.
+> Even inloggen fills in your logins when you ask it to. It works with the free Even inloggen app on your Mac, which holds your vault.
 >
-> YOU NEED THE APP
-> This extension works on a Mac, with the Even inloggen app installed. It does nothing on Windows, Linux or ChromeOS. Get the app at https://jornboerema.nl/download
+> REQUIRES THE MAC APP
+> Install Even inloggen on your Mac before using this extension. Windows, Linux and ChromeOS are not supported.
+> Get the app at https://jornboerema.nl/download
 >
-> WHAT IT DOES
-> • Shows the login that belongs to the site you are on, and fills it in when you press the button.
-> • Fills in the two-factor code that goes with that login.
-> • Uses and saves passkeys.
-> • Offers to save a new login after you sign in, or to update a changed password.
-> • Remembers that you sign in to a site with Google or another provider.
-> • Scans the QR code of two-factor sign-in from the page.
-> • Makes strong passwords.
+> WHAT YOU CAN DO
+> • See which logins match the site you’re visiting and choose one to fill in.
+> • Fill in a two-factor authentication code with your login.
+> • Create and use passkeys.
+> • Save a new login after signing in or update a password you’ve changed.
+> • Remember which sites you sign in to with Google or another provider.
+> • Scan a two-factor authentication QR code directly on the page.
+> • Generate strong passwords.
 >
-> HOW IT HANDLES YOUR VAULT
-> • The extension has no account and no sign-in of its own. It is open while your vault is open in the app, and locks when the app does.
-> • It makes no connection to the internet. Everything comes from the app on your own computer.
-> • It writes nothing from your vault to disk. What it shows stays in memory.
-> • A site only gets the login you chose for it, and only on the address that login belongs to.
-> • Your vault is encrypted on your computer with your master password and your secret key. Even can't read it.
+> HOW YOUR VAULT WORKS
+> • Unlock your vault in the Mac app to use it in Chrome. When you lock the app, the extension locks too. There’s no separate sign-in.
+> • The extension talks to the app on your Mac. The app handles syncing your encrypted vault.
+> • The extension keeps vault items in memory while your vault is open.
+> • Choose a login to fill it in on a matching site.
+> • The Mac app encrypts your vault on your computer using your master password and secret key.
 >
 > Even inloggen is available in English and Dutch.
 
@@ -39,26 +40,35 @@ Language: English. Category: Tools.
 
 **Single purpose**
 
-> Filling in and saving the sign-in details from the user's Even inloggen vault on the websites they visit.
+> Help people sign in to websites by filling and saving credentials from their Even inloggen vault on their Mac.
 
 **Why each permission is needed**
 
 | Permission | Text |
 | --- | --- |
-| `storage` | Holds the open vault's items and the state of a sign-in in chrome.storage.session, in memory only, while the vault is open in the app. Nothing from the vault is written to disk. |
-| `tabs` | Reads the address of the tab, to show only the logins that belong to that site and to refuse to fill a login in on any other site. |
-| `activeTab` | Takes a picture of the visible tab when the user presses "Scan a two-factor QR code", to read the QR code in it. The picture is read on the computer and dropped. |
-| `scripting` | Puts the sign-in helper in a tab that was already open when the extension was installed or updated, so the user can fill in a login there without reloading. |
-| `alarms` | Takes a copied password off the clipboard after 30 seconds, and checks every minute that the vault is still open in the app. |
-| `offscreen` | A service worker has no clipboard. An offscreen document writes the two-factor code to the clipboard and clears a copied password from it. |
-| `clipboardWrite` | Copies a username, password or two-factor code when the user presses the copy button, and the two-factor code when a login is filled in. |
-| `nativeMessaging` | Talks to the Even inloggen app on the same computer, which holds the vault. This is the extension's only source of data: it makes no network requests. |
-| `privacy` | Lets the user make Even inloggen the default password manager, with a switch in the settings. That turns off Chrome's own offer to save passwords and its address autofill; switching it off gives both back to Chrome. |
-| Host access (`https://*/*`, localhost) | A password manager has to work on whichever site the user has an account for. The content script looks for sign-in fields and shows a bar there. It fills in a login only after the user presses a button, and only on the site that login belongs to. A second script passes the site's question for a passkey on. |
+| `storage` | Keeps vault entries and pending sign-in steps in chrome.storage.session so they remain available when the popup closes. The extension clears cached vault entries when it detects the vault has locked or the Mac app is unavailable. |
+| `tabs` | Reads the current tab URL to match credentials to the site, show the matching logins and check the destination before filling. The extension does not build a browsing history. |
+| `activeTab` | When the user chooses to scan a two-factor QR code, the extension captures the visible part of the active tab. It decodes the image locally and discards it. |
+| `scripting` | Injects the bundled sign-in script on demand into a matching tab that was already open when the extension was installed or updated, so the user can fill a login without reloading the page. |
+| `alarms` | Schedules clipboard clearing 30 seconds after copying a secret and checks once a minute whether the vault in the Mac app is still open. |
+| `offscreen` | The service worker opens a temporary offscreen document to copy a two-factor code or clear the clipboard. It closes the document after writing. |
+| `clipboardWrite` | Copies a vault field when the user presses Copy, makes a two-factor code available on the clipboard during sign-in and clears the clipboard after a delay. |
+| `nativeMessaging` | Communicates with the local Even inloggen Mac app to check the lock state, retrieve vault entries, save credentials and handle passkeys. The app manages vault encryption and synchronization. |
+| `privacy` | When the user selects Even inloggen as their password manager, the extension disables Chrome's password-saving prompts and address autofill to prevent competing suggestions. Turning the option off returns control of both settings to Chrome. |
+| Host access | Sign-in forms can appear on any HTTPS site and on local development sites at localhost or 127.0.0.1. The extension checks the site address, detects sign-in fields, form submissions and provider button clicks, and handles passkey requests. This lets it offer matching logins, fill a login on request, complete the two-factor step and offer to save or update a login. |
 
-**Remote code:** No, I am not using remote code.
+**Data use**
 
-**Data use.** Tick these four: personally identifiable information (usernames and e-mail addresses), financial and payment information (cards kept in the vault are shown in the extension), authentication information, website content (sign-in fields, and the QR code when asked). Leave web history off: no record of visited sites is kept. Then tick the three statements at the bottom.
+The draft discloses six categories, including data handled on the Mac. See [Google's user data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
+
+- Personally identifiable information covers usernames and email addresses.
+- Financial and payment information covers payment cards shown in the vault.
+- Authentication information covers passwords, passkeys and two-factor codes.
+- Web history covers site addresses used for login matching and temporary sign-in state. The extension does not keep a browsing log.
+- User activity covers sign-in submissions and clicks on provider buttons.
+- Website content covers sign-in fields and the visible tab when the user requests a QR scan.
+
+The three limited-use declarations are checked. The extension uses bundled code only.
 
 **Privacy policy:** `https://jornboerema.nl/privacy`
 
