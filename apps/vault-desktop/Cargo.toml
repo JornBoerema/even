@@ -3,7 +3,7 @@ members = ["core"]
 
 [package]
 name = "even-inloggen"
-version = "0.1.1"
+version = "0.1.2"
 description = "Even inloggen: the password manager, a desktop app of its own in Rust with GPUI."
 edition = "2021"
 publish = false
