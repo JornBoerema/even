@@ -8,6 +8,7 @@
     "dev": "vite build --watch --mode development",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "build:dev": "vite build --mode development",
+    "package:store": "node store/package.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "lint": "tsc --noEmit -p tsconfig.app.json"
   },
