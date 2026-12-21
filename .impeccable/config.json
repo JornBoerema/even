@@ -61,5 +61,12 @@
         "reason": "Claude triage: L635 is the Markdown blockquote rule in Evi's answers, a neutral grey (--border) quote line, not a coloured card accent"
       }
     ]
+  },
+  "hook": {
+    "enabled": false,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
   }
 }
