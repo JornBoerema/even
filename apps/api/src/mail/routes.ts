@@ -30,15 +30,36 @@ import { actOnSender, listSenders, senderConversations } from "./senders-server"
 import { blockSender, decide, listRules, listScreened } from "./screener-server"
 import { mailChannel, notifyMailChanged, realtimeEnabled, sealChannel } from "../lib/realtime"
 import { every } from "hono/combine"
+import { createMiddleware } from "hono/factory"
 import { canUse, requireAppAccess } from "../lib/access"
-import { activeOrganization } from "../lib/organization"
+import { activeOrganization, ORGANIZATION_HEADER } from "../lib/organization"
 import { ensurePersonalOrganization } from "../todo/workspaces-server"
 import { AiBudgetError, overAiBudget } from "../lib/ai"
 import { overLimit, TooManyError } from "../lib/limit"
-import { noStore, requireSession as signedIn, requireTrustedOrigin, type AppEnv } from "../lib/session"
+import { noStore, requireRealtimeSession, requireSession as signedIn, requireTrustedOrigin, type AppEnv } from "../lib/session"
 
 /** Signed in, and let into Even mailen: it is invite-only for now. */
 const requireSession = every(signedIn, requireAppAccess("mail"))
+
+/** Who passed the mail access check for a realtime renewal lately, by user and organization asked for. */
+const realtimeAllowed = new Map<string, number>()
+const mailAccess = requireAppAccess("mail")
+
+/**
+ * The access check for the realtime renewal, which comes every minute from each
+ * open window: a pass holds for five minutes (see requireRealtimeSession), so the
+ * renewals leave the database alone and it can sleep.
+ */
+const realtimeAccess = createMiddleware<AppEnv>(async (c, next) => {
+  const key = `${c.get("session").user.id}|${c.req.header(ORGANIZATION_HEADER) ?? ""}`
+  const now = Date.now()
+  if ((realtimeAllowed.get(key) ?? 0) > now) return next()
+  return mailAccess(c, async () => {
+    if (realtimeAllowed.size > 1000) realtimeAllowed.clear()
+    realtimeAllowed.set(key, now + 5 * 60 * 1000)
+    await next()
+  })
+})
 
 /** The signed-in user, in the organization the app shows: their mailboxes there. */
 const viewerOf = async (c: Context<AppEnv>): Promise<MailViewer> => ({
@@ -1504,7 +1525,7 @@ mailRoutes.delete("/push/devices/:token", requireTrustedOrigin, requireSession, 
   return c.json({ ok: true }, 200, noStore)
 })
 
-mailRoutes.get("/realtime", requireSession, async (c) => {
+mailRoutes.get("/realtime", requireRealtimeSession, realtimeAccess, async (c) => {
   if (!realtimeEnabled()) return c.json({ error: msg(c, "realtimeUnavailable") }, 503)
   return c.json(await sealChannel(mailChannel(c.get("session").user.id)), 200, noStore)
 })

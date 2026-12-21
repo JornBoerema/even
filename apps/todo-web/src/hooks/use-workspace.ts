@@ -50,7 +50,9 @@ export function useWorkspace(
     queryKey: key,
     queryFn: ({ signal }) => request<WorkspaceData>(m, endpoint, { signal }),
     initialData,
-    refetchInterval: shareToken ? 5000 : 60000,
+    // Changes arrive through the realtime signal; the timer only catches up on
+    // one that was missed. Without that signal it is all there is.
+    refetchInterval: shareToken ? 5000 : connection === "connected" ? 10 * 60_000 : 60_000,
     retry: (count, error) =>
       !(error instanceof LinkUnavailable || error instanceof NoAccess) && count < 2,
     refetchOnWindowFocus: "always",

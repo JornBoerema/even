@@ -1,4 +1,4 @@
-import { dehydrate, hydrate, QueryClient, type DehydratedState, type QueryKey } from "@tanstack/react-query"
+import { dehydrate, focusManager, hydrate, QueryClient, type DehydratedState, type QueryKey } from "@tanstack/react-query"
 import { QUERY_CACHE_PREFIX } from "@even/auth/client"
 
 const HOUR = 60 * 60 * 1000
@@ -14,8 +14,69 @@ export const APP_QUERY_DEFAULTS = {
 } as const
 
 export function createAppQueryClient() {
+  watchAway()
   return new QueryClient({ defaultOptions: APP_QUERY_DEFAULTS })
 }
+
+/** Out of focus this long, Even counts as away: the timers stop asking the server. */
+const AWAY_AFTER_MS = 2 * 60 * 1000
+let watching = false
+
+/**
+ * React Query's timers (refetchInterval) only paused when the page was hidden.
+ * The desktop app behind another window still counts as visible, so it asked the
+ * server every minute all day, and the database never slept (Neon bills every
+ * minute it is awake). Now Even is away once its window has been out of focus
+ * for two minutes: the timers stop, and everything refreshes when it comes back.
+ * Realtime signals and new-mail notifications keep coming meanwhile.
+ */
+function watchAway() {
+  if (watching || typeof window === "undefined") return
+  watching = true
+  focusManager.setEventListener((setFocused) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let away = false
+    const goAway = () => {
+      clearTimeout(timer)
+      if (away) return
+      away = true
+      setFocused(false)
+    }
+    // Only a return from away refreshes: switching windows for a moment does not.
+    const back = () => {
+      clearTimeout(timer)
+      if (!away) return
+      away = false
+      setFocused(true)
+    }
+    const leave = () => {
+      clearTimeout(timer)
+      if (!away) timer = setTimeout(goAway, AWAY_AFTER_MS)
+    }
+    const visibility = () => {
+      if (document.hidden) goAway()
+      else if (document.hasFocus()) back()
+      else leave()
+    }
+    window.addEventListener("focus", back)
+    window.addEventListener("blur", leave)
+    document.addEventListener("visibilitychange", visibility)
+    if (!document.hasFocus()) leave()
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("focus", back)
+      window.removeEventListener("blur", leave)
+      document.removeEventListener("visibilitychange", visibility)
+    }
+  })
+}
+
+/** False while Even is away (see watchAway): for timers of an app's own. */
+export const isPresent = () => focusManager.isFocused()
+
+/** Calls `listener` when Even comes back or goes away; returns how to stop. */
+export const onPresence = (listener: (present: boolean) => void) =>
+  focusManager.subscribe((focused) => listener(focused))
 
 /** What a cache kept on this device starts from; past this it is not shown. */
 const KEPT_FOR = 7 * 24 * HOUR

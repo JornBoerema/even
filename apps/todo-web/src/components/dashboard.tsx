@@ -155,7 +155,8 @@ function Dashboard({ user, workspace, initialData, realtimeEnabled }: {
   const { data, run, online } = useWorkspace(user.id, workspace.id, initialData, realtimeEnabled);
   const switcher = useAppSwitcher();
   const client = useQueryClient();
-  const mail = useQuery({ queryKey: MAIL_KEY, queryFn: loadMail, refetchInterval: 60_000, retry: 1 });
+  // Only the newest few, at a glance; mail itself refreshes through its own signal.
+  const mail = useQuery({ queryKey: MAIL_KEY, queryFn: loadMail, refetchInterval: 5 * 60_000, retry: 1 });
   const inFront = switcher?.active === "dashboard";
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {

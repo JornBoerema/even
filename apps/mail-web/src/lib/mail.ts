@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { watchChannel } from "@even/realtime/client"
+import { isPresent, onPresence } from "@even/ui/lib/query-client"
 import { toast } from "sonner"
 import {
   HIDDEN_FOLDERS,
@@ -300,7 +301,8 @@ export function useMailSync(accounts: MailAccountView[] | undefined) {
     }
 
     async function run() {
-      if (running || document.hidden) return
+      // Away (see isPresent), the webhooks bring new mail; a round waits for the return.
+      if (running || document.hidden || !isPresent()) return
       running = true
       setStatus("syncing")
       const results = await Promise.allSettled(ids.map(syncOne))
@@ -321,8 +323,12 @@ export function useMailSync(accounts: MailAccountView[] | undefined) {
     const timer = window.setInterval(() => void run(), SYNC_INTERVAL_MS)
     const onVisible = () => void run()
     document.addEventListener("visibilitychange", onVisible)
+    const stopPresence = onPresence((present) => {
+      if (present) void run()
+    })
     return () => {
       stopped = true
+      stopPresence()
       window.clearInterval(timer)
       window.clearTimeout(retry)
       document.removeEventListener("visibilitychange", onVisible)

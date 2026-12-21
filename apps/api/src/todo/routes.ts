@@ -10,7 +10,7 @@ import { sendEmail } from "@even/email"
 import { defer } from "../lib/defer"
 import { KeyedError, languageOf, msg, validationMessage, type MessageKey } from "../i18n"
 import { notifyWorkspaceUsers, realtimeEnabled, sealChannel, userChannel } from "../lib/realtime"
-import { noStore, requireSession, requireTrustedOrigin, type AppEnv } from "../lib/session"
+import { noStore, requireRealtimeSession, requireSession, requireTrustedOrigin, type AppEnv } from "../lib/session"
 import {
   executeCommand,
   InvalidCommandError,
@@ -168,7 +168,7 @@ todoRoutes.get("/shared/:token/attachments/:id", async (c) => {
 
 // ─── Realtime: a sealed live query on the user's own channel ──────────────
 
-todoRoutes.get("/realtime", requireSession, async (c) => {
+todoRoutes.get("/realtime", requireRealtimeSession, async (c) => {
   if (!realtimeEnabled()) return c.json({ error: msg(c, "realtimeUnavailable") }, 503)
   return c.json(await sealChannel(userChannel(c.get("session").user.id)), 200, noStore)
 })
