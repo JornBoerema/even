@@ -22,8 +22,6 @@
     "@even/vault-core": "workspace:*",
     "@hono/node-server": "^2.1.5",
     "@neon/realtime": "0.2.1",
-    "@sentry/hono": "11.12.0",
-    "@sentry/node": "11.12.0",
     "@trigger.dev/sdk": "4.8.4",
     "@vercel/functions": "^3.10.4",
     "hono": "^4.13.14",
