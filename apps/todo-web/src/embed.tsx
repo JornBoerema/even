@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useEffect, type ReactNode } from "react"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { workspaceQueryClient } from "@even/ui/lib/workspace-cache"
 import { MotionConfig } from "motion/react"
 import { BrowserRouter, Route, Routes } from "react-router"
 import { ToAccountSite } from "@even/ui/components/account-site"
@@ -25,16 +26,13 @@ function SignedOut() {
   return null
 }
 
-function useQueryClient() {
-  const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } })
-  )
-  return client
-}
+/** Tasks, notes, the dashboard and the organizations read the same workspace: one cache. */
+const useQueryClient = workspaceQueryClient
 
 /**
  * Even doen inside the Even shell (the desktop app, and app.jornboerema.nl). The shell
- * provides the theme, the toaster and signing in; this keeps its own router and cache.
+ * provides the theme, the toaster and signing in; this keeps its own router, and shares
+ * the workspace cache with the notes.
  */
 export function TodoEmbed() {
   const client = useQueryClient()

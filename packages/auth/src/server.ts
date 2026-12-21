@@ -244,6 +244,10 @@ function createAuth() {
       window: 60,
       max: 60,
       customRules: {
+        // Only reads the session the caller already holds. Each app asked for it on
+        // start and on focus, and every count was a write to the database before
+        // the answer: it held up every app's first screen.
+        "/get-session": false,
         "/sign-in/email": { window: 60, max: 5 },
         "/sign-up/email": { window: 60, max: 3 },
         "/sign-in/social": { window: 60, max: 10 },

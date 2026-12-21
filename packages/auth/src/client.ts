@@ -30,6 +30,23 @@ export function clearSessionToken() {
   } catch {
     // Nothing kept, nothing to forget.
   }
+  clearKeptQueries()
+}
+
+/**
+ * Where the apps keep data on this device to show it at once at the next start
+ * (@even/ui/lib/query-client). Signing out forgets all of it.
+ */
+export const QUERY_CACHE_PREFIX = "even.query-cache."
+
+/** Forgets what the apps kept on this device. */
+export function clearKeptQueries() {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(QUERY_CACHE_PREFIX)) localStorage.removeItem(key)
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
 }
 
 /**
@@ -151,7 +168,17 @@ async function keepInApp(response: Response, url: string) {
 export function createEvenAuthClient(
   baseURL: string,
   options: { language?: () => string } = {}
-) {
+): EvenAuthClient {
+  // Every app in the shell asks for one; they share it, so the session is fetched
+  // once (and once on focus) instead of once per app before it can show anything.
+  const existing = authClients.get(baseURL)
+  if (existing) return existing
+  const created = makeAuthClient(baseURL, options)
+  authClients.set(baseURL, created)
+  return created
+}
+
+function makeAuthClient(baseURL: string, options: { language?: () => string }) {
   return createAuthClient({
     baseURL,
     fetchOptions: {
@@ -161,6 +188,8 @@ export function createEvenAuthClient(
         for (const [name, value] of Object.entries(authHeaders())) context.headers.set(name, value)
       },
       onResponse: async ({ response, request }) => {
+        // Whatever the apps kept on this device goes with the session.
+        if (response.ok && String(request.url).includes("/sign-out")) clearKeptQueries()
         if (!isDesktop()) return
         const token = response.headers.get("set-auth-token")
         if (token) localStorage.setItem(TOKEN_KEY, token)
@@ -173,4 +202,6 @@ export function createEvenAuthClient(
   })
 }
 
-export type EvenAuthClient = ReturnType<typeof createEvenAuthClient>
+export type EvenAuthClient = ReturnType<typeof makeAuthClient>
+
+const authClients = new Map<string, EvenAuthClient>()

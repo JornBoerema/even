@@ -1,5 +1,6 @@
 import { Activity, useEffect, useMemo } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { createAppQueryClient } from "@even/ui/lib/query-client"
 import { Route, Routes } from "react-router"
 import { EmbedRouter } from "@even/ui/components/embed-router"
 import { TooltipProvider } from "@even/ui/components/tooltip"
@@ -33,7 +34,7 @@ export function MailEmbed({ active }: { active: boolean }) {
   const organizationId = useOrganizations()?.active.id ?? null
   setMailOrganization(organizationId)
   const client = useMemo(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } }),
+    () => createAppQueryClient(),
     [organizationId]
   )
   return (

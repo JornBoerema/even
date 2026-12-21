@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { createAppQueryClient } from "@even/ui/lib/query-client"
 import { Route, Routes } from "react-router"
 import { EmbedRouter } from "@even/ui/components/embed-router"
 import { useOrganizations } from "@even/ui/components/organizations"
@@ -20,7 +21,7 @@ export function EviEmbed() {
   const organizationId = useOrganizations()?.active.id ?? null
   setEviOrganization(organizationId)
   // Conversations are a person's own, whichever organization the rail shows.
-  const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } }), [])
+  const client = useMemo(() => createAppQueryClient(), [])
   // Access comes with Even mailen in the organization shown, so it is asked again there.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: ["evi", "chats"] })

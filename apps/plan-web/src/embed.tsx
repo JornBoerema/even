@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { createAppQueryClient } from "@even/ui/lib/query-client"
 import { Route, Routes } from "react-router"
 import { EmbedRouter } from "@even/ui/components/embed-router"
 import { useOrganizations } from "@even/ui/components/organizations"
@@ -21,7 +22,7 @@ export function PlanEmbed() {
   const organizationId = useOrganizations()?.active.id ?? null
   setPlanOrganization(organizationId)
   const client = useMemo(
-    () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } }),
+    () => createAppQueryClient(),
     // A cache of its own per organization.
     [organizationId]
   )
