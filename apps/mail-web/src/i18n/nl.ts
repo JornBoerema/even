@@ -692,6 +692,9 @@ export const nl: typeof en = {
     disconnect: "Ontkoppelen",
     color: (email: string) => `Kleur van ${email} wijzigen`,
     colorTitle: "Kleur wijzigen",
+    hide: (email: string) => `${email} verbergen`,
+    show: (email: string) => `${email} weer tonen`,
+    hiddenLabel: "Verborgen",
     colorName: (index: number) =>
       ["Blauw", "Amber", "Roze", "Groen", "Paars", "Turquoise", "Rood", "Grijs"][index] ?? "",
     reconnect: "Opnieuw koppelen",

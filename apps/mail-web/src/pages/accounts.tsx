@@ -32,6 +32,8 @@ import {
 } from "@even/ui/components/dropdown-menu"
 import { SettingsRow, SettingsSection } from "@even/ui/components/settings-dialog"
 import { cn } from "@even/ui/lib/utils"
+import { ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import type {
   ConnectErrorCode,
   InboxSummary,
@@ -147,6 +149,54 @@ function ColorPicker({ account }: { account: MailAccountView }) {
   )
 }
 
+/** Takes a mailbox out of the sidebar, the inbox and the counts without disconnecting it. */
+function HideButton({ account }: { account: MailAccountView }) {
+  const t = useI18n().t.accounts
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: (hidden: boolean) =>
+      api(`/api/mail/accounts/${account.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hidden }),
+      }),
+    onMutate: (hidden) => {
+      queryClient.setQueryData<{ accounts: MailAccountView[] }>(
+        ACCOUNTS_KEY,
+        (data) =>
+          data && {
+            accounts: data.accounts.map((item) => (item.id === account.id ? { ...item, hidden } : item)),
+          }
+      )
+    },
+    onError: (error) => toast.error(errorText(error)),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+      void queryClient.invalidateQueries({ queryKey: MESSAGES_KEY })
+      void queryClient.invalidateQueries({ queryKey: UNREAD_KEY })
+    },
+  })
+  const label = account.hidden ? t.show(account.email) : t.hide(account.email)
+  return (
+    <Button
+      size="icon-sm"
+      variant="outline"
+      aria-label={label}
+      title={label}
+      aria-pressed={account.hidden}
+      disabled={change.isPending}
+      onClick={() => change.mutate(!account.hidden)}
+    >
+      <HugeiconsIcon
+        icon={account.hidden ? ViewOffSlashIcon : ViewIcon}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className="size-4"
+      />
+    </Button>
+  )
+}
+
 function AccountRow({ account, parent }: { account: MailAccountView; parent?: MailAccountView }) {
   const t = useI18n().t.accounts
   const queryClient = useQueryClient()
@@ -170,6 +220,7 @@ function AccountRow({ account, parent }: { account: MailAccountView; parent?: Ma
       description={
         <>
           {PROVIDER_NAMES[account.provider]} · {kind && <>{kind} · </>}
+          {account.hidden && <>{t.hiddenLabel} · </>}
           {active ? <InboxLine id={account.id} /> : t.reconnectNeeded}
         </>
       }
@@ -189,6 +240,7 @@ function AccountRow({ account, parent }: { account: MailAccountView; parent?: Ma
           {t.reconnect}
         </Button>
       )}
+      <HideButton account={account} />
       <ColorPicker account={account} />
       <Button size="sm" variant="outline" disabled={disconnect.isPending} onClick={() => setConfirming(true)}>
         {t.disconnect}

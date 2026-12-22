@@ -34,6 +34,8 @@ export type MailAccountView = {
   signatures: { newId: string | null; replyId: string | null }
   /** Whether new mail here notifies the user, on the phone and in the app. */
   notify: boolean
+  /** Kept out of the sidebar, the inbox, the counts and notifications; it still syncs. */
+  hidden: boolean
   createdAt: string
 }
 

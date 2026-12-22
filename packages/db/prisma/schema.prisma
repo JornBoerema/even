@@ -538,6 +538,8 @@ model MailConnection {
   notify           Boolean        @default(true)
   /// Whether this mailbox's calendars show in Even plannen (and to Evi). Chosen by the person, never automatic.
   calendar         Boolean        @default(false)
+  /// Kept out of the lists, the inbox, the counts and notifications, without disconnecting it; it still syncs.
+  hidden           Boolean        @default(false)
   createdAt        DateTime       @default(now()) @map("created_at")
 
   @@unique([accountId, userId, organizationId], map: "mail_connections_account_user_organization_unique")

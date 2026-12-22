@@ -51,7 +51,8 @@ const DASHBOARD_VIEWS: MailView[] = ["inbox", "snoozed", "scheduled"]
 function MailApp({ user }: { user: { id: string; name: string; email: string } }) {
   const sidebar = useCollapsibleSidebar()
   const accounts = useAccounts()
-  const list = accounts.data?.accounts ?? []
+  // A mailbox hidden in the settings stays out of the sidebar and the lists; it still syncs.
+  const list = useMemo(() => (accounts.data?.accounts ?? []).filter((account) => !account.hidden), [accounts.data])
   const { status: syncStatus, fetched: syncFetched } = useMailSync(accounts.data?.accounts)
   usePreferencesSync()
   useMailRealtime(user.id)

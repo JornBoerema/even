@@ -66,7 +66,8 @@ export async function listThreads(
   }
 ): Promise<MailThreadsPage> {
   const position = cursor ? parseCursor(cursor) : null
-  const visible = await visibleAccountIds(viewer)
+  // A hidden mailbox stays out of the shared lists; opened on its own it still shows.
+  const visible = await visibleAccountIds(viewer, { shown: !accountId })
   const accountIds = accountId ? visible.filter((id) => id === accountId) : visible
   if (accountIds.length === 0) return { threads: [], nextCursor: null }
   // A conversation is grouped within the folder, so a line describes what is there.
@@ -137,8 +138,12 @@ export async function listThreads(
  */
 export async function unreadSummary(viewer: MailViewer) {
   const db = getDb()
-  const accounts = await visibleAccounts(viewer, { active: true })
+  const all = await visibleAccounts(viewer, { active: true })
+  const shownIds = new Set((await visibleAccounts(viewer, { active: true, shown: true })).map((account) => account.id))
+  const accounts = all.filter((account) => shownIds.has(account.id))
   const visible = new Set(accounts.map((account) => account.id))
+  // The provider counts a mailbox whole: a hidden split-off address of a shown one comes off again.
+  const hiddenSplits = all.filter((account) => !shownIds.has(account.id) && account.parentId && visible.has(account.parentId))
   const counts = await Promise.all(
     accounts.map(async (account) => {
       // The provider counts a mailbox whole, mail for its split-off addresses included.
@@ -162,7 +167,16 @@ export async function unreadSummary(viewer: MailViewer) {
   const { threads } = await listThreads(viewer, { unreadOnly: true, limit: 5 })
   // The providers count what waits in the screener too; the badge is about the inbox as shown here.
   const waiting = await screenedUnread(viewer.userId, [...visible])
-  return { count: Math.max(0, counts.reduce((sum, count) => sum + count, 0) - waiting), latest: threads }
+  const hiddenUnread =
+    hiddenSplits.length === 0
+      ? 0
+      : await db.mailMessage.count({
+          where: { accountId: { in: hiddenSplits.map((account) => account.id) }, folder: "inbox", isRead: false },
+        })
+  return {
+    count: Math.max(0, counts.reduce((sum, count) => sum + count, 0) - waiting - hiddenUnread),
+    latest: threads,
+  }
 }
 
 /**
@@ -379,7 +393,7 @@ export async function quickSearch(viewer: MailViewer, query: string): Promise<Ma
   const contains = (word: string) => ({ contains: word, mode: "insensitive" as const })
   const rows = await getDb().mailMessage.findMany({
     where: {
-      accountId: { in: await visibleAccountIds(viewer) },
+      accountId: { in: await visibleAccountIds(viewer, { shown: true }) },
       folder: { notIn: ["spam", "trash"] },
       AND: words.map((word) => ({
         OR: [{ subject: contains(word) }, { fromName: contains(word) }, { fromEmail: contains(word) }],

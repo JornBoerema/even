@@ -95,6 +95,7 @@ function toView({
     color: connection.color,
     signatures: { newId: connection.signatureNewId, replyId: connection.signatureReplyId },
     notify: connection.notify,
+    hidden: connection.hidden,
     createdAt: connection.createdAt.toISOString(),
   }
 }
@@ -108,10 +109,17 @@ export async function listAccounts(viewer: MailViewer): Promise<MailAccountView[
   return connections.map(toView)
 }
 
-/** The mailboxes the viewer sees, optionally only the active ones. */
-export async function visibleAccounts(viewer: MailViewer, options?: { active?: boolean }) {
+/**
+ * The mailboxes the viewer sees, optionally only the active ones, or only the
+ * ones not hidden from the lists.
+ */
+export async function visibleAccounts(viewer: MailViewer, options?: { active?: boolean; shown?: boolean }) {
   const connections = await getDb().mailConnection.findMany({
-    where: { ...connectionOf(viewer), ...(options?.active && { account: { status: "active" } }) },
+    where: {
+      ...connectionOf(viewer),
+      ...(options?.active && { account: { status: "active" } }),
+      ...(options?.shown && { hidden: false }),
+    },
     include: { account: true },
     orderBy: { createdAt: "asc" },
   })
@@ -127,10 +135,13 @@ export function withoutSplits(accounts: MailAccount[]) {
   return accounts.filter((account) => !account.parentId || !visible.has(account.parentId))
 }
 
-/** The ids of the mailboxes the viewer sees, for filtering what is stored about them. */
-export async function visibleAccountIds(viewer: MailViewer) {
+/**
+ * The ids of the mailboxes the viewer sees, for filtering what is stored about
+ * them; `shown` leaves out the ones hidden from the lists.
+ */
+export async function visibleAccountIds(viewer: MailViewer, options?: { shown?: boolean }) {
   const connections = await getDb().mailConnection.findMany({
-    where: connectionOf(viewer),
+    where: { ...connectionOf(viewer), ...(options?.shown && { hidden: false }) },
     select: { accountId: true },
   })
   return connections.map((connection) => connection.accountId)
@@ -146,10 +157,10 @@ export async function connectedUsers(accountId: string) {
   return rows.map((row) => row.userId)
 }
 
-/** Who wants a notification for new mail in this mailbox. */
+/** Who wants a notification for new mail in this mailbox: not whoever hid it. */
 export async function listeningUsers(accountId: string) {
   const rows = await getDb().mailConnection.findMany({
-    where: { accountId, notify: true },
+    where: { accountId, notify: true, hidden: false },
     distinct: ["userId"],
     select: { userId: true },
   })
@@ -495,6 +506,7 @@ export type AccountSettings = {
   signatureNewId?: string | null
   signatureReplyId?: string | null
   notify?: boolean
+  hidden?: boolean
 }
 
 export async function updateAccountSettings(viewer: MailViewer, id: string, settings: AccountSettings) {

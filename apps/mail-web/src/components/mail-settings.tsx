@@ -164,7 +164,8 @@ function NotificationSettings() {
 /** Which mailboxes notify at all: kept on the account, so the phone listens too. */
 function MailboxNotificationSettings() {
   const t = useI18n().t.notifications
-  const accounts = useAccounts().data?.accounts ?? []
+  // A hidden mailbox never rings, so it has no switch here.
+  const accounts = useAccounts().data?.accounts.filter((account) => !account.hidden) ?? []
   const queryClient = useQueryClient()
   const change = useMutation({
     mutationFn: ({ id, notify }: { id: string; notify: boolean }) =>

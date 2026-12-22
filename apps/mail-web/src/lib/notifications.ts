@@ -34,8 +34,10 @@ export function useNewMailNotifications(
       return
     }
     const seen = known.current
-    // Mailboxes turned off in the settings don't ring.
-    const muted = new Set((accounts ?? []).filter((account) => !account.notify).map((account) => account.id))
+    // Mailboxes turned off or hidden in the settings don't ring.
+    const muted = new Set(
+      (accounts ?? []).filter((account) => !account.notify || account.hidden).map((account) => account.id)
+    )
     const fresh = latest.filter((thread) => !seen.has(thread.id) && !muted.has(thread.accountId))
     for (const thread of latest) seen.add(thread.id)
     const watching = !always && document.visibilityState === "visible" && document.hasFocus()

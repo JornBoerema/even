@@ -691,6 +691,9 @@ export const en = {
     disconnect: "Disconnect",
     color: (email: string) => `Change the color of ${email}`,
     colorTitle: "Change color",
+    hide: (email: string) => `Hide ${email}`,
+    show: (email: string) => `Show ${email} again`,
+    hiddenLabel: "Hidden",
     colorName: (index: number) =>
       ["Blue", "Amber", "Pink", "Green", "Purple", "Teal", "Red", "Gray"][index] ?? "",
     reconnect: "Connect again",

@@ -209,6 +209,7 @@ const accountBody = z
     signatureNewId: signatureId,
     signatureReplyId: signatureId,
     notify: z.boolean().optional(),
+    hidden: z.boolean().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined))
 const signatureName = z.string().trim().min(1).max(100)
