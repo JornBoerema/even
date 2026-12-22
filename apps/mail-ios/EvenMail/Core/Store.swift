@@ -139,6 +139,32 @@ final class MailStore {
         return signatures.first { $0.id == id }
     }
 
+    /// The mailboxes the lists show: not the ones hidden in the settings.
+    var shownAccounts: [MailAccount] { accounts.filter { !$0.isHidden } }
+
+    private struct HiddenChange: Encodable { let hidden: Bool }
+
+    /// Hides a mailbox from the lists, or shows it again, on every device. It stays connected and keeps syncing.
+    func setHidden(_ account: MailAccount, _ hidden: Bool) {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        let before = accounts[index].hidden
+        accounts[index].hidden = hidden
+        if hidden, accountFilter == account.id { accountFilter = "" }
+        guard !Demo.enabled else { return }
+        Task {
+            do {
+                try await API.run("/api/mail/accounts/\(account.id)", HiddenChange(hidden: hidden), method: "PATCH")
+                // The shared lists and counts are the server's, so they are read again.
+                lists = lists.filter { !$0.key.hasPrefix("|") }
+                await load(.inbox)
+                await refreshCounts()
+            } catch {
+                if let index = accounts.firstIndex(where: { $0.id == account.id }) { accounts[index].hidden = before }
+                show(error)
+            }
+        }
+    }
+
     private struct NotifyChange: Encodable { let notify: Bool }
 
     /// Turns notifications for one mailbox on or off, on every device of the account.

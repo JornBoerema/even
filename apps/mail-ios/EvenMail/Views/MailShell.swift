@@ -314,10 +314,10 @@ struct SidebarView: View {
                 ForEach(store.morePlaces) { place in row(place) }
             }
 
-            if store.accounts.count > 1 {
+            if store.shownAccounts.count > 1 {
                 header(t("Mailboxes", "Mailboxen"))
                 mailbox(id: "", label: t("All mailboxes", "Alle mailboxen"), color: nil)
-                ForEach(store.accounts) { account in
+                ForEach(store.shownAccounts) { account in
                     mailbox(id: account.id, label: account.email, color: account.color, needsReconnect: !account.isActive)
                 }
             }

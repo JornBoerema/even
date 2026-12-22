@@ -120,7 +120,7 @@ struct MailboxesPage: View {
                                 AccountDot(color: account.color, size: 12).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(account.email).font(.inter(16)).foregroundStyle(Theme.foreground).lineLimit(1)
-                                    Text(account.isActive ? kindLine(account) : t("Needs reconnecting", "Opnieuw koppelen nodig"))
+                                    Text(account.isActive ? (account.isHidden ? "\(kindLine(account)) · \(t("Hidden", "Verborgen"))" : kindLine(account)) : t("Needs reconnecting", "Opnieuw koppelen nodig"))
                                         .lineLimit(1)
                                         .font(.inter(13, relativeTo: .footnote))
                                         .foregroundStyle(account.isActive ? Theme.mutedForeground : Theme.destructive)
@@ -311,10 +311,17 @@ struct MailboxPage: View {
                     .padding(.horizontal, 8)
                 }
                 Card {
+                    if !account.isHidden {
+                        ToggleRow(
+                            icon: "notification-03", title: t("Notifications", "Meldingen"),
+                            detail: t("For new mail here, on all your devices.", "Voor nieuwe mail hier, op al je apparaten."),
+                            isOn: Binding(get: { account.notify ?? true }, set: { store.setNotify(account, $0) })
+                        )
+                    }
                     ToggleRow(
-                        icon: "notification-03", title: t("Notifications", "Meldingen"),
-                        detail: t("For new mail here, on all your devices.", "Voor nieuwe mail hier, op al je apparaten."),
-                        isOn: Binding(get: { account.notify ?? true }, set: { store.setNotify(account, $0) })
+                        icon: "view-off-slash", title: t("Hide", "Verbergen"),
+                        detail: t("Out of the sidebar, the inbox and the counts, without notifications. It stays connected.", "Uit de zijbalk, de inbox en de tellers, zonder meldingen. Hij blijft gekoppeld."),
+                        isOn: Binding(get: { account.isHidden }, set: { store.setHidden(account, $0) })
                     )
                 }
                 Card(t("Signature", "Handtekening")) {
@@ -508,9 +515,9 @@ struct NotificationsPage: View {
                     }
                 }
             }
-            if prefs.notifications, !store.accounts.isEmpty {
+            if prefs.notifications, !store.shownAccounts.isEmpty {
                 Card(t("Per mailbox", "Per mailbox"), footer: t("Applies to all your devices.", "Geldt op al je apparaten.")) {
-                    ForEach(store.accounts) { account in
+                    ForEach(store.shownAccounts) { account in
                         Toggle(isOn: Binding(get: { account.notify ?? true }, set: { store.setNotify(account, $0) })) {
                             HStack(spacing: 12) {
                                 AccountDot(color: account.color, size: 10).frame(width: 24)

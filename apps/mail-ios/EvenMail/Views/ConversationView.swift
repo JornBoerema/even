@@ -47,7 +47,7 @@ struct ConversationView: View {
                     .font(.inter(22, .semibold, relativeTo: .title2))
                     .foregroundStyle(Theme.foreground)
                     .padding(.bottom, 4)
-                if let account, store.accounts.count > 1 {
+                if let account, store.shownAccounts.count > 1 {
                     HStack(spacing: 6) {
                         AccountDot(color: account.color)
                         Text(account.email)

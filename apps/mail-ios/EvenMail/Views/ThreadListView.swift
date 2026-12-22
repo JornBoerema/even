@@ -25,7 +25,7 @@ struct ThreadListView: View {
     }
     private var compact: Bool { sizeClass == .compact }
     /// The dot that names the mailbox only helps when several share the list.
-    private var showsMailbox: Bool { store.accountFilter.isEmpty && store.accounts.count > 1 }
+    private var showsMailbox: Bool { store.accountFilter.isEmpty && store.shownAccounts.count > 1 }
     private var chosen: [MailThread] { rows.filter { store.selected.contains($0.id) } }
 
     var body: some View {
@@ -143,10 +143,10 @@ struct ThreadListView: View {
                             Label { Text(t("Select", "Selecteren")) } icon: { Image("hi-checkmark-square-02") }
                         }
                     }
-                    if store.accounts.count > 1 {
+                    if store.shownAccounts.count > 1 {
                         Menu {
                             Button { filter("") } label: { mark(t("All mailboxes", "Alle mailboxen"), store.accountFilter.isEmpty) }
-                            ForEach(store.accounts) { account in
+                            ForEach(store.shownAccounts) { account in
                                 Button { filter(account.id) } label: { mark(account.email, store.accountFilter == account.id) }
                             }
                         } label: {

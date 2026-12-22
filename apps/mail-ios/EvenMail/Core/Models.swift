@@ -12,6 +12,8 @@ struct MailAccount: Codable, Identifiable, Hashable {
     var signatures: SignatureChoice?
     /// Whether new mail here notifies; absent from an older API, where every mailbox did.
     var notify: Bool?
+    /// Kept out of the sidebar, the shared lists, the counts and notifications; it still syncs. Absent from an older API.
+    var hidden: Bool?
     /// "own", "shared" (a mailbox shared with whoever signed in) or "split" (an
     /// address taken out of the mailbox its mail arrives in); absent from an older API.
     var kind: String?
@@ -20,6 +22,7 @@ struct MailAccount: Codable, Identifiable, Hashable {
 
     var isSplit: Bool { kind == "split" }
     var isShared: Bool { kind == "shared" }
+    var isHidden: Bool { hidden ?? false }
 
     struct SignatureChoice: Codable, Hashable {
         var newId: String?
