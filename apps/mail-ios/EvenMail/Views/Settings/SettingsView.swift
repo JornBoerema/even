@@ -706,7 +706,9 @@ struct FeaturesPage: View {
                 ToggleRow(icon: "package", title: t("Parcels", "Pakketjes"), detail: t("Shipping mail with track & trace in one place.", "Verzendmail met track & trace op één plek."), isOn: store.preference(\.parcels))
                 ToggleRow(icon: "invoice-02", title: t("Invoices", "Facturen"), detail: t("What is still to pay, and what is paid.", "Wat nog betaald moet worden, en wat betaald is."), isOn: store.preference(\.invoices))
                 ToggleRow(icon: "pin", title: t("Pins", "Vastpinnen"), detail: t("Keep a conversation at the top of the inbox.", "Houd een gesprek bovenaan de inbox."), isOn: store.preference(\.pins))
-                ToggleRow(icon: "task-add-01", title: t("Tasks", "Taken"), detail: t("Make a task in Even doen from a conversation.", "Maak van een gesprek een taak in Even doen."), isOn: store.preference(\.todos))
+                if Switches.todo {
+                    ToggleRow(icon: "task-add-01", title: t("Tasks", "Taken"), detail: t("Make a task in Even doen from a conversation.", "Maak van een gesprek een taak in Even doen."), isOn: store.preference(\.todos))
+                }
                 ToggleRow(icon: "clean", title: t("Tidy up", "Opruimen"), detail: t("Everything from one sender at once.", "Alles van één afzender in één keer."), isOn: store.preference(\.senders))
                 ToggleRow(icon: "filter-mail-remove", title: t("Unsubscribe", "Uitschrijven"), detail: t("A button on newsletters to leave the list.", "Een knop op nieuwsbrieven om je uit te schrijven."), isOn: store.preference(\.unsubscribe))
             }

@@ -119,7 +119,7 @@ struct ConversationExtras: View {
     }
 
     private func loadTodos() async {
-        guard !Demo.enabled, store.preferences.todos != false else { return }
+        guard !Demo.enabled, store.todosEnabled else { return }
         if let answer: TodosAnswer = try? await API.get(conversationPath(thread.id, "/todos")) {
             withAnimation(.snappy(duration: 0.2)) { todos = answer.todos }
         }

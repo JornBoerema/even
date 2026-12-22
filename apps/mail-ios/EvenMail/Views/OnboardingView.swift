@@ -221,7 +221,7 @@ struct OnboardingView: View {
     private var team: some View {
         heading(
             t("Alone or with a team?", "Alleen of met een team?"),
-            t("A team gets its own organization: its own mailboxes, lists and one invoice.", "Een team krijgt een eigen organisatie: eigen mailboxen, lijsten en één factuur.")
+            t("A team gets its own organization: its own mailboxes and one invoice.", "Een team krijgt een eigen organisatie: eigen mailboxen en één factuur.")
         )
         VStack(spacing: 10) {
             choice(icon: "user", title: t("Just me", "Alleen ik"), text: t("You can always add a team later.", "Een team toevoegen kan altijd later."), selected: !withTeam) { withTeam = false }

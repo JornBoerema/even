@@ -12,9 +12,9 @@ export const VAULT_ON: boolean = false
  * 2026-12-22. Nothing is removed: the code, the API and everyone's lists and notes
  * stay as they are, and shared links keep working. Off, an app has no place in the
  * row, the rail, the search, the shortcuts or the settings, mails can't become
- * tasks and reminders don't ring in the app (the API still pushes them to an iPhone).
- * Evi has the same switches in the API
- * (`apps/api/src/evi/workspace-tools.ts`): keep them in step.
+ * tasks and reminders don't ring. The API (`apps/api/src/lib/switches.ts`: Evi, and
+ * reminders to the phone) and the iPhone app (`apps/mail-ios/EvenMail/Core/Switches.swift`)
+ * have the same switches: keep them in step.
  */
 export const TODO_ON: boolean = false
 export const NOTES_ON: boolean = false

@@ -8,7 +8,8 @@ import { CALENDAR_TOOLS, isCalendarTool, runCalendarTool } from "./calendar-tool
 import { DRAFT_TOOL, makeDraft, sendingAccounts, signingNote, type EviSender } from "./mail-drafts"
 import { MAIL_TOOLS, readableAccountIds, runMailTool, SourceList, type EviSource } from "./mail-tools"
 import { describeWidget, pastCall, readWidgets, type EviWidget } from "./widgets"
-import { isWorkspaceTool, NOTE_TOOLS, NOTES_ON, runWorkspaceTool, TASK_TOOLS, TODO_ON, type ToolResult } from "./workspace-tools"
+import { isWorkspaceTool, NOTE_TOOLS, runWorkspaceTool, TASK_TOOLS, type ToolResult } from "./workspace-tools"
+import { NOTES_ON, TODO_ON } from "../lib/switches"
 
 /** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
 const DEFAULT_MODEL = "anthropic/claude-haiku-5.5"

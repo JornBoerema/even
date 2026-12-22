@@ -2,7 +2,8 @@
 
 Even as one native SwiftUI app, like the desktop app: Evi, mail and the
 calendar, each a tab (the bar at the bottom on iPhone, at the top on iPad).
-Tasks and notes are not in it yet. It talks to the same API and stands on its
+Tasks and notes are not in it, and making a task from a mail is switched off
+(`EvenMail/Core/Switches.swift`). It talks to the same API and stands on its
 own: making an account, the first-run steps, connecting a
 mailbox, organizations and the account itself all happen in the app. Only
 choosing a plan and paying happen on the web (the app links there and never

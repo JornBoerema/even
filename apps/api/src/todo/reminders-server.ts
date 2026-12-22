@@ -3,6 +3,7 @@ import { getDb } from "@even/db"
 import type { todoReminder } from "../../trigger/todo-jobs"
 import { pushToUser } from "../mail/push-server"
 import { notifyWorkspaceUsers } from "../lib/realtime"
+import { TODO_ON } from "../lib/switches"
 
 // A reminder rings at its moment: a delayed Trigger.dev run knocks on the API
 // (trigger/todo-jobs.ts), which sends it to the phone through Apple and pings
@@ -44,6 +45,8 @@ const WORDS = {
  * the run was planned makes this a no-op: the run for its new moment does it.
  */
 export async function runReminder(id: string) {
+  // Not marked as rung: nobody heard it.
+  if (!TODO_ON) return false
   const db = getDb()
   const todo = await db.todo.findUnique({
     where: { id },

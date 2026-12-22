@@ -9,7 +9,7 @@ struct OrganizationsPage: View {
 
     var body: some View {
         GroupedScreen {
-            Card(footer: t("Each organization has its own mailboxes, lists and plan. Switching shows that organization's mail.", "Elke organisatie heeft eigen mailboxen, lijsten en een eigen abonnement. Wisselen toont de mail van die organisatie.")) {
+            Card(footer: t("Each organization has its own mailboxes and plan. Switching shows that organization's mail.", "Elke organisatie heeft eigen mailboxen en een eigen abonnement. Wisselen toont de mail van die organisatie.")) {
                 ForEach(orgs.all) { organization in
                     HStack(spacing: 0) {
                         Button { orgs.choose(organization) } label: {

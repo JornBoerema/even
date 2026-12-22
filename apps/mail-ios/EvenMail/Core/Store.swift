@@ -234,6 +234,7 @@ final class MailStore {
     // MARK: Pins
 
     var pinsEnabled: Bool { preferences.pins != false }
+    var todosEnabled: Bool { Switches.todo && preferences.todos != false }
 
     func loadPins() async {
         guard !Demo.enabled, pinsEnabled else { return }

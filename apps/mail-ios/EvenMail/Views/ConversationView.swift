@@ -172,7 +172,7 @@ struct ConversationView: View {
                         }
                     }
                 }
-                if store.preferences.todos != false {
+                if store.todosEnabled {
                     Button { navigator.todo = thread } label: {
                         Label { Text(t("Make a task", "Taak maken")) } icon: { Image("hi-task-add-01") }
                     }

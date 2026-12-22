@@ -339,7 +339,7 @@ struct ThreadListView: View {
                     Label { Text(isPinned ? t("Unpin", "Losmaken") : t("Pin to top", "Bovenaan vastpinnen")) } icon: { Image(isPinned ? "hi-pin-off" : "hi-pin") }
                 }
             }
-            if store.preferences.todos != false {
+            if store.todosEnabled {
                 Button { navigator.todo = thread } label: {
                     Label { Text(t("Make a task", "Taak maken")) } icon: { Image("hi-task-add-01") }
                 }
