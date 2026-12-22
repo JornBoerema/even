@@ -4,6 +4,7 @@ import type { WorkspaceSummary } from "@even/todo-core/workspaces"
 import { SettingsDialog, type SettingsPage } from "@even/ui/components/settings-dialog"
 import { AboutSettings, useAboutPage } from "@even/ui/components/desktop-app"
 import { isShortcut } from "@even/ui/lib/shortcuts"
+import { TODO_ON } from "@even/ui/lib/switches"
 import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/desktop-settings"
 import { Building, CreditCard, Folder, Kanban, Palette, UserCircle, Users } from "@/components/icons"
 import { ProjectsSettings, StatusesSettings, type BoardSettingsProps } from "./board-settings"
@@ -95,8 +96,10 @@ function useSettingsPages(desktop: boolean): SettingsPage[] {
     ...(about ? [about] : []),
   ]
   // In the desktop app the window already has the account, appearance and about pages;
-  // this adds the lists' own pages.
-  return desktop ? all.filter((p) => !["account", "appearance", "about"].includes(p.id)) : all
+  // this adds the lists' own pages. The boards' pages go when the lists are switched
+  // off; the organization's stay, as every app shares those.
+  const elsewhere = ["account", "appearance", "about", ...(TODO_ON ? [] : ["statuses", "projects"])]
+  return desktop ? all.filter((p) => !elsewhere.includes(p.id)) : all
 }
 
 /**

@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@even/ui/components/select"
 import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/desktop-settings"
+import { TODO_ON } from "@even/ui/lib/switches"
 import {
   SettingsDialog,
   SettingsRow,
@@ -227,9 +228,11 @@ function FeatureSettings() {
       <SettingsRow title={t.pins} htmlFor="mail-pins" description={t.pinsHelp}>
         <Switch id="mail-pins" checked={pins} onCheckedChange={setPins} />
       </SettingsRow>
-      <SettingsRow title={t.todos} htmlFor="mail-todos" description={t.todosHelp}>
-        <Switch id="mail-todos" checked={todos} onCheckedChange={setTodos} />
-      </SettingsRow>
+      {TODO_ON && (
+        <SettingsRow title={t.todos} htmlFor="mail-todos" description={t.todosHelp}>
+          <Switch id="mail-todos" checked={todos} onCheckedChange={setTodos} />
+        </SettingsRow>
+      )}
       <SettingsRow title={t.senders} htmlFor="mail-senders" description={t.sendersHelp}>
         <Switch id="mail-senders" checked={senders} onCheckedChange={setSenders} />
       </SettingsRow>

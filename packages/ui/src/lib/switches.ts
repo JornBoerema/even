@@ -6,3 +6,25 @@
  * shortcut, and lets the desktop app open the extension again.
  */
 export const VAULT_ON: boolean = false
+
+/**
+ * Even doen (tasks) and Even noteren (notes) are switched off in the Even app since
+ * 2026-12-22. Nothing is removed: the code, the API and everyone's lists and notes
+ * stay as they are, and shared links keep working. Off, an app has no place in the
+ * row, the rail, the search, the shortcuts or the settings, mails can't become
+ * tasks and reminders don't ring in the app (the API still pushes them to an iPhone).
+ * Evi has the same switches in the API
+ * (`apps/api/src/evi/workspace-tools.ts`): keep them in step.
+ */
+export const TODO_ON: boolean = false
+export const NOTES_ON: boolean = false
+
+/** The apps still to come (Even bewaren, Even chatten), shown greyed out. Off since 2026-12-22. */
+export const UPCOMING_ON: boolean = false
+
+/**
+ * The "All apps" button at the sidebar's foot, where each app is pinned to the row or
+ * taken out. Off since 2026-12-22: the row then shows every app, whatever was pinned
+ * before; those choices stay saved for when it comes back.
+ */
+export const LAUNCHER_ON: boolean = false

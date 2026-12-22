@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { normalizeSidebar, type SidebarLayout } from "@even/mail-core/sidebar"
+import { TODO_ON } from "@even/ui/lib/switches"
 import { api, errorText } from "@/lib/api"
 
 const REMOTE_IMAGES_KEY = "even.mail.remote-images"
@@ -295,9 +296,9 @@ export function setTodos(enabled: boolean) {
   pushPreference({ todos: enabled })
 }
 
-/** On unless turned off: make a task in Even doen from a mail. */
+/** On unless turned off: make a task in Even doen from a mail. Never while Even doen itself is switched off. */
 export function useTodos() {
-  return useSyncExternalStore(subscribe, readTodos)
+  return useSyncExternalStore(subscribe, readTodos) && TODO_ON
 }
 
 const PINS_KEY = "even.mail.pins"

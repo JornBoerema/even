@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react"
 import { BrowserRouter, Route, Routes } from "react-router"
 import { ToAccountSite } from "@even/ui/components/account-site"
 import { EmbedRouter } from "@even/ui/components/embed-router"
+import { TODO_ON } from "@even/ui/lib/switches"
 import { I18nProvider } from "./i18n"
 import { HomePage } from "./pages/home"
 import { DashboardPage } from "./components/dashboard"
@@ -63,7 +64,7 @@ export function TodoOrganizations({ children }: { children: ReactNode }) {
       <QueryClientProvider client={client}>
         <ShellOrganizations>{children}</ShellOrganizations>
         {/* Reminders ring from whichever app is in front. */}
-        <ReminderWatch />
+        {TODO_ON && <ReminderWatch />}
       </QueryClientProvider>
     </I18nProvider>
   )

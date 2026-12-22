@@ -64,7 +64,7 @@ import {
   useShortcutHints,
   type ShortcutId,
 } from "@even/ui/lib/shortcuts"
-import { VAULT_ON } from "@even/ui/lib/switches"
+import { LAUNCHER_ON, NOTES_ON, TODO_ON, UPCOMING_ON, VAULT_ON } from "@even/ui/lib/switches"
 import { cn } from "@even/ui/lib/utils"
 import { AppRail } from "./rail"
 import { ShellSearch } from "./search"
@@ -73,6 +73,10 @@ import { useUnpinnedApps } from "./pinned-apps"
 export type AppId = "evi" | "mail" | "todo" | "notes" | "plan" | "passwords"
 
 const isMac = navigator.userAgent.includes("Mac")
+
+/** Off, an app has no place in the row, the launcher or the search, no path and no shortcut. */
+const isOn = (id: AppId) =>
+  id === "todo" ? TODO_ON : id === "notes" ? NOTES_ON : id === "passwords" ? VAULT_ON : true
 
 /** The key that brings each app to the front. */
 const APP_SHORTCUTS = {
@@ -84,26 +88,27 @@ const APP_SHORTCUTS = {
   "general.app.passwords": "passwords",
 } satisfies Partial<Record<ShortcutId, AppId>>
 const APP_SHORTCUT_IDS = (Object.keys(APP_SHORTCUTS) as (keyof typeof APP_SHORTCUTS)[]).filter(
-  (id) => VAULT_ON || APP_SHORTCUTS[id] !== "passwords"
+  (id) => isOn(APP_SHORTCUTS[id])
 )
 
 type Texts = (typeof TEXTS)["en"]
 
-/**
- * In the order of the sidebar's row; the number keys follow it. Even inloggen is
- * only among them while its switch is on: off, it has no place in the row or the
- * launcher, no path and no pane.
- */
-const APP_LIST = ([
+/** In the order of the sidebar's row; the number keys follow it. */
+const ALL_APPS = [
   { id: "evi", name: "Evi", icon: EVI_ICON },
   { id: "mail", name: "Even mailen", icon: Mail01Icon },
   { id: "todo", name: "Even doen", icon: CheckmarkSquare02Icon },
   { id: "notes", name: "Even noteren", icon: Note01Icon },
   { id: "plan", name: "Even plannen", icon: Calendar03Icon },
   { id: "passwords", name: "Even inloggen", icon: LockPasswordIcon },
-] satisfies { id: AppId; name: string; icon: IconSvgElement }[]).filter(
-  (app) => VAULT_ON || app.id !== "passwords"
-)
+] satisfies { id: AppId; name: string; icon: IconSvgElement }[]
+/** The apps that are switched on (see switches.ts). */
+const APP_LIST = ALL_APPS.filter((app) => isOn(app.id))
+/**
+ * The apps the settings know. Even doen always runs behind them, also when it is
+ * switched off: it draws the organization's pages (general, members, billing).
+ */
+const SETTINGS_APPS = ALL_APPS.filter((app) => isOn(app.id) || app.id === "todo")
 /**
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
@@ -248,7 +253,7 @@ export function EvenShell({
     if (open)
       startTransition(() =>
         setOpened((current) => [
-          ...new Set([...current, ...APP_LIST.map((app) => app.id)]),
+          ...new Set([...current, ...SETTINGS_APPS.map((app) => app.id)]),
         ])
       )
   }
@@ -285,7 +290,7 @@ export function EvenShell({
 
   // The apps in the sidebar's row; the others open from the launcher.
   // Kept with the account, so every device shows the same row.
-  const { unpinned, pin } = useUnpinnedApps(isAppId)
+  const { unpinned, pin } = useUnpinnedApps(isAppId, LAUNCHER_ON)
   const pinned = APP_LIST.map((app) => app.id).filter(
     (id) => !unpinned.includes(id)
   )
@@ -337,11 +342,12 @@ export function EvenShell({
           paths: web ? APP_PATHS : undefined,
           open,
           request,
-          pinned,
+          // Without the launcher nobody can pin: the row has every app.
+          pinned: LAUNCHER_ON ? pinned : undefined,
         }}
       >
         <DesktopSettingsProvider
-          apps={apps}
+          apps={SETTINGS_APPS}
           open={settingsOpen}
           onOpenChange={openSettingsWindow}
           labels={texts}
@@ -462,7 +468,7 @@ function Rail({
     <AppRail
       organization={<OrganizationPicker />}
       apps={apps}
-      upcoming={[...UPCOMING]}
+      upcoming={UPCOMING_ON ? [...UPCOMING] : []}
       active={active}
       onSelect={onSelect}
       settingsLabel={texts.title}
@@ -500,7 +506,7 @@ function AppLauncher({
   if (!switcher) return null
   const pinned = switcher.pinned ?? switcher.apps.map((app) => app.id)
   const live = switcher.apps.find((app) => app.id === pointed)
-  const upcoming = UPCOMING.find((app) => app.id === pointed)
+  const upcoming = UPCOMING_ON && UPCOMING.find((app) => app.id === pointed)
   const point = (id: string | null) => () => setPointed(id)
   return (
     <Popover
@@ -607,7 +613,7 @@ function AppLauncher({
               </div>
             )
           })}
-          {UPCOMING.map((app) => (
+          {UPCOMING_ON && UPCOMING.map((app) => (
             <div
               key={app.id}
               className="shell-launcher-tile is-upcoming"
@@ -653,7 +659,7 @@ function AppLauncher({
               <span className="shell-launcher-soon">{texts.soon}</span>
             </>
           ) : (
-            <span>{texts.upcomingLine}</span>
+            <span>{UPCOMING_ON ? texts.upcomingLine : texts.more}</span>
           )}
         </div>
       </PopoverContent>
@@ -726,7 +732,7 @@ function SidebarFoot({
             side="top"
           />
         )}
-        <AppLauncher texts={texts} onPin={onPin} />
+        {LAUNCHER_ON && <AppLauncher texts={texts} onPin={onPin} />}
         <Tooltip>
           <TooltipTrigger asChild>
             <button

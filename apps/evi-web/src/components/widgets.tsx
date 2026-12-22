@@ -15,6 +15,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useAppSwitcher } from "@even/ui/components/app-switcher"
+import { NOTES_ON, TODO_ON } from "@even/ui/lib/switches"
 import { Button } from "@even/ui/components/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/tooltip"
 import { cn } from "@even/ui/lib/utils"
@@ -147,7 +148,7 @@ function TasksCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"tasks
             <TooltipContent side="bottom">{t.widgets.undo}</TooltipContent>
           </Tooltip>
         )}
-        {!widget.removed && openApp && widget.items[0] && (
+        {TODO_ON && !widget.removed && openApp && widget.items[0] && (
           <OpenButton
             label={t.widgets.openTodo}
             onClick={() =>
@@ -190,7 +191,7 @@ function NoteCard({ widget }: { widget: WidgetOf<"note"> }) {
   return (
     <section className="evi-widget evi-note" aria-label={t.widgets.note}>
       <Head icon={Note01Icon} title={widget.title} status={status}>
-        {openApp && (
+        {NOTES_ON && openApp && (
           <OpenButton label={t.widgets.openNote} onClick={() => openApp("notes", `/?${new URLSearchParams({ note: widget.noteId })}`)} />
         )}
       </Head>

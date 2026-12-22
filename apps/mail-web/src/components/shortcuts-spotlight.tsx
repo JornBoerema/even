@@ -9,6 +9,7 @@ import {
 } from "@even/ui/components/command"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@even/ui/components/dialog"
 import { shortcutKeys, useShortcutBindings, type ShortcutId } from "@even/ui/lib/shortcuts"
+import { TODO_ON } from "@even/ui/lib/switches"
 import { useI18n } from "@/i18n"
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -81,7 +82,7 @@ export function ShortcutsSpotlight({
         { id: "mail.snooze", label: t.snooze },
         { id: "mail.unread", label: t.markUnread },
         { id: "mail.pin", label: t.pin },
-        { id: "mail.task", label: t.makeTask },
+        ...(TODO_ON ? [{ id: "mail.task" as const, label: t.makeTask }] : []),
       ],
     },
     {

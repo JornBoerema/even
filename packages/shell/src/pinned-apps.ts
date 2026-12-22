@@ -39,13 +39,15 @@ function request(init?: RequestInit) {
  * shows the same row. Read again whenever the window comes back to the front.
  * `known` drops ids of apps this version does not have (yet), for the row only:
  * what is saved keeps them, so a newer device's choice survives an older one.
+ * Without `enabled` nothing is read: no choice can be made or seen then.
  */
-export function useUnpinnedApps<T extends string>(known: (id: unknown) => id is T) {
+export function useUnpinnedApps<T extends string>(known: (id: unknown) => id is T, enabled: boolean) {
   const [saved, setSaved] = useState<string[]>(() => cached(() => true))
   // A choice made here wins over an answer that was already on its way.
   const changedAt = useRef(0)
 
   useEffect(() => {
+    if (!enabled) return
     let stopped = false
     const load = () => {
       const asked = performance.now()
@@ -73,7 +75,7 @@ export function useUnpinnedApps<T extends string>(known: (id: unknown) => id is 
       document.removeEventListener("visibilitychange", visible)
       window.removeEventListener("focus", load)
     }
-  }, [])
+  }, [enabled])
 
   const set = (ids: string[]) => {
     changedAt.current = performance.now()

@@ -88,14 +88,14 @@ export function useDesktopApp(): DesktopApp | null {
 const REQUIRED_TEXTS = {
   en: {
     title: "Even needs an update",
-    help: "This version is too old to work with your mail, tasks and notes.",
+    help: "This version is too old to work with your mail and calendar.",
     downloading: "Downloading the update…",
     restart: "Restart to update",
     restarting: "Restarting…",
   },
   nl: {
     title: "Even heeft een update nodig",
-    help: "Deze versie is te oud om met je mail, taken en notities te werken.",
+    help: "Deze versie is te oud om met je mail en agenda te werken.",
     downloading: "De update wordt gedownload…",
     restart: "Herstart om bij te werken",
     restarting: "Herstarten…",

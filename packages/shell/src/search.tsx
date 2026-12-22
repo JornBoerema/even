@@ -33,6 +33,7 @@ import {
 } from "@even/ui/components/shell-search"
 import { Spinner } from "@even/ui/components/spinner"
 import { isShortcut } from "@even/ui/lib/shortcuts"
+import { NOTES_ON, TODO_ON } from "@even/ui/lib/switches"
 import { cn } from "@even/ui/lib/utils"
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:4000").replace(/\/$/, "")
@@ -43,12 +44,20 @@ const QUICK_DELAY_MS = 120
 const SLOW_DELAY_MS = 300
 const MIN_QUERY = 2
 
+/** What is searched besides the calendar, in words: "mail, tasks, notes". */
+const searched = (mail: string, tasks: string, notes: string) =>
+  [mail, ...(TODO_ON ? [tasks] : []), ...(NOTES_ON ? [notes] : [])].join(", ")
+const SEARCHED = {
+  en: searched("mail", "tasks", "notes"),
+  nl: searched("mail", "taken", "notities"),
+}
+
 const TEXTS = {
   en: {
     label: "Search",
     title: "Search everything",
-    description: "Search mail, tasks, notes and your calendar, or jump somewhere.",
-    placeholder: "Search mail, tasks, notes, calendar…",
+    description: `Search ${SEARCHED.en} and your calendar, or jump somewhere.`,
+    placeholder: `Search ${SEARCHED.en}, calendar…`,
     results: "Results",
     goTo: "Go to",
     apps: "Apps",
@@ -60,7 +69,7 @@ const TEXTS = {
     someFailed: "Not everything could be searched just now.",
     emptyFor: (query: string) => `Nothing found for “${query}”`,
     emptyHint: "Try another word, or part of a name or address.",
-    hint: "Searches mail, tasks, notes and calendar at once",
+    hint: `Searches ${SEARCHED.en} and calendar at once`,
     choose: "choose",
     open: "open",
     close: "close",
@@ -74,8 +83,8 @@ const TEXTS = {
   nl: {
     label: "Zoeken",
     title: "Alles doorzoeken",
-    description: "Zoek in mail, taken, notities en je agenda, of ga ergens heen.",
-    placeholder: "Zoek in mail, taken, notities, agenda…",
+    description: `Zoek in ${SEARCHED.nl} en je agenda, of ga ergens heen.`,
+    placeholder: `Zoek in ${SEARCHED.nl}, agenda…`,
     results: "Resultaten",
     goTo: "Ga naar",
     apps: "Apps",
@@ -87,7 +96,7 @@ const TEXTS = {
     someFailed: "Niet alles kon nu worden doorzocht.",
     emptyFor: (query: string) => `Niets gevonden voor “${query}”`,
     emptyHint: "Probeer een ander woord, of een deel van een naam of adres.",
-    hint: "Zoekt tegelijk in mail, taken, notities en agenda",
+    hint: `Zoekt tegelijk in ${SEARCHED.nl} en agenda`,
     choose: "kiezen",
     open: "openen",
     close: "sluiten",
@@ -404,7 +413,7 @@ function SearchBody({
         })),
       })
 
-    const tasks = found.everything?.tasks ?? []
+    const tasks = (TODO_ON && found.everything?.tasks) || []
     if (tasks.length > 0)
       results.todo.push({
         key: "tasks",
@@ -423,7 +432,7 @@ function SearchBody({
         })),
       })
     // Lists the app in front already offers aren't shown twice.
-    const lists = (found.everything?.lists ?? []).filter((list) => !(active === "todo" && offeredIds.has(list.id)))
+    const lists = ((TODO_ON && found.everything?.lists) || []).filter((list) => !(active === "todo" && offeredIds.has(list.id)))
     if (lists.length > 0)
       results.todo.push({
         key: "lists",
@@ -436,7 +445,7 @@ function SearchBody({
         })),
       })
 
-    const notes = (found.everything?.notes ?? []).filter((note) => !(active === "notes" && offeredIds.has(note.id)))
+    const notes = ((NOTES_ON && found.everything?.notes) || []).filter((note) => !(active === "notes" && offeredIds.has(note.id)))
     if (notes.length > 0)
       results.notes.push({
         key: "notes",

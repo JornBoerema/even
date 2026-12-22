@@ -8,7 +8,7 @@ import { CALENDAR_TOOLS, isCalendarTool, runCalendarTool } from "./calendar-tool
 import { DRAFT_TOOL, makeDraft, sendingAccounts, signingNote, type EviSender } from "./mail-drafts"
 import { MAIL_TOOLS, readableAccountIds, runMailTool, SourceList, type EviSource } from "./mail-tools"
 import { describeWidget, pastCall, readWidgets, type EviWidget } from "./widgets"
-import { isWorkspaceTool, NOTE_TOOLS, runWorkspaceTool, TASK_TOOLS, type ToolResult } from "./workspace-tools"
+import { isWorkspaceTool, NOTE_TOOLS, NOTES_ON, runWorkspaceTool, TASK_TOOLS, TODO_ON, type ToolResult } from "./workspace-tools"
 
 /** Quick, cheap and good at conversation. OPENROUTER_EVI_MODEL picks another. */
 const DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
@@ -139,7 +139,7 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
   const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(now)
   const { readsMail, senders, workspace } = reach
   return [
-    "You are Evi, the assistant in Even: a set of apps for mail (Even mailen), tasks (Even doen), notes (Even noteren) and calendars (Even plannen).",
+    `You are Evi, the assistant in Even: a set of apps for mail (Even mailen),${TODO_ON ? " tasks (Even doen)," : ""}${NOTES_ON ? " notes (Even noteren)," : ""} and calendars (Even plannen).`,
     `You are talking with ${name || "the user"}. Today is ${today} (${isoToday}), ${clock} in their time zone ${timeZone}.`,
     "Don't announce that you will look something up; just do it and answer.",
     ...(readsMail
@@ -153,14 +153,26 @@ function systemPrompt(name: string, language: Language, timeZone: string, reach:
         ]),
     ...(workspace
       ? [
-          "You can see and add to their tasks (find_tasks, add_tasks, update_task) and notes (find_notes, read_note, write_note), and work in their calendars: read them (list_calendars, list_events), propose new events (draft_event), and change, move or delete events (change_event, delete_event).",
-          "Adding tasks and writing notes happens at once; do it when they ask, without asking for confirmation first. Never mark a task done or change one unless they ask.",
+          ...(TODO_ON
+            ? [
+                "You can see and add to their tasks (find_tasks, add_tasks, update_task). Adding tasks happens at once; do it when they ask, without asking for confirmation first. Never mark a task done or change one unless they ask.",
+              ]
+            : []),
+          ...(NOTES_ON
+            ? [
+                "You can see and add to their notes (find_notes, read_note, write_note). Writing notes happens at once; do it when they ask, without asking for confirmation first.",
+              ]
+            : []),
+          ...(TODO_ON || NOTES_ON
+            ? []
+            : ["Even has no tasks, notes or reminders. When they ask for one, say so and offer to put it in their calendar instead."]),
+          "You can work in their calendars: read them (list_calendars, list_events), propose new events (draft_event), and change, move or delete events (change_event, delete_event).",
           "New events are proposed: the user adds them from the card. Changing, moving and deleting an event happens at once when they ask, with an undo on the card; when other people are invited, the card asks them to confirm. Never change or delete an event they didn't ask about.",
           "They may have calendars from Apple iCloud, Google and Outlook. When they name one (\"my Apple calendar\", \"work\", \"personal\"), use list_calendars to see which is which and pick it; to put an event in the right calendar when it's in the wrong one, use change_event with to_calendar.",
           "Resolve dates like 'tomorrow' or 'next Friday' from today's date yourself.",
           "Cards appear under your answer and show what you made or found; don't repeat their content, and don't point at them as above you.",
         ]
-      : ["You can't see their tasks, notes or calendar right now."]),
+      : ["You can't see their calendar right now."]),
     ...(senders.length > 0
       ? [
           "When they ask you to write, send or answer a mail, use draft_mail: it shows the mail as a card they can change and send themselves. You never send mail. Don't repeat the mail's text in your answer; say in a sentence what you wrote, or ask what is missing. When the address isn't given, look it up in their mail if you can, otherwise ask.",
@@ -350,7 +362,7 @@ export async function streamReply(input: ReplyRequest): Promise<ReadableStream<U
   const tools = [
     ...(accountIds.length > 0 ? MAIL_TOOLS : []),
     ...(senders.length > 0 ? [DRAFT_TOOL] : []),
-    ...(viewer ? [...TASK_TOOLS, ...NOTE_TOOLS, ...CALENDAR_TOOLS] : []),
+    ...(viewer ? [...(TODO_ON ? TASK_TOOLS : []), ...(NOTES_ON ? NOTE_TOOLS : []), ...CALENDAR_TOOLS] : []),
   ]
   const stored = await db.eviMessage.findMany({
     where: { chatId: input.chatId },

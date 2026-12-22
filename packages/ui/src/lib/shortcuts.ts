@@ -1,5 +1,5 @@
 import * as React from "react"
-import { VAULT_ON } from "./switches"
+import { NOTES_ON, TODO_ON, VAULT_ON } from "./switches"
 
 /**
  * Every keyboard shortcut of the Even apps in one place: what it does, its
@@ -19,6 +19,10 @@ const isDesktopApp = typeof window !== "undefined" && "__TAURI_INTERNALS__" in w
 /** A browser may keep ⌘1 for its own tabs, so on the web Alt+1 does the same. */
 const appKeys = (digit: number) => (isDesktopApp ? [`mod+${digit}`] : [`mod+${digit}`, `alt+${digit}`])
 
+/** The number keys follow the row of apps, so an app that is switched off leaves no gap. */
+const NOTES_DIGIT = TODO_ON ? 4 : 3
+const PLAN_DIGIT = NOTES_ON ? NOTES_DIGIT + 1 : NOTES_DIGIT
+
 const DEFINITIONS = {
   "general.search": { group: "general", keys: ["mod+k"] },
   "general.settings": { group: "general", keys: ["mod+,"] },
@@ -27,9 +31,9 @@ const DEFINITIONS = {
   "general.app.evi": { group: "general", keys: appKeys(1) },
   "general.app.mail": { group: "general", keys: appKeys(2) },
   "general.app.todo": { group: "general", keys: appKeys(3) },
-  "general.app.notes": { group: "general", keys: appKeys(4) },
-  "general.app.plan": { group: "general", keys: appKeys(5) },
-  "general.app.passwords": { group: "general", keys: appKeys(6) },
+  "general.app.notes": { group: "general", keys: appKeys(NOTES_DIGIT) },
+  "general.app.plan": { group: "general", keys: appKeys(PLAN_DIGIT) },
+  "general.app.passwords": { group: "general", keys: appKeys(PLAN_DIGIT + 1) },
 
   "evi.new": { group: "evi", keys: ["c"] },
 
@@ -78,12 +82,19 @@ export type ShortcutId = keyof typeof DEFINITIONS
 export type ShortcutBindings = Record<ShortcutId, string[]>
 
 const IDS = Object.keys(DEFINITIONS) as ShortcutId[]
-/** Without the shortcut of an app that is switched off: not in the settings, and its keys are free to give away. */
-const LISTED = IDS.filter((id) => VAULT_ON || id !== "general.app.passwords")
+/** Without the shortcuts of apps that are switched off: not in the settings, and its keys are free to give away. */
+const LISTED = IDS.filter((id) => {
+  if (id === "general.app.passwords") return VAULT_ON
+  if (id === "general.app.todo" || id === "mail.task" || id.startsWith("todo.")) return TODO_ON
+  if (id === "general.app.notes" || id.startsWith("notes.")) return NOTES_ON
+  return true
+})
 const definition = (id: ShortcutId): Definition => DEFINITIONS[id]
 
-export const SHORTCUT_GROUPS: ShortcutGroup[] = ["general", "evi", "mail", "todo", "notes", "plan"]
 export const shortcutsIn = (group: ShortcutGroup) => LISTED.filter((id) => definition(id).group === group)
+export const SHORTCUT_GROUPS = (["general", "evi", "mail", "todo", "notes", "plan"] satisfies ShortcutGroup[]).filter(
+  (group) => shortcutsIn(group).length > 0
+)
 export const defaultShortcut = (id: ShortcutId) => definition(id).keys
 
 /* The combination of a key press. */

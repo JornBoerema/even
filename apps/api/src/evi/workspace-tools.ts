@@ -21,6 +21,14 @@ const MAX_TASKS_SHOWN = 30
 const MAX_NOTE_CHARS = 15_000
 const NOTE_PREVIEW_CHARS = 1_200
 
+/**
+ * Even doen and Even noteren are switched off in the Even app since 2026-12-22, so Evi
+ * doesn't make tasks or notes nobody can open. The same switches as TODO_ON and
+ * NOTES_ON in `packages/ui/src/lib/switches.ts`: keep them in step.
+ */
+export const TODO_ON: boolean = false
+export const NOTES_ON: boolean = false
+
 export const TASK_TOOLS = [
   {
     type: "function",
