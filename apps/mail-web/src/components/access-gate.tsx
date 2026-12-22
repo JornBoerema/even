@@ -7,13 +7,12 @@ import { Button } from "@even/ui/components/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@even/ui/components/empty"
 import { Brand } from "@/components/brand"
 import { MailLoading } from "@/components/mail-loading"
-import { Paywall } from "@/components/paywall"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
 import { signOut } from "@/lib/auth-client"
 import { ACCESS_KEY as KEY } from "@/lib/cache"
 
-type Access = { access: boolean; requested: boolean; needsPlan?: boolean }
+type Access = { access: boolean; requested: boolean }
 
 const ACCESS_QUERY = ["mail-access"]
 
@@ -36,9 +35,8 @@ function remember(userId: string, access: boolean) {
 }
 
 /**
- * Even mailen is invite-only, or open with a subscription. Signed-in users
- * without access see why, and can ask for it or subscribe; the API refuses
- * them either way.
+ * Even mailen is invite-only. Signed-in users without access see why, and can
+ * ask for it; the API refuses them either way.
  */
 export function AccessGate({
   user,
@@ -47,7 +45,7 @@ export function AccessGate({
 }: {
   user: { id: string; email: string }
   children: ReactNode
-  /** Shown beside the paywall or the request screen: the settings that need no access. */
+  /** Shown beside the request screen: the settings that need no access. */
   settings?: ReactNode
 }) {
   const t = useI18n().t.access
@@ -75,13 +73,6 @@ export function AccessGate({
   // Unreachable check: the app tries anyway, since the API refuses outsiders itself.
   if (access || (check.isError && !check.data)) return children
   if (!check.data) return <MailLoading />
-  if (check.data.needsPlan)
-    return (
-      <>
-        <Paywall email={user.email} />
-        {settings}
-      </>
-    )
   const requested = check.data.requested
   return (
     <div className="auth-layout">

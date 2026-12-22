@@ -1,12 +1,7 @@
-import { syncSeats } from "@even/auth/billing"
-import { report } from "../lib/report"
 import { Hono, type Context } from "hono"
 import { bodyLimit } from "hono/body-limit"
-import { getAuth } from "@even/auth/server"
 import { commandSchema } from "@even/todo-core/workspace"
 import { sharingCommand } from "@even/todo-core/sharing"
-import { workspaceCommand } from "@even/todo-core/workspaces"
-import { sendEmail } from "@even/email"
 import { defer } from "../lib/defer"
 import { KeyedError, languageOf, msg, validationMessage, type MessageKey } from "../i18n"
 import { notifyWorkspaceUsers, realtimeEnabled, sealChannel, userChannel } from "../lib/realtime"
@@ -30,14 +25,7 @@ import {
   putAttachmentChunk,
   readAttachment,
 } from "./attachments-server"
-import {
-  acceptInvitation,
-  changeWorkspace,
-  listWorkspaces,
-  readInvitation,
-  readMembers,
-  WorkspaceError,
-} from "./workspaces-server"
+import { listWorkspaces } from "./workspaces-server"
 
 const tooLarge = (c: Context) => c.json({ error: msg(c, "requestTooLarge") }, 413)
 const commandLimit = bodyLimit({ maxSize: 650_000, onError: tooLarge })
@@ -194,62 +182,13 @@ todoRoutes.post("/todo/jobs/reminder", async (c) => {
 
 function workspaceFailure(c: Context, error: unknown) {
   if (error instanceof NotFoundError) return c.json({ error: msg(c, "noWorkspaceAccess") }, 404)
-  if (error instanceof WorkspaceError) return c.json(keyed(c, error), 400)
   console.error("Workspace change failed", error)
   return c.json({ error: msg(c, "genericFailure") }, 500)
 }
 
-/** Seats follow the members; a failure is reported and the next change tries again. */
-async function syncSeatsQuietly(organizationId: string) {
-  try {
-    await syncSeats(organizationId)
-  } catch (error) {
-    report("Seat sync failed", error)
-  }
-}
-
+/** The one workspace: the user's own (organizations are gone; the column stays as its storage). */
 todoRoutes.get("/workspaces", requireSession, async (c) =>
   c.json(await listWorkspaces(c.get("session").user.id, languageOf(c)), 200, noStore)
-)
-
-todoRoutes.get("/workspaces/:id/members", requireSession, async (c) => {
-  try {
-    return c.json(await readMembers(c.get("session").user.id, c.req.param("id")), 200, noStore)
-  } catch (error) {
-    return workspaceFailure(c, error)
-  }
-})
-
-todoRoutes.post(
-  "/workspaces",
-  requireTrustedOrigin,
-  bodyLimit({ maxSize: 4096, onError: tooLarge }),
-  requireSession,
-  async (c) => {
-    const session = c.get("session")
-    const command = workspaceCommand.safeParse(await jsonBody(c))
-    if (!command.success)
-      return c.json({ error: validationMessage(c, command.error.issues[0]?.message) }, 400)
-    if (command.data.type === "invite" && !session.user.emailVerified)
-      return c.json({ error: msg(c, "confirmEmailFirst") }, 401)
-    try {
-      const result = await changeWorkspace(session.user.id, command.data, languageOf(c))
-      defer(() => notifyWorkspaceUsers(result.recipients))
-      // Someone left or was removed: one seat fewer on the organization's subscription.
-      if (result.seats) defer(() => syncSeatsQuietly(result.seats!))
-      if (result.mail)
-        try {
-          await sendEmail(result.mail)
-        } catch (error) {
-          // The invitation is stored; only the e-mail failed. Resending is safe.
-          console.error("Workspace invitation e-mail failed", error)
-          return c.json({ error: msg(c, "inviteMailFailed") }, 502)
-        }
-      return c.json({ ok: true })
-    } catch (error) {
-      return workspaceFailure(c, error)
-    }
-  }
 )
 
 // ─── Public list links ──────────────────────────────────────────────────────
@@ -283,41 +222,6 @@ todoRoutes.post(
     }
   }
 )
-
-// ─── Invitations ────────────────────────────────────────────────────────────
-
-todoRoutes.get("/invitations/:token", async (c) => {
-  const invite = await readInvitation(c.req.param("token"))
-  if (!invite) return c.json({ error: msg(c, "invitationUnavailable") }, 404, noStore)
-  const session = await getAuth().api.getSession({ headers: c.req.raw.headers })
-  return c.json(
-    {
-      workspaceName: invite.workspaceName,
-      role: invite.role,
-      signedIn: !!session,
-      wrongAccount:
-        !!session &&
-        (!session.user.emailVerified || session.user.email.toLowerCase() !== invite.email),
-    },
-    200,
-    { ...noStore, "Referrer-Policy": "no-referrer" }
-  )
-})
-
-todoRoutes.post("/invitations/:token", requireTrustedOrigin, requireSession, async (c) => {
-  try {
-    const result = await acceptInvitation(c.get("session").user.id, c.req.param("token"), languageOf(c))
-    defer(() => notifyWorkspaceUsers(result.recipients))
-    defer(() => syncSeatsQuietly(result.workspaceId))
-    return c.json({ workspaceId: result.workspaceId })
-  } catch (error) {
-    if (error instanceof WorkspaceError) return c.json(keyed(c, error), 403)
-    if (error instanceof NotFoundError)
-      return c.json({ error: msg(c, "invitationGone") }, 404)
-    console.error("Accepting invitation failed", error)
-    return c.json({ error: msg(c, "acceptFailed") }, 500)
-  }
-})
 
 // ─── Link-shared lists (no account) ─────────────────────────────────────────
 

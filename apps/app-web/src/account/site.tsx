@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BrowserRouter, Route, Routes } from "react-router"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 import { Toaster } from "@even/ui/components/sonner"
 import { ThemeProvider } from "@even/ui/lib/theme"
 import { I18nProvider } from "@/account/i18n"
@@ -43,7 +43,8 @@ export function AccountSite() {
               <Route path="account" element={<AccountPage />} />
               <Route element={<AuthLayout />}>
                 <Route path="login" element={<AuthPage mode="login" />} />
-                <Route path="signup" element={<AuthPage mode="register" />} />
+                {/* No new accounts: an old sign-up link lands on signing in. */}
+                <Route path="signup" element={<Navigate to="/login" replace />} />
                 <Route path="forgot-password" element={<AuthPage mode="forgot" />} />
                 <Route path="reset-password" element={<AuthPage mode="reset" />} />
                 <Route path="desktop" element={<DesktopPage />} />

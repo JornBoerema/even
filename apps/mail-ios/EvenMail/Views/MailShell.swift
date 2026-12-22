@@ -255,7 +255,6 @@ extension MailShell {
         case "snooze": navigator.snoozing = SnoozeRequest(thread: thread)
         case "settings": navigator.settings = true
         case "mailboxes": navigator.openSettings(.mailboxes)
-        case "organization": navigator.openSettings(.organization)
         case "select":
             store.selecting = true
             store.selected = [Demo.threads[0].id, Demo.threads[2].id]
@@ -271,13 +270,12 @@ extension MailShell {
     }
 }
 
-/// The organization, the places and the mailboxes (`components/sidebar.tsx`,
+/// The head, the places and the mailboxes (`components/sidebar.tsx`,
 /// `packages/ui/src/styles/sidebar.css`). Every row is a `list-link`: the icon
 /// in one column, the words in the next, a count at the end.
 struct SidebarView: View {
     @Environment(MailStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @Environment(Orgs.self) private var orgs
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Where a row's content starts, and the room its rounded background keeps from the edge.
@@ -287,7 +285,7 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var navigator = navigator
         List(selection: $navigator.place) {
-            OrganizationPicker()
+            SidebarBrand()
                 .padding(.top, sizeClass == .compact ? 8 : 0)
                 .padding(.bottom, 12)
                 .sidebarRow(insets: Self.rowInsets)
@@ -396,49 +394,18 @@ struct SidebarView: View {
     }
 }
 
-/// Which organization's mail is showing, and the way to another
-/// (`OrganizationPicker` in the web's app rail).
-struct OrganizationPicker: View {
-    @Environment(Orgs.self) private var orgs
-    @Environment(Navigator.self) private var navigator
-
+/// The head of the sidebar: the Even mark and the app's name.
+struct SidebarBrand: View {
     var body: some View {
-        Menu {
-            Section(t("Organizations", "Organisaties")) {
-                ForEach(orgs.all) { organization in
-                    Button { orgs.choose(organization) } label: {
-                        if organization.id == orgs.activeId { Label(organization.name, systemImage: "checkmark") } else { Text(organization.name) }
-                    }
-                }
-            }
-            Button { navigator.openSettings(.organization) } label: { Label(t("Manage organization", "Organisatie beheren"), systemImage: "gearshape") }
-        } label: {
-            HStack(spacing: 10) {
-                if let active = orgs.active {
-                    OrgMark(name: active.name, size: 30)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(active.name)
-                            .font(.inter(17, .semibold, relativeTo: .headline))
-                            .tracking(-0.3)
-                            .foregroundStyle(Theme.foreground)
-                            .lineLimit(1)
-                        Text("Even mailen")
-                            .font(.inter(12.5, relativeTo: .caption))
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                } else {
-                    Image("Brand").resizable().frame(width: 30, height: 30)
-                    Text("Even mailen").font(.inter(19, .semibold, relativeTo: .title3)).tracking(-0.5).foregroundStyle(Theme.foreground)
-                }
-                Spacer(minLength: 4)
-                Icon("unfold-more", size: 18).foregroundStyle(Theme.mutedForeground)
-            }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
+        HStack(spacing: 10) {
+            Image("Brand").resizable().frame(width: 30, height: 30)
+            Text("Even mailen").font(.inter(19, .semibold, relativeTo: .title3)).tracking(-0.5).foregroundStyle(Theme.foreground)
+            Spacer(minLength: 4)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(t("Organization: \(orgs.active?.name ?? ""). Switch", "Organisatie: \(orgs.active?.name ?? ""). Wisselen"))
+        .padding(.horizontal, 10)
+        .frame(minHeight: 52)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -482,27 +449,18 @@ private extension View {
     }
 }
 
-/// No mail for this organization: it has no plan yet (`components/paywall.tsx`),
-/// or Even mailen is still by invitation (`components/access-gate.tsx`).
-/// Choosing a plan and paying happen on the web, never in this app.
+/// No mail: Even mailen is still by invitation (`components/access-gate.tsx`).
 struct NoAccessView: View {
     let access: Access
 
     @Environment(MailStore.self) private var store
     @Environment(Session.self) private var session
-    @Environment(Orgs.self) private var orgs
     @Environment(Navigator.self) private var navigator
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var billing: Billing?
-    @State private var checking = false
-
-    private var needsPlan: Bool { access.needsPlan == true }
-    private var manages: Bool { orgs.active?.manages ?? true }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                OrganizationPicker().frame(maxWidth: 280)
+                SidebarBrand().frame(maxWidth: 280)
                 Spacer()
                 Button { navigator.openSettings() } label: {
                     Icon("settings-01", size: 22).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -514,12 +472,12 @@ struct NoAccessView: View {
             .padding(.top, 4)
             Spacer(minLength: 16)
             VStack(alignment: .leading, spacing: 0) {
-                Icon(needsPlan ? "mail-01" : access.requested ? "checkmark-circle-02" : "mail-lock-01", size: 26)
+                Icon(access.requested ? "checkmark-circle-02" : "mail-lock-01", size: 26)
                     .foregroundStyle(Theme.accentText)
                     .frame(width: 52, height: 52)
                     .background(Theme.muted, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .padding(.bottom, 22)
-                Text(title)
+                Text(access.requested ? t("Request sent", "Aanvraag verstuurd") : t("Even mailen is invite-only", "Even mailen is op uitnodiging"))
                     .font(.inter(26, .semibold, relativeTo: .title))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.foreground)
@@ -531,12 +489,7 @@ struct NoAccessView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 26)
                 VStack(spacing: 10) {
-                    if needsPlan {
-                        if manages {
-                            PrimaryButton(title: t("Open Even on the web", "Open Even op het web"), icon: "arrow-up-right-01") { UIApplication.shared.open(WebLinks.billing) }
-                        }
-                        OutlineButton(title: t("Check again", "Opnieuw controleren"), icon: "refresh", busy: checking) { Task { await check() } }
-                    } else if !access.requested {
+                    if !access.requested {
                         PrimaryButton(title: t("Request access", "Toegang aanvragen")) { Task { await store.requestAccess() } }
                     }
                     LinkButton(title: t("Sign out", "Uitloggen")) { Task { await session.signOut() } }
@@ -549,40 +502,12 @@ struct NoAccessView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
-        .task { if let active = orgs.active { billing = await orgs.billing(active) } }
-        // Back from the browser, where a plan may just have been chosen.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, needsPlan { Task { await check() } }
-        }
-    }
-
-    private var title: String {
-        if needsPlan {
-            return orgs.active?.personal == false
-                ? t("\(orgs.active?.name ?? "") has no plan yet", "\(orgs.active?.name ?? "") heeft nog geen abonnement")
-                : t("Even mailen needs Even Pro", "Even mailen vraagt om Even Pro")
-        }
-        return access.requested ? t("Request sent", "Aanvraag verstuurd") : t("Even mailen is invite-only", "Even mailen is op uitnodiging")
     }
 
     private var text: String {
-        if needsPlan {
-            if !manages { return t("Ask an owner or admin of this organization to choose a plan. Your own organization may have one: switch at the top.", "Vraag een eigenaar of beheerder van deze organisatie om een abonnement te kiezen. Je eigen organisatie heeft er misschien een: wissel bovenaan.") }
-            let trial = billing?.trialAvailable != false
-                ? t("The first \(billing?.trialDays ?? 14) days are free. ", "De eerste \(billing?.trialDays ?? 14) dagen zijn gratis. ")
-                : ""
-            return trial + t("A plan is chosen on the web; this app doesn't take payments. Come back here once it's set.", "Een abonnement kies je op het web; in deze app kun je niet betalen. Kom hier terug zodra het geregeld is.")
-        }
-        return access.requested
+        access.requested
             ? t("You'll get an e-mail as soon as you're let in.", "Je krijgt een e-mail zodra je toegang hebt.")
             : t("\(store.user.email) has no access yet. Ask for it and you'll hear back by e-mail.", "\(store.user.email) heeft nog geen toegang. Vraag het aan en je hoort het per e-mail.")
-    }
-
-    private func check() async {
-        guard !checking, !Demo.enabled else { return }
-        checking = true
-        defer { checking = false }
-        await store.start()
     }
 }
 

@@ -32,7 +32,7 @@ import { mailChannel, notifyMailChanged, realtimeEnabled, sealChannel } from "..
 import { every } from "hono/combine"
 import { createMiddleware } from "hono/factory"
 import { canUse, requireAppAccess } from "../lib/access"
-import { activeOrganization, ORGANIZATION_HEADER } from "../lib/organization"
+import { activeOrganization } from "../lib/organization"
 import { ensurePersonalOrganization } from "../todo/workspaces-server"
 import { AiBudgetError, overAiBudget } from "../lib/ai"
 import { overLimit, TooManyError } from "../lib/limit"
@@ -51,7 +51,7 @@ const mailAccess = requireAppAccess("mail")
  * renewals leave the database alone and it can sleep.
  */
 const realtimeAccess = createMiddleware<AppEnv>(async (c, next) => {
-  const key = `${c.get("session").user.id}|${c.req.header(ORGANIZATION_HEADER) ?? ""}`
+  const key = c.get("session").user.id
   const now = Date.now()
   if ((realtimeAllowed.get(key) ?? 0) > now) return next()
   return mailAccess(c, async () => {

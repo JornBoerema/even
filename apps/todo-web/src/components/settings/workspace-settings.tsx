@@ -6,14 +6,11 @@ import { AboutSettings, useAboutPage } from "@even/ui/components/desktop-app"
 import { isShortcut } from "@even/ui/lib/shortcuts"
 import { TODO_ON } from "@even/ui/lib/switches"
 import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/desktop-settings"
-import { Building, CreditCard, Folder, Kanban, Palette, UserCircle, Users } from "@/components/icons"
+import { Folder, Kanban, Palette, UserCircle } from "@/components/icons"
 import { ProjectsSettings, StatusesSettings, type BoardSettingsProps } from "./board-settings"
 import { AppearanceSettings } from "./appearance-settings"
 import { useI18n } from "@/i18n"
 import { AccountSettings } from "./account-settings"
-import { WorkspaceGeneralSettings } from "./workspace-general-settings"
-import { WorkspaceMembersSettings } from "./workspace-members-settings"
-import { OrganizationBillingSettings } from "./organization-billing-settings"
 
 const PARAM = "settings"
 
@@ -59,25 +56,6 @@ function useSettingsPages(desktop: boolean): SettingsPage[] {
       icon: <Palette aria-hidden="true" />,
       keywords: words(s.keywords.appearance),
     },
-    // The active organization's pages belong to no one app: they sit with the account.
-    {
-      id: "workspace",
-      label: s.pages.workspaceGroup,
-      icon: <Building aria-hidden="true" />,
-      keywords: words(s.keywords.general),
-    },
-    {
-      id: "members",
-      label: s.pages.members,
-      icon: <Users aria-hidden="true" />,
-      keywords: words(s.keywords.members),
-    },
-    {
-      id: "billing",
-      label: s.pages.billing,
-      icon: <CreditCard aria-hidden="true" />,
-      keywords: words(s.keywords.billing),
-    },
     {
       id: "statuses",
       label: s.pages.statuses,
@@ -96,8 +74,7 @@ function useSettingsPages(desktop: boolean): SettingsPage[] {
     ...(about ? [about] : []),
   ]
   // In the desktop app the window already has the account, appearance and about pages;
-  // this adds the lists' own pages. The boards' pages go when the lists are switched
-  // off; the organization's stay, as every app shares those.
+  // this adds the lists' own pages. The boards' pages go when the lists are switched off.
   const elsewhere = ["account", "appearance", "about", ...(TODO_ON ? [] : ["statuses", "projects"])]
   return desktop ? all.filter((p) => !elsewhere.includes(p.id)) : all
 }
@@ -114,15 +91,11 @@ export function DesktopSettingsNav() {
 
 export function WorkspaceSettings({
   user,
-  workspaces,
   activeWorkspace,
-  onSelectWorkspace,
   board,
 }: {
   user: { id: string; name: string; email: string }
-  workspaces: WorkspaceSummary[]
   activeWorkspace: WorkspaceSummary
-  onSelectWorkspace: (id: string) => void
   /** The open workspace's data, for the board settings (statuses, projects). */
   board: Omit<BoardSettingsProps, "workspaceId">
 }) {
@@ -149,26 +122,10 @@ export function WorkspaceSettings({
       <AppearanceSettings />
     ) : id === "about" ? (
       <AboutSettings />
-    ) : id === "workspace" ? (
-      <WorkspaceGeneralSettings
-        key={activeWorkspace.id}
-        userId={user.id}
-        workspace={activeWorkspace}
-        isLast={activeWorkspace.personal}
-        onGone={() => onSelectWorkspace((workspaces.find((w) => w.personal) ?? workspaces.find((w) => w.id !== activeWorkspace.id))!.id)}
-      />
-    ) : id === "billing" ? (
-      <OrganizationBillingSettings
-        key={activeWorkspace.id}
-        workspace={activeWorkspace}
-        onShowMembers={() => (desktop ? open("members") : setPage("members", true))}
-      />
     ) : id === "statuses" ? (
       <StatusesSettings workspaceId={activeWorkspace.id} {...board} />
-    ) : id === "projects" ? (
-      <ProjectsSettings workspaceId={activeWorkspace.id} {...board} />
     ) : (
-      <WorkspaceMembersSettings userId={user.id} workspace={activeWorkspace} />
+      <ProjectsSettings workspaceId={activeWorkspace.id} {...board} />
     )
   if (desktop) return <DesktopSettingsPages app="todo" pages={pages}>{content}</DesktopSettingsPages>
   return (

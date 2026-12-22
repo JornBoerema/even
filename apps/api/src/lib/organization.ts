@@ -1,40 +1,22 @@
 import type { Context } from "hono"
-import { getDb } from "@even/db"
 import { ensurePersonalOrganization } from "../todo/workspaces-server"
 import type { AppEnv } from "./session"
 
-/** Which organization the app shows, sent by the Even shell with every mail request. */
+/** Sent by older clients; still allowed by CORS so their requests pass, but never read. */
 export const ORGANIZATION_HEADER = "X-Even-Organization"
 
 /**
- * The organization a request works in: the one the client names, else the one
- * active on the session, else the user's personal one. Only ever one they are in.
+ * The organization a request works in: always the user's personal one. Older
+ * clients still send X-Even-Organization; it is ignored.
  */
 export function activeOrganization(c: Context<AppEnv>): Promise<string> {
   // Asked by the access check and the route alike: once per request.
   let found = resolved.get(c.req.raw)
   if (!found) {
-    found = resolve(c)
+    found = ensurePersonalOrganization(c.get("session").user.id)
     resolved.set(c.req.raw, found)
   }
   return found
 }
 
 const resolved = new WeakMap<Request, Promise<string>>()
-
-async function resolve(c: Context<AppEnv>) {
-  const session = c.get("session")
-  const userId = session.user.id
-  const asked = [
-    c.req.header(ORGANIZATION_HEADER),
-    (session.session as { activeOrganizationId?: string | null }).activeOrganizationId,
-  ].filter((id): id is string => Boolean(id))
-  for (const organizationId of new Set(asked)) {
-    const member = await getDb().member.findUnique({
-      where: { organizationId_userId: { organizationId, userId } },
-      select: { id: true },
-    })
-    if (member) return organizationId
-  }
-  return ensurePersonalOrganization(userId)
-}

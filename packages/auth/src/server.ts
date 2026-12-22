@@ -1,10 +1,9 @@
 import { createSign } from "node:crypto"
 import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth"
-import { createAuthEndpoint } from "better-auth/api"
-import { bearer, organization, twoFactor } from "better-auth/plugins"
+import { APIError, createAuthEndpoint } from "better-auth/api"
+import { bearer, twoFactor } from "better-auth/plugins"
 import { passkey } from "@better-auth/passkey"
 import { prismaAdapter } from "@better-auth/prisma-adapter"
-import { billingConfigured, billingPlugin, endSubscriptions, syncSeats } from "./billing"
 import { desktopSignIn } from "./desktop-sign-in"
 import { extensionOrigins } from "./extension"
 import type { SocialProvider } from "./client"
@@ -132,18 +131,17 @@ function passkeyRelyingParty(appWebUrl: string) {
 const passkeyOrigins = () => trustedOrigins().filter((origin) => /^https?:\/\//.test(origin))
 
 /**
- * The organization plugin's endpoints that change something: closed, so every change
- * goes through the API's routes. Choosing the active organization stays open.
+ * Even is one person's app: no new accounts. ALLOW_SIGN_UP=1 lets one be made
+ * again, for a moment, by email or by a first sign-in with Google, Microsoft or Apple.
  */
-const ORGANIZATION_WRITES = [
-  "accept-invitation", "add-team-member", "cancel-invitation", "create", "create-role", "create-team",
-  "delete", "delete-role", "get-full-organization", "get-invitation", "invite-member", "leave",
-  "list-invitations", "list-members", "list-user-invitations", "reject-invitation", "remove-member",
-  "remove-team", "remove-team-member", "update", "update-member-role", "update-role", "update-team",
-].map((path) => `/organization/${path}`)
+const signUpAllowed = () => ["1", "true"].includes(process.env.ALLOW_SIGN_UP ?? "")
 
-/** Between deleting an account and after: the shared organizations it leaves. */
-const leaving = new Map<string, string[]>()
+/** Before an account is deleted: its own organizations (the storage its data hangs on) go with it. */
+async function deleteOwnOrganizations(userId: string) {
+  const db = getDb()
+  const memberships = await db.member.findMany({ where: { userId }, select: { organizationId: true } })
+  await db.organization.deleteMany({ where: { id: { in: memberships.map((m) => m.organizationId) } } })
+}
 
 function createAuth() {
   const baseURL = required("BETTER_AUTH_URL").replace(/\/$/, "")
@@ -160,23 +158,12 @@ function createAuth() {
     // Apple posts its answer back to the callback from its own origin.
     trustedOrigins: [...trustedOrigins(), ...(social.apple ? ["https://appleid.apple.com"] : [])],
     database: prismaAdapter(getDb(), { provider: "postgresql" }),
-    disabledPaths: ORGANIZATION_WRITES,
     advanced: cookieDomain
       ? { crossSubDomainCookies: { enabled: true, domain: cookieDomain } }
       : undefined,
     plugins: [
       // The desktop app can't keep a cookie for the API, so it sends the session as a bearer token.
       bearer(),
-      // Organizations: who works together, and who pays. Members and invitations are
-      // changed through the API's own routes (apps/api/src/todo/workspaces-server.ts),
-      // which know the rules for personal organizations; here the active one is chosen.
-      organization({
-        schema: {
-          organization: {
-            additionalFields: { personal: { type: "boolean", defaultValue: false, input: false } },
-          },
-        },
-      }),
       // Signing in with a password also asks for a code from an authenticator app,
       // or one of the backup codes. Social sign-in and passkeys need no second step.
       twoFactor({
@@ -192,28 +179,28 @@ function createAuth() {
       }),
       desktopSignIn(),
       signInProviders(enabled),
-      // Subscriptions through Stripe, once its keys are set.
-      ...(billingConfigured() ? [billingPlugin()] : []),
     ],
+    databaseHooks: {
+      user: {
+        create: {
+          before: async () => {
+            if (!signUpAllowed()) throw new APIError("FORBIDDEN", { message: "Even takes no new accounts." })
+          },
+        },
+      },
+    },
     user: {
       // Null until the first-run steps at /welcome are done: the web app sends a new user there.
       additionalFields: { onboardedAt: { type: "date", required: false, input: false } },
       changeEmail: { enabled: true },
       deleteUser: {
         enabled: true,
-        beforeDelete: async (user) => {
-          leaving.set(user.id, await endSubscriptions(user))
-        },
-        // The shared organizations they were in have one seat fewer now.
-        afterDelete: async (user) => {
-          const organizations = leaving.get(user.id) ?? []
-          leaving.delete(user.id)
-          for (const id of organizations) await syncSeats(id).catch((error) => console.error("Seat sync failed", error))
-        },
+        beforeDelete: async (user) => deleteOwnOrganizations(user.id),
       },
     },
     emailAndPassword: {
       enabled: true,
+      disableSignUp: !signUpAllowed(),
       minPasswordLength: 8,
       maxPasswordLength: 128,
       requireEmailVerification: true,

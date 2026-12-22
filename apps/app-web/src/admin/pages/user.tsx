@@ -24,15 +24,6 @@ type Detail = {
   accounts: { providerId: string; createdAt: string }[]
   passkeys: { name: string | null; createdAt: string | null }[]
   mailAccounts: { id: string; email: string; provider: "gmail" | "outlook"; status: string; createdAt: string }[]
-  organizations: {
-    id: string
-    name: string
-    personal: boolean
-    members: number
-    lists: number
-    role: string
-    subscription: { plan: string; status: string; seats: number | null; periodEnd: string | null; cancelAtPeriodEnd: boolean | null } | null
-  }[]
   appAccess: { app: string; grantedAt: string; grantedBy: string | null }[]
   appAccessRequests: { app: string; createdAt: string }[]
   sessions: { createdAt: string; updatedAt: string; expiresAt: string; client: string | null; active: boolean }[]
@@ -133,29 +124,6 @@ export function UserPage() {
                 <Row key={account.providerId}>
                   <span className="flex-1">{t.users.providers[account.providerId] ?? account.providerId}</span>
                   <span className="text-xs text-muted-foreground">{date(account.createdAt)}</span>
-                </Row>
-              ))}
-            </Panel>
-          </Section>
-
-          <Section title={tu.organizations}>
-            <Panel>
-              {user.organizations.map((org) => (
-                <Row key={org.id}>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate font-medium">{org.name}</span>
-                      {org.personal && <Badge variant="secondary">{tu.personal}</Badge>}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {tu.roles[org.role] ?? org.role} · {tu.orgDetail(org.members, org.lists)}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {org.subscription
-                      ? `${tu.plan(org.subscription.plan, org.subscription.status)}${org.subscription.seats ? ` · ${org.subscription.seats}×` : ""}`
-                      : tu.noPlan}
-                  </span>
                 </Row>
               ))}
             </Panel>

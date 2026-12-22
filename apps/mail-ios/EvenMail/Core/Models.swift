@@ -211,8 +211,6 @@ struct UnreadSummary: Codable {
 struct Access: Codable {
     let access: Bool
     let requested: Bool
-    /// No access because the organization has no plan, rather than no invitation.
-    var needsPlan: Bool?
 }
 
 struct MailPreferences: Codable {

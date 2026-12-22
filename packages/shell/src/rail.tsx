@@ -23,14 +23,11 @@ export type RailApp = {
  * The strip along the left of a narrow window with every Even app; on a phone it lies
  * along the bottom. A wide window has no rail: the apps' sidebars hold all of this
  * (see ShellSidebarHead). In the desktop app on macOS the window buttons sit at its top.
- * At its head the Even mark; at its
- * foot, just above the settings, the organization the apps show, with the menu to switch.
- * At its foot "restart to update" (once a new version is ready), whatever the
+ * At its head the Even mark. At its foot "restart to update" (once a new version is ready), whatever the
  * holder adds (`foot`), and the settings of every app. Apps still to come show
  * greyed out.
  */
 export function AppRail({
-  organization,
   apps,
   upcoming,
   active,
@@ -40,8 +37,6 @@ export function AppRail({
   soonLabel,
   foot,
 }: {
-  /** The organization picker, above the settings. */
-  organization: ReactNode
   apps: RailApp[]
   upcoming: RailApp[]
   active: string
@@ -74,7 +69,6 @@ export function AppRail({
         <div className="app-rail-foot">
           <UpdateButton />
           {foot}
-          {organization}
           <Tooltip>
             <TooltipTrigger asChild>
               <button

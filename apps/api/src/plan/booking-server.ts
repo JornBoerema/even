@@ -134,7 +134,7 @@ export async function deleteBookingLink(viewer: MailViewer, id: string) {
 async function openLink(slug: string) {
   const link = await getDb().bookingLink.findUnique({ where: { slug }, include: { user: true } })
   if (!link || !link.active) throw new BookingGoneError()
-  if (!(await canUse(link.user, "mail", link.organizationId))) throw new BookingGoneError()
+  if (!(await canUse(link.user, "mail"))) throw new BookingGoneError()
   return link
 }
 

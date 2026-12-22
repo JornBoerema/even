@@ -7,8 +7,6 @@ import { ToAccountSite } from "@even/ui/components/account-site"
 import { EmbedRouter } from "@even/ui/components/embed-router"
 import { I18nProvider } from "./i18n"
 import { HomePage } from "./pages/home"
-import { AuthLayout } from "./pages/auth-layout"
-import { InvitationPage } from "./pages/invitation"
 import { SharedListPage } from "./pages/shared-list"
 import { Providers } from "./providers"
 import "./app.css"
@@ -54,8 +52,7 @@ function ToApp({ base }: { base: string }) {
 }
 
 /**
- * The pages people reach without the app around them: a shared link and an
- * invitation. On the web the shell shows these on their own, under `base`.
+ * The pages people reach without the app around them: a shared link. On the web the shell shows these on their own, under `base`.
  */
 export function NotesPublic({ base }: { base: string }) {
   return (
@@ -63,12 +60,7 @@ export function NotesPublic({ base }: { base: string }) {
       <BrowserRouter basename={base}>
         <Routes>
           <Route path="shared/:token" element={<SharedListPage />} />
-          {/* An invitation offers both; the account site sends people back to it. */}
           <Route path="login" element={<ToAccountSite path="/login" base={base} />} />
-          <Route path="signup" element={<ToAccountSite path="/signup" base={base} />} />
-          <Route element={<AuthLayout />}>
-            <Route path="invite/:token" element={<InvitationPage />} />
-          </Route>
           <Route path="*" element={<ToApp base={base} />} />
         </Routes>
       </BrowserRouter>

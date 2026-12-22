@@ -97,17 +97,13 @@ type Deletion =
   | { type: "clear-done"; listId: string; count: number };
 export function WorkspaceApp({
   user,
-  workspaces = [],
   activeWorkspace,
-  onSelectWorkspace,
   initialData,
   realtimeEnabled,
   shareToken,
 }: {
   user?: { id: string; name: string; email: string };
-  workspaces?: WorkspaceSummary[];
   activeWorkspace?: WorkspaceSummary;
-  onSelectWorkspace?: (id: string) => void;
   initialData: WorkspaceData;
   realtimeEnabled: boolean;
   shareToken?: string;
@@ -332,8 +328,8 @@ export function WorkspaceApp({
             </nav>
           </section>
         </div>
-        {user && activeWorkspace && onSelectWorkspace && (
-          <WorkspaceSettings user={user} workspaces={workspaces} activeWorkspace={activeWorkspace} onSelectWorkspace={onSelectWorkspace} board={{ data, run, disabled }} />
+        {user && activeWorkspace && (
+          <WorkspaceSettings user={user} activeWorkspace={activeWorkspace} board={{ data, run, disabled }} />
         )}
         <ShellSidebarFoot />
       </aside>}

@@ -28,9 +28,7 @@ export type Overview = {
     mailboxes: { gmail: number; outlook: number; reauth: number }
     lists: { todo: number; board: number; note: number }
     todos: { total: number; done: number; new: number }
-    organizations: { personal: number; shared: number }
     ai: { month: string; features: { feature: string; requests: number; tokens: number; cost: number }[] }
-    subscriptions: { paying: number; seats: number; byStatus: { status: string; count: number }[] }
     requests: number
   }
 }
@@ -138,16 +136,6 @@ export function OverviewPage() {
                 detail={t.listsDetail(data.usage.lists.todo, data.usage.lists.board, data.usage.lists.note)}
               />
               <Stat label={t.todos} value={number(data.usage.todos.total)} detail={t.todosDetail(data.usage.todos.done, data.usage.todos.new)} />
-              <Stat
-                label={t.organizations}
-                value={number(data.usage.organizations.shared)}
-                detail={t.organizationsDetail(data.usage.organizations.personal)}
-              />
-              <Stat
-                label={t.subscriptions}
-                value={number(data.usage.subscriptions.paying)}
-                detail={t.seatsDetail(data.usage.subscriptions.seats)}
-              />
               <Link to="/apps" className="rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:outline-none">
                 <Stat
                   label={t.requests}

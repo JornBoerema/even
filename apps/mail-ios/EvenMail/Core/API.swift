@@ -5,9 +5,8 @@ struct APIError: LocalizedError {
     let status: Int
     /// Better Auth's own name for what went wrong, such as `INVALID_PASSWORD`.
     var code: String?
-    /// The organization shown has no plan (`needsPlan`), or the app is invite-only.
+    /// The app is invite-only and this account is not let in.
     var noAccess = false
-    var needsPlan = false
     /// Gmail is by invitation for now.
     var gmailInvite = false
 
@@ -39,10 +38,6 @@ enum API {
     /// Test runs must never change the real account: with `EVEN_BLOCK_WRITES=1`
     /// everything but reading is answered locally as if it had worked.
     static let blocksWrites = ProcessInfo.processInfo.environment["EVEN_BLOCK_WRITES"] == "1"
-
-    /// The organization whose mail is shown, sent along as the web does
-    /// (`X-Even-Organization`); without it the API takes the session's own.
-    nonisolated(unsafe) static var organizationId: String?
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -89,7 +84,6 @@ enum API {
         request.setValue(Prefs.shared.languageCode, forHTTPHeaderField: "Accept-Language")
         request.setValue(client, forHTTPHeaderField: "X-Even-Client")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        if let organizationId { request.setValue(organizationId, forHTTPHeaderField: "X-Even-Organization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? encoder.encode(body)
@@ -124,7 +118,6 @@ enum API {
         let message: String?
         let code: String?
         let noAccess: Bool?
-        let needsPlan: Bool?
         let gmailInvite: Bool?
     }
 
@@ -135,7 +128,7 @@ enum API {
             : HTTPURLResponse.localizedString(forStatusCode: status)
         return APIError(
             message: failure?.error ?? failure?.message ?? fallback, status: status, code: failure?.code,
-            noAccess: failure?.noAccess ?? false, needsPlan: failure?.needsPlan ?? false, gmailInvite: failure?.gmailInvite ?? false
+            noAccess: failure?.noAccess ?? false, gmailInvite: failure?.gmailInvite ?? false
         )
     }
 

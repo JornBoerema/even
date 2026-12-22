@@ -73,7 +73,7 @@ searchRoutes.get("/", requireSession, async (c) => {
       take: MAX_EVERYTHING_HITS * 2,
       select: { id: true, name: true, noteContent: true },
     }),
-    canUse(user, "mail", workspaceId).then((allowed) =>
+    canUse(user, "mail").then((allowed) =>
       allowed ? quickSearch({ userId: user.id, organizationId: workspaceId }, query) : null
     ),
   ])

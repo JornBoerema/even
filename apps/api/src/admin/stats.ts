@@ -92,9 +92,7 @@ export async function overview(days: number) {
     todos,
     todosDone,
     todosNew,
-    organizations,
     ai,
-    subscriptions,
     requests,
     live,
   ] = await Promise.all([
@@ -115,13 +113,11 @@ export async function overview(days: number) {
     db.todo.count(),
     db.todo.count({ where: { completed: true } }),
     db.todo.count({ where: { createdAt: { gte: since } } }),
-    db.organization.groupBy({ by: ["personal"], _count: { _all: true } }),
     db.aiUsage.groupBy({
       by: ["feature"],
       where: { month },
       _sum: { requests: true, inputTokens: true, outputTokens: true, costMicros: true },
     }),
-    db.subscription.groupBy({ by: ["status"], _count: { _all: true }, _sum: { seats: true } }),
     db.appAccessRequest.count(),
     db.$queryRaw<{ count: bigint }[]>`
       select count(distinct visitor) as count from page_views where created_at >= ${new Date(now - 5 * 60_000)}`,
@@ -131,7 +127,6 @@ export async function overview(days: number) {
   const mailbox = (provider: string) =>
     mailboxes.filter((row) => row.provider === provider).reduce((sum, row) => sum + row._count._all, 0)
   const listCount = (kind: string) => lists.find((row) => row.kind === kind)?._count._all ?? 0
-  const live_ = subscriptions.filter((row) => ["active", "trialing", "past_due"].includes(row.status))
 
   return {
     days,
@@ -157,10 +152,6 @@ export async function overview(days: number) {
       },
       lists: { todo: listCount("todo"), board: listCount("board"), note: listCount("note") },
       todos: { total: todos, done: todosDone, new: todosNew },
-      organizations: {
-        personal: organizations.find((row) => row.personal)?._count._all ?? 0,
-        shared: organizations.find((row) => !row.personal)?._count._all ?? 0,
-      },
       ai: {
         month,
         features: ai
@@ -171,11 +162,6 @@ export async function overview(days: number) {
             cost: (row._sum.costMicros ?? 0) / 1_000_000,
           }))
           .sort((a, b) => b.cost - a.cost),
-      },
-      subscriptions: {
-        paying: live_.reduce((sum, row) => sum + row._count._all, 0),
-        seats: live_.reduce((sum, row) => sum + (row._sum.seats ?? 0), 0),
-        byStatus: subscriptions.map((row) => ({ status: row.status, count: row._count._all })),
       },
       requests,
     },
@@ -265,7 +251,7 @@ export async function userList(query: string) {
     select: {
       ...userSelect,
       accounts: { select: { providerId: true } },
-      _count: { select: { mailConnections: true, members: true, passkeys: true } },
+      _count: { select: { mailConnections: true, passkeys: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 200,
@@ -275,7 +261,6 @@ export async function userList(query: string) {
     ...user,
     providers: [...new Set(accounts.map((account) => account.providerId))],
     mailboxes: _count.mailConnections,
-    organizations: _count.members,
     passkeys: _count.passkeys,
     lastSeen: seen.get(user.id) ?? null,
   }))
@@ -293,12 +278,6 @@ export async function userDetail(id: string) {
         select: { createdAt: true, account: { select: { id: true, email: true, provider: true, status: true } } },
         orderBy: { createdAt: "asc" },
       },
-      members: {
-        select: {
-          role: true,
-          organization: { select: { id: true, name: true, personal: true, _count: { select: { members: true, lists: true } } } },
-        },
-      },
       appAccess: { select: { app: true, grantedAt: true, grantedBy: true } },
       appAccessRequests: { select: { app: true, createdAt: true } },
       sessions: { select: { createdAt: true, updatedAt: true, expiresAt: true, userAgent: true }, orderBy: { updatedAt: "desc" }, take: 10 },
@@ -307,28 +286,13 @@ export async function userDetail(id: string) {
     },
   })
   if (!user) return null
-  const orgIds = user.members.map((member) => member.organization.id)
-  const [todos, subscriptions] = await Promise.all([
-    db.todo.count({ where: { list: { userId: id } } }),
-    db.subscription.findMany({
-      where: { referenceId: { in: orgIds } },
-      select: { referenceId: true, plan: true, status: true, seats: true, periodEnd: true, cancelAtPeriodEnd: true },
-    }),
-  ])
-  const { sessions, aiUsage, _count, members, mailConnections, ...rest } = user
+  const todos = await db.todo.count({ where: { list: { userId: id } } })
+  const { sessions, aiUsage, _count, mailConnections, ...rest } = user
   return {
     ...rest,
-    // The same mailbox in two of their organizations is one mailbox.
     mailAccounts: [
       ...new Map(mailConnections.map(({ account, createdAt }) => [account.id, { ...account, createdAt }])).values(),
     ],
-    organizations: members.map((member) => ({
-      ...member.organization,
-      members: member.organization._count.members,
-      lists: member.organization._count.lists,
-      role: member.role,
-      subscription: subscriptions.find((sub) => sub.referenceId === member.organization.id) ?? null,
-    })),
     sessions: sessions.map((session) => ({
       ...session,
       client: session.userAgent ? clientOf(session.userAgent) : null,

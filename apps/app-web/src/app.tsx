@@ -33,7 +33,7 @@ const ADMIN = /^\/admin(\/|$)/
  * A shared list or note and an invitation are for people without the app
  * around them, some without an account: they show on their own.
  */
-const PUBLIC = /^\/(todo|notes)\/(shared|invite|login|signup)(\/|$)/
+const PUBLIC = /^\/(todo|notes)\/(shared|login)(\/|$)/
 
 /** A booking link, and an appointment made through one: for whoever was sent the link. */
 const BOOKING = /^\/(book|booking)\/[^/]+\/?$/

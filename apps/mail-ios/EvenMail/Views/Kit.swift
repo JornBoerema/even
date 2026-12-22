@@ -369,21 +369,6 @@ struct Badge: View {
     }
 }
 
-/// An organization's initial on its own colour, as the web's picker shows it.
-struct OrgMark: View {
-    let name: String
-    var size: CGFloat = 32
-
-    var body: some View {
-        Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-            .font(.inter(size * 0.44, .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Theme.avatarColor(name), in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
 extension View {
     /// The title bar every pushed settings page has.
     func page(_ title: String) -> some View {

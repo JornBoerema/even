@@ -84,10 +84,10 @@ struct AuthView: View {
                 ErrorLine(text: session.error)
                 PrimaryButton(title: t("Sign in", "Inloggen"), busy: session.signingIn, disabled: email.isEmpty || password.isEmpty) { submit() }
                     .padding(.top, 4)
+                // Even takes no new accounts: no way to make one here.
                 HStack {
                     LinkButton(title: t("Forgot password?", "Wachtwoord vergeten?")) { go(.forgot) }
                     Spacer()
-                    LinkButton(title: t("Make an account", "Account maken")) { go(.signUp) }
                 }
                 .padding(.top, -6)
                 browser

@@ -10,8 +10,6 @@ import { I18nProvider } from "./i18n"
 import { HomePage } from "./pages/home"
 import { DashboardPage } from "./components/dashboard"
 import { ShellOrganizations } from "./components/organizations"
-import { AuthLayout } from "./pages/auth-layout"
-import { InvitationPage } from "./pages/invitation"
 import { SharedListPage } from "./pages/shared-list"
 import { Providers } from "./providers"
 import { DesktopSettingsNav } from "./components/settings/workspace-settings"
@@ -19,7 +17,6 @@ import { ReminderWatch } from "./components/reminder-watch"
 import "./app.css"
 
 export { authClient } from "./lib/auth-client"
-export { OrganizationPicker } from "./components/organizations"
 
 /** The lists lost their session; the shell starts again at signing in. */
 function SignedOut() {
@@ -112,8 +109,7 @@ function ToApp({ base }: { base: string }) {
 }
 
 /**
- * The pages people reach without the app around them: a shared link and an
- * invitation. On the web the shell shows these on their own, under `base`.
+ * The pages people reach without the app around them: a shared link. On the web the shell shows these on their own, under `base`.
  */
 export function TodoPublic({ base }: { base: string }) {
   return (
@@ -121,12 +117,7 @@ export function TodoPublic({ base }: { base: string }) {
       <BrowserRouter basename={base}>
         <Routes>
           <Route path="shared/:token" element={<SharedListPage />} />
-          {/* An invitation offers both; the account site sends people back to it. */}
           <Route path="login" element={<ToAccountSite path="/login" base={base} />} />
-          <Route path="signup" element={<ToAccountSite path="/signup" base={base} />} />
-          <Route element={<AuthLayout />}>
-            <Route path="invite/:token" element={<InvitationPage />} />
-          </Route>
           <Route path="*" element={<ToApp base={base} />} />
         </Routes>
       </BrowserRouter>

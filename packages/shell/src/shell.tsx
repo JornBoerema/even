@@ -16,7 +16,6 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { MailEmbed } from "@even/mail-web/embed"
 import {
-  OrganizationPicker,
   TodoEmbed,
   TodoOrganizations,
   TodoSettingsNav,
@@ -104,11 +103,8 @@ const ALL_APPS = [
 ] satisfies { id: AppId; name: string; icon: IconSvgElement }[]
 /** The apps that are switched on (see switches.ts). */
 const APP_LIST = ALL_APPS.filter((app) => isOn(app.id))
-/**
- * The apps the settings know. Even doen always runs behind them, also when it is
- * switched off: it draws the organization's pages (general, members, billing).
- */
-const SETTINGS_APPS = ALL_APPS.filter((app) => isOn(app.id) || app.id === "todo")
+/** The apps the settings know: the ones switched on. */
+const SETTINGS_APPS = APP_LIST
 /**
  * Apps still to come, until they join APP_LIST: greyed out on the narrow rail, and
  * behind the apps button at the sidebar's foot.
@@ -466,7 +462,6 @@ function Rail({
   }, [active, settings])
   return (
     <AppRail
-      organization={<OrganizationPicker />}
       apps={apps}
       upcoming={UPCOMING_ON ? [...UPCOMING] : []}
       active={active}
@@ -703,8 +698,7 @@ function DownloadLink({
 
 /**
  * The foot of every app's sidebar: "restart to update" once a new version is
- * ready, then the organization the apps show, the desktop app (on the web) and
- * the settings.
+ * ready, then the desktop app (on the web) and the settings.
  */
 function SidebarFoot({
   active,
@@ -724,7 +718,6 @@ function SidebarFoot({
     <>
       <UpdateRow />
       <div className="shell-foot-row">
-        <OrganizationPicker wide />
         {web && (
           <DownloadLink
             label={texts.download}

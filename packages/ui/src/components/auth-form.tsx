@@ -597,20 +597,18 @@ export function AuthForm({
         </form>
         </>
       )}
-      <p className="auth-switch">
-        {mode === "login" ? (
-          <>
-            {t.switch.noAccount}{" "}
-            <Link to={authHref("/signup")}>{t.switch.createAccount}</Link>
-          </>
-        ) : mode === "register" ? (
-          <>
-            {t.switch.haveAccount} <Link to={authHref("/login")}>{t.switch.signIn}</Link>
-          </>
-        ) : (
-          <Link to={authHref("/login")}>{t.switch.backToSignIn}</Link>
-        )}
-      </p>
+      {/* Even takes no new accounts, so signing in links nowhere else. */}
+      {mode !== "login" && (
+        <p className="auth-switch">
+          {mode === "register" ? (
+            <>
+              {t.switch.haveAccount} <Link to={authHref("/login")}>{t.switch.signIn}</Link>
+            </>
+          ) : (
+            <Link to={authHref("/login")}>{t.switch.backToSignIn}</Link>
+          )}
+        </p>
+      )}
     </section>
   );
 }

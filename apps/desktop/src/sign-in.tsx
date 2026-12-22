@@ -18,8 +18,6 @@ const TEXTS = {
     openAgain: "Open the browser again",
     cancel: "Cancel",
     failed: "Signing in didn't work. Try again.",
-    noAccount: "No account yet?",
-    createAccount: "Create one",
   },
   nl: {
     title: "Welkom bij Even",
@@ -29,8 +27,6 @@ const TEXTS = {
     openAgain: "Browser opnieuw openen",
     cancel: "Annuleren",
     failed: "Inloggen is niet gelukt. Probeer het opnieuw.",
-    noAccount: "Nog geen account?",
-    createAccount: "Maak er een",
   },
 }
 
@@ -153,12 +149,6 @@ export function SignIn({ mac }: { mac: boolean }) {
                 <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={2} data-icon="inline-end" />
               </Button>
             )}
-            <p className="auth-switch">
-              {t.noAccount}{" "}
-              <a href={authUrl("/signup")} target="_blank" rel="noopener">
-                {t.createAccount}
-              </a>
-            </p>
           </section>
         </main>
       </div>

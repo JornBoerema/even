@@ -3,11 +3,9 @@
 import type { EvenAuthClient } from "@even/auth/client"
 
 export declare function TodoEmbed(): React.JSX.Element
-/** The organizations around every app; the picker must sit inside it. */
+/** The user's one workspace around every app: its id is what their data hangs on. */
 export declare function TodoOrganizations(props: { children: React.ReactNode }): React.JSX.Element
-/** The active organization in the rail, with the menu to switch. */
-export declare function OrganizationPicker(props: { wide?: boolean }): React.JSX.Element
 export declare function TodoSettingsNav(): React.JSX.Element
-/** A shared list and an invitation, on their own under `base`. */
+/** A shared list, on its own under `base`. */
 export declare function TodoPublic(props: { base: string }): React.JSX.Element
 export declare const authClient: EvenAuthClient

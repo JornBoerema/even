@@ -7,11 +7,10 @@ struct SettingsView: View {
     /// A page to open at once, such as the mailboxes from an empty inbox.
     var start: Start?
 
-    enum Start: Hashable { case mailboxes, organization }
+    enum Start: Hashable { case mailboxes }
 
     @Environment(MailStore.self) private var store
     @Environment(Session.self) private var session
-    @Environment(Orgs.self) private var orgs
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
     @State private var path: [Start] = []
@@ -38,18 +37,6 @@ struct SettingsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPressStyle())
-                }
-
-                Card(t("Organization", "Organisatie")) {
-                    if let active = orgs.active {
-                        NavigationLink(value: Start.organization) {
-                            Row(title: active.name, detail: active.personal ? t("Personal", "Persoonlijk") : membersText(active.memberCount)) {
-                                Chevron()
-                            }
-                        }
-                        .buttonStyle(RowPressStyle())
-                    }
-                    LinkRow(icon: "user-group", title: t("All organizations", "Alle organisaties"), value: "\(orgs.all.count)") { OrganizationsPage() }
                 }
 
                 if hasMail {
@@ -99,7 +86,6 @@ struct SettingsView: View {
             .navigationDestination(for: Start.self) { page in
                 switch page {
                 case .mailboxes: MailboxesPage()
-                case .organization: if let active = orgs.active { OrganizationPage(organization: active) }
                 }
             }
             .confirmationDialog(t("Sign out of Even?", "Uitloggen bij Even?"), isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -116,10 +102,6 @@ struct SettingsView: View {
         .preferredColorScheme(Prefs.shared.appearance.colorScheme)
         .onAppear { if let start, path.isEmpty { path = [start] } }
     }
-}
-
-func membersText(_ count: Int) -> String {
-    count == 1 ? t("1 person", "1 persoon") : t("\(count) people", "\(count) mensen")
 }
 
 // MARK: Mailboxes

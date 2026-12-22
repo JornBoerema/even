@@ -22,7 +22,6 @@ export type UserRow = {
   createdAt: string
   providers: string[]
   mailboxes: number
-  organizations: number
   passkeys: number
   lastSeen: string | null
 }

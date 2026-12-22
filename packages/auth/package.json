@@ -10,19 +10,16 @@
   },
   "exports": {
     "./server": "./src/server.ts",
-    "./billing": "./src/billing.ts",
     "./client": "./src/client.ts",
     "./extension": "./src/extension.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.14",
     "@better-auth/prisma-adapter": "^1.7.14",
-    "@better-auth/stripe": "^1.7.14",
     "@even/db": "workspace:*",
     "@even/email": "workspace:*",
     "@even/i18n": "workspace:*",
     "better-auth": "^1.7.14",
-    "stripe": "^23.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

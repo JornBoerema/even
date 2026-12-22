@@ -34,7 +34,6 @@ import { SettingsRow, SettingsRowSkeleton, SettingsSection } from "@even/ui/comp
 import { PROVIDER_NAMES, ProviderLogo, useSocialProviders } from "@even/ui/components/social-providers"
 import { Brand } from "@even/shell/brand"
 import { RequireSession } from "@/account/components/require-session"
-import { Subscription } from "@/account/components/subscription"
 import { useI18n } from "@/account/i18n"
 import { authClient } from "@/account/lib/auth-client"
 import { useTitle } from "@/account/lib/use-title"
@@ -77,7 +76,6 @@ function Account({ user, sessionToken }: { user: User; sessionToken: string }) {
           <h1 className="text-[28px] leading-tight font-semibold tracking-[-1px]">{t.title}</h1>
           <p className="text-sm text-muted-foreground">{t.description}</p>
         </div>
-        <Subscription />
         <Profile user={user} />
         <SignIn user={user} />
         <Security user={user} />

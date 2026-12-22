@@ -84,7 +84,7 @@ final class MailStore {
 
     func start() async {
         if Demo.enabled {
-            access = Access(access: Demo.show != "paywall", requested: false, needsPlan: true)
+            access = Access(access: Demo.show != "no-access", requested: false)
             accounts = Demo.accounts
             accountsLoaded = true
             lists[key(.inbox)] = ThreadList(threads: Demo.threads, loaded: true)

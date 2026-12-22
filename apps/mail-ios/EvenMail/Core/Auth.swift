@@ -60,8 +60,6 @@ final class Session {
     var error: String?
     /// New accounts walk through the first-run steps once (`user.onboardedAt`).
     var onboarded = true
-    /// The organization the account last looked at, on any device.
-    var activeOrganizationId: String?
     /// This session's own token, to tell this device apart in the list of devices.
     var token: String?
     /// Which other ways of signing in the account site offers.
@@ -89,7 +87,6 @@ final class Session {
 
         struct Info: Decodable {
             let token: String?
-            let activeOrganizationId: String?
         }
 
         struct User: Decodable {
@@ -152,7 +149,6 @@ final class Session {
         let current: Current? = try await API.get("/api/auth/get-session")
         guard let current else { return forget() }
         onboarded = current.user.onboarded
-        activeOrganizationId = current.session?.activeOrganizationId
         token = current.session?.token
         state = .signedIn(current.user.plain)
     }
@@ -310,8 +306,6 @@ final class Session {
     /// The account is gone, or signed out elsewhere.
     func forget() {
         Keychain.store(nil)
-        API.organizationId = nil
-        activeOrganizationId = nil
         token = nil
         onboarded = true
         state = .signedOut

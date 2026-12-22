@@ -1,16 +1,13 @@
 import { useEffect } from "react"
 import { useSearchParams } from "react-router"
-import type { WorkspaceSummary } from "@even/todo-core/workspaces"
 import { SettingsDialog, type SettingsPage } from "@even/ui/components/settings-dialog"
 import { AboutSettings, useAboutPage } from "@even/ui/components/desktop-app"
 import { isShortcut } from "@even/ui/lib/shortcuts"
 import { DesktopSettingsPages, useDesktopSettings } from "@even/ui/components/desktop-settings"
-import { Palette, Settings, UserCircle, Users } from "@/components/icons"
+import { Palette, UserCircle } from "@/components/icons"
 import { AppearanceSettings } from "./appearance-settings"
 import { useI18n } from "@/i18n"
 import { AccountSettings } from "./account-settings"
-import { WorkspaceGeneralSettings } from "./workspace-general-settings"
-import { WorkspaceMembersSettings } from "./workspace-members-settings"
 
 const PARAM = "settings"
 
@@ -36,17 +33,7 @@ export function useSettings() {
   return { page, open: (id = "account") => setPage(id), close: () => setPage(null), setPage }
 }
 
-export function WorkspaceSettings({
-  user,
-  workspaces,
-  activeWorkspace,
-  onSelectWorkspace,
-}: {
-  user: { id: string; name: string; email: string }
-  workspaces: WorkspaceSummary[]
-  activeWorkspace: WorkspaceSummary
-  onSelectWorkspace: (id: string) => void
-}) {
+export function WorkspaceSettings({ user }: { user: { id: string; name: string; email: string } }) {
   const { page, open, close, setPage } = useSettings()
   const desktop = useDesktopSettings("notes") !== null
   useEffect(() => {
@@ -78,25 +65,11 @@ export function WorkspaceSettings({
       icon: <Palette aria-hidden="true" />,
       keywords: words(s.keywords.appearance),
     },
-    {
-      id: "workspace",
-      label: s.pages.general,
-      icon: <Settings aria-hidden="true" />,
-      group: s.pages.workspaceGroup,
-      keywords: words(s.keywords.general),
-    },
-    {
-      id: "members",
-      label: s.pages.members,
-      icon: <Users aria-hidden="true" />,
-      group: s.pages.workspaceGroup,
-      keywords: words(s.keywords.members),
-    },
     // Only in the desktop app: its version and updates.
     ...(about ? [about] : []),
   ]
   // In the desktop app the window already has the account, appearance and about pages,
-  // and Even doen holds the workspace pages (the same workspaces), so notes add none.
+  // so notes add none.
   const pages = desktop ? [] : all
   const active = pages.some((p) => p.id === page) ? page! : "account"
   const content = (id: string) =>
@@ -104,18 +77,8 @@ export function WorkspaceSettings({
       <AccountSettings user={user} />
     ) : id === "appearance" ? (
       <AppearanceSettings />
-    ) : id === "about" ? (
-      <AboutSettings />
-    ) : id === "workspace" ? (
-      <WorkspaceGeneralSettings
-        key={activeWorkspace.id}
-        userId={user.id}
-        workspace={activeWorkspace}
-        isLast={workspaces.length === 1}
-        onGone={() => onSelectWorkspace(workspaces.find((w) => w.id !== activeWorkspace.id)!.id)}
-      />
     ) : (
-      <WorkspaceMembersSettings userId={user.id} workspace={activeWorkspace} />
+      <AboutSettings />
     )
   if (desktop) return <DesktopSettingsPages app="notes" pages={pages}>{content}</DesktopSettingsPages>
   return (

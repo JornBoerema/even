@@ -98,24 +98,5 @@ enum Demo {
 
     static let signatures = [MailSignature(id: "s1", name: "Werk", html: "<p>Groet,<br><strong>Sam de Vries</strong><br>Studio Voorbeeld</p>")]
 
-    static let organizations = [
-        Organization(id: "o1", name: "Sam de Vries", role: "owner", memberCount: 1, personal: true),
-        Organization(id: "o2", name: "Studio Voorbeeld", role: "admin", memberCount: 4, personal: false),
-    ]
-
-    static let people = OrgPeople(
-        members: [
-            OrgMember(id: "m1", userId: "demo", name: "Sam de Vries", email: "sam@example.com", role: "owner"),
-            OrgMember(id: "m2", userId: "u2", name: "Noor Jansen", email: "noor@example.com", role: "admin"),
-            OrgMember(id: "m3", userId: "u3", name: "Lars Visser", email: "lars@example.com", role: "member"),
-        ],
-        invitations: [OrgInvitation(id: "i1", email: "marit@example.com", role: "member", expiresAt: Date().addingTimeInterval(5 * 86_400))]
-    )
-
-    static let billing = Billing(
-        enabled: true, prices: .init(currency: "eur", monthly: 2500, yearly: 24000), trialDays: 14, trialAvailable: false,
-        subscription: .init(status: "trialing", interval: "month", seats: 1, periodEnd: Date().addingTimeInterval(9 * 86_400), trialEnd: Date().addingTimeInterval(9 * 86_400), endsAtPeriodEnd: false)
-    )
-
     static let summary = MailSummary(kind: "summary", code: nil, summary: "Vraagt of het voorstel past en wil het daarna in de agenda zetten. Verwacht een kort antwoord.")
 }

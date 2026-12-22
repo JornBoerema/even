@@ -2,15 +2,14 @@ import SwiftUI
 
 /// The first-run steps of a new account (`apps/app-web/src/account/pages/
 /// welcome.tsx`): a mailbox, whether new senders are screened first, a name and
-/// signature, alone or with a team, done.
+/// signature, done.
 /// Every step can be skipped.
 struct OnboardingView: View {
-    enum Step: Int, CaseIterable { case mailbox, screener, details, team, done }
+    enum Step: Int, CaseIterable { case mailbox, screener, details, done }
 
     let user: SessionUser
 
     @Environment(Session.self) private var session
-    @Environment(Orgs.self) private var orgs
     @State private var store: MailStore
     @State private var step: Step = .mailbox
     @State private var steps: [Step] = Step.allCases
@@ -19,9 +18,6 @@ struct OnboardingView: View {
     @State private var signature = ""
     /// Nil until chosen: the screener is asked, not assumed.
     @State private var screening: Bool?
-    @State private var withTeam = false
-    @State private var teamName = ""
-    @State private var invites = ""
     @State private var busy = false
     @State private var error: String?
 
@@ -42,7 +38,6 @@ struct OnboardingView: View {
                     case .mailbox: mailbox
                     case .screener: screener
                     case .details: details
-                    case .team: team
                     case .done: done
                     }
                 }
@@ -119,7 +114,6 @@ struct OnboardingView: View {
     private var primaryTitle: String {
         switch step {
         case .done: store.access?.access == true ? t("Open my mail", "Open mijn mail") : t("Go on", "Verder")
-        case .team where withTeam: t("Make the team", "Team maken")
         default: t("Go on", "Verder")
         }
     }
@@ -217,26 +211,6 @@ struct OnboardingView: View {
         }
     }
 
-    @ViewBuilder
-    private var team: some View {
-        heading(
-            t("Alone or with a team?", "Alleen of met een team?"),
-            t("A team gets its own organization: its own mailboxes and one invoice.", "Een team krijgt een eigen organisatie: eigen mailboxen en één factuur.")
-        )
-        VStack(spacing: 10) {
-            choice(icon: "user", title: t("Just me", "Alleen ik"), text: t("You can always add a team later.", "Een team toevoegen kan altijd later."), selected: !withTeam) { withTeam = false }
-            choice(icon: "user-group", title: t("With a team", "Met een team"), text: t("Invite colleagues to work together.", "Nodig collega's uit om samen te werken."), selected: withTeam) { withTeam = true }
-        }
-        if withTeam {
-            VStack(alignment: .leading, spacing: 18) {
-                Field(label: t("Name of the team", "Naam van het team"), text: $teamName, prompt: t("Your company", "Je bedrijf"), capitalization: .words)
-                Field(label: t("Invite by e-mail", "Uitnodigen per e-mail"), text: $invites, prompt: t("anna@company.com, tom@company.com", "anna@bedrijf.nl, tom@bedrijf.nl"), keyboard: .emailAddress, submit: .done)
-            }
-            .padding(.top, 22)
-            .transition(.opacity)
-        }
-    }
-
     private func choice(icon: String, title: String, text: String, selected: Bool, pick: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy(duration: 0.2)) { pick() } } label: {
             HStack(spacing: 14) {
@@ -276,9 +250,7 @@ struct OnboardingView: View {
 
     private func doneText(_ access: Access?) -> String {
         if access?.access == false {
-            return access?.needsPlan == true
-                ? t("Even mailen starts with 14 days free. You choose a plan on the web; nothing is charged in this app.", "Even mailen begint met 14 dagen gratis. Een abonnement kies je op het web; in deze app wordt niets afgerekend.")
-                : t("Even mailen is by invitation for now. Ask for access and you'll hear by e-mail.", "Even mailen is voorlopig op uitnodiging. Vraag toegang aan en je hoort het per e-mail.")
+            return t("Even mailen is by invitation for now. Ask for access and you'll hear by e-mail.", "Even mailen is voorlopig op uitnodiging. Vraag toegang aan en je hoort het per e-mail.")
         }
         return store.accounts.isEmpty
             ? t("You can connect a mailbox whenever you like, in the settings.", "Een mailbox koppelen kan wanneer je wilt, bij de instellingen.")
@@ -305,7 +277,7 @@ struct OnboardingView: View {
         ready = true
         if Demo.enabled {
             store.access = Access(access: true, requested: false)
-            if let wanted = ["welcome-screener": Step.screener, "welcome-details": .details, "welcome-team": .team, "welcome-done": .done][ProcessInfo.processInfo.environment["EVEN_STEP"] ?? ""] { step = wanted }
+            if let wanted = ["welcome-screener": Step.screener, "welcome-details": .details, "welcome-done": .done][ProcessInfo.processInfo.environment["EVEN_STEP"] ?? ""] { step = wanted }
             return
         }
         await store.checkAccess()
@@ -316,8 +288,6 @@ struct OnboardingView: View {
         var list = Step.allCases
         // Without access there is no mailbox to connect yet.
         if store.access?.access == false { list.removeAll { $0 == .mailbox || $0 == .screener } }
-        // Someone invited into a team already has one.
-        if orgs.all.contains(where: { !$0.personal }) { list.removeAll { $0 == .team } }
         steps = list
         if !list.contains(step) { step = list.first ?? .done }
     }
@@ -356,19 +326,6 @@ struct OnboardingView: View {
                 if !text.isEmpty, store.signatures.isEmpty {
                     let made = try await store.saveSignature(id: nil, name: t("Standard", "Standaard"), html: signatureHTML(text))
                     for account in store.accounts { store.setSignatures(account, new: made.id, reply: made.id) }
-                }
-            case .team:
-                if withTeam {
-                    let wanted = teamName.trimmed
-                    guard !wanted.isEmpty else { throw APIError(message: t("Give the team a name.", "Geef het team een naam."), status: 0) }
-                    let id = try await orgs.create(name: wanted)
-                    var failed: [String] = []
-                    for address in invites.split(whereSeparator: { ", ;\n".contains($0) }).map({ String($0).lowercased() }) where address.contains("@") {
-                        do { try await orgs.invite(address, role: "member", to: id) } catch { failed.append(address) }
-                    }
-                    if !failed.isEmpty {
-                        store.present(Toast(message: t("Could not invite \(failed.joined(separator: ", ")). Try again in the settings.", "Uitnodigen van \(failed.joined(separator: ", ")) lukte niet. Probeer het opnieuw bij de instellingen."), isError: true))
-                    }
                 }
             case .done:
                 await finish()

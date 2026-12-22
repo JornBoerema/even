@@ -38,8 +38,8 @@ struct RootView: View {
     }
 }
 
-/// Signed in: finds the organizations, walks a new account through its first
-/// steps, and then shows the mail of the organization picked.
+/// Signed in: finds the account's workspace, walks a new account through its
+/// first steps, and then shows the mail.
 struct AppRoot: View {
     let user: SessionUser
 
@@ -53,7 +53,7 @@ struct AppRoot: View {
                     EmptyState(icon: "cloud-alert", title: t("Could not reach Even", "Even is niet bereikbaar"), text: error) {
                         VStack(spacing: 10) {
                             OutlineButton(title: t("Try again", "Opnieuw proberen"), icon: "refresh") {
-                                Task { await orgs.load(preferred: session.activeOrganizationId) }
+                                Task { await orgs.load() }
                             }
                             LinkButton(title: t("Sign out", "Uitloggen")) { Task { await session.signOut() } }
                         }
@@ -66,13 +66,12 @@ struct AppRoot: View {
                 OnboardingView(user: user)
                     .transition(.opacity)
             } else {
-                // Another organization is other mail altogether: a fresh start.
-                MailRoot(user: user).id(orgs.activeId ?? "")
+                MailRoot(user: user)
                     .transition(.opacity)
             }
         }
         .animation(.snappy(duration: 0.25), value: session.onboarded)
         .environment(orgs)
-        .task { await orgs.load(preferred: session.activeOrganizationId) }
+        .task { await orgs.load() }
     }
 }

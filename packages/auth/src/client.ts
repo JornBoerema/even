@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react"
-import { organizationClient, twoFactorClient } from "better-auth/client/plugins"
+import { twoFactorClient } from "better-auth/client/plugins"
 import { passkeyClient } from "@better-auth/passkey/client"
 
 /** The sign-in providers on the sign-in page, besides e-mail and password. */
@@ -198,7 +198,7 @@ function makeAuthClient(baseURL: string, options: { language?: () => string }) {
       },
     },
     // The sign-in form asks for the second step itself when sign-in answers twoFactorRedirect.
-    plugins: [organizationClient(), twoFactorClient(), passkeyClient()],
+    plugins: [twoFactorClient(), passkeyClient()],
   })
 }
 
