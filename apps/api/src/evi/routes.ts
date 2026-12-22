@@ -23,6 +23,18 @@ import { failure as calendarFailure } from "../plan/routes"
 import { applyChange, ChangeRefusedError } from "./calendar-changes"
 import { readMailMessage, readMailPreview } from "./mail-tools"
 import { updateWidget } from "./widgets"
+import { getAuth } from "@even/auth/server"
+import { env } from "../env"
+import { applyAction } from "./plugin-actions"
+import {
+  disconnectPlugin,
+  finishPluginConnect,
+  isPluginId,
+  listPlugins,
+  PluginExpiredError,
+  PluginNotConfiguredError,
+  startPluginConnect,
+} from "./plugins"
 
 /**
  * Evi, the assistant: conversations with a language model, kept per person.
@@ -38,6 +50,7 @@ const replyBody = z.object({
   defaultCalendar: z.string().max(2200).optional(),
 })
 const applyBody = z.object({ op: z.enum(["confirm", "cancel", "undo"]) })
+const actionBody = z.object({ op: z.enum(["confirm", "cancel"]) })
 const renameBody = z.object({ title: z.string().trim().min(1).max(200) })
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T> | null> {
@@ -113,6 +126,66 @@ eviRoutes.post("/chats/:id/changes/:widgetId", requireTrustedOrigin, requireSess
   } catch (error) {
     if (error instanceof ChangeRefusedError) return c.json({ error: msg(c, "invalidRequest") }, 409)
     return calendarFailure(c, error)
+  }
+})
+
+// Plugins: services Evi reaches through their MCP server, connected by signing in there.
+eviRoutes.get("/plugins", requireSession, async (c) =>
+  c.json({ plugins: await listPlugins(c.get("session").user.id) }, 200, noStore)
+)
+
+eviRoutes.post("/plugins/:plugin/connect", requireTrustedOrigin, requireSession, async (c) => {
+  const plugin = c.req.param("plugin")
+  if (!isPluginId(plugin)) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    return c.json({ url: await startPluginConnect(c.get("session").user.id, plugin) }, 200, noStore)
+  } catch (error) {
+    if (error instanceof PluginNotConfiguredError) return c.json({ error: msg(c, "eviUnavailable") }, 503)
+    report(`Evi plugin ${plugin}: connecting failed`, error)
+    return c.json({ error: msg(c, "eviFailed") }, 502)
+  }
+})
+
+// Reached by a top-level redirect from the service, so the outcome goes back to
+// Evi in the address. The session must be the one that started the flow.
+eviRoutes.get("/plugins/:plugin/callback", async (c) => {
+  const plugin = c.req.param("plugin")
+  const back = (result: string) =>
+    c.redirect(`${env.appWebUrl}/evi/?${new URLSearchParams({ plugin: isPluginId(plugin) ? plugin : "", result })}`)
+  const state = c.req.query("state")
+  const code = c.req.query("code")
+  if (c.req.query("error")) return back("denied")
+  if (!isPluginId(plugin) || !state || !code) return back("failed")
+  const session = await getAuth().api.getSession({ headers: c.req.raw.headers })
+  if (!session) return back("session")
+  try {
+    await finishPluginConnect(session.user.id, plugin, state, code)
+    return back("connected")
+  } catch (error) {
+    if (error instanceof PluginExpiredError) return back("expired")
+    report(`Evi plugin ${plugin}: finishing the connect failed`, error)
+    return back("failed")
+  }
+})
+
+eviRoutes.delete("/plugins/:plugin", requireTrustedOrigin, requireSession, async (c) => {
+  const plugin = c.req.param("plugin")
+  if (!isPluginId(plugin)) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  await disconnectPlugin(c.get("session").user.id, plugin)
+  return c.json({ ok: true })
+})
+
+// Something Evi wants to do in a plugin: done or dropped on the person's press.
+eviRoutes.post("/chats/:id/actions/:widgetId", requireTrustedOrigin, requireSession, async (c) => {
+  const body = await readBody(c, actionBody)
+  if (!body) return c.json({ error: msg(c, "invalidRequest") }, 400)
+  try {
+    const result = await applyAction(c.get("session").user.id, idOf(c), c.req.param("widgetId").slice(0, 100), body.op)
+    if (result === "missing") throw new EviChatNotFoundError()
+    if (result === "invalid") return c.json({ error: msg(c, "invalidRequest") }, 409)
+    return c.json({ widget: result }, 200, noStore)
+  } catch (error) {
+    return failure(c, error)
   }
 })
 

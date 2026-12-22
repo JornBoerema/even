@@ -9,6 +9,8 @@ import {
   CheckListIcon,
   Location01Icon,
   Note01Icon,
+  Notion01Icon,
+  Plug01Icon,
   Tick02Icon,
   Undo02Icon,
   UserMultipleIcon,
@@ -21,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@even/ui/components/too
 import { cn } from "@even/ui/lib/utils"
 import { useI18n } from "@/i18n"
 import { api, errorText } from "@/lib/api"
-import { applyChange, updateWidget, type ChatAgendaEvent, type ChatTaskItem, type ChatWidget, type WidgetOf } from "@/lib/chats"
+import { applyAction, applyChange, updateWidget, type ChatActionWidget, type ChatAgendaEvent, type ChatTaskItem, type ChatWidget, type WidgetOf } from "@/lib/chats"
 import { DraftCard } from "./draft-card"
 import { Markdown } from "./markdown"
 
@@ -40,6 +42,8 @@ export function Widget({ chatId, widget }: { chatId: string; widget: ChatWidget 
       return <AgendaCard widget={widget} />
     case "change":
       return <ChangeCard chatId={chatId} widget={widget} />
+    case "action":
+      return <ActionCard chatId={chatId} widget={widget} />
   }
 }
 
@@ -444,6 +448,95 @@ function ChangeCard({ chatId, widget }: { chatId: string; widget: WidgetOf<"chan
           </Button>
           <Button size="sm" variant={action === "delete" ? "destructive" : "default"} disabled={busy} onClick={() => void run("confirm")}>
             {busy ? t.widgets.working : action === "delete" ? t.widgets.remove : action === "move" ? t.widgets.move : t.widgets.change}
+          </Button>
+        </footer>
+      )}
+    </section>
+  )
+}
+
+/* ---------- Something to do in a plugin, on the person's press ---------- */
+
+const PLUGIN_NAMES: Record<ChatActionWidget["plugin"], string> = { notion: "Notion", linear: "Linear" }
+const PLUGIN_ICONS: Record<ChatActionWidget["plugin"], typeof Note01Icon> = { notion: Notion01Icon, linear: Plug01Icon }
+
+/** A tool's argument as a line on the card: text as it is, anything else as compact JSON. */
+const argText = (value: unknown) => {
+  const text = typeof value === "string" ? value : JSON.stringify(value)
+  return text.length > 400 ? `${text.slice(0, 400)}…` : text
+}
+
+function ActionCard({ chatId, widget }: { chatId: string; widget: ChatActionWidget }) {
+  const { t } = useI18n()
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const name = PLUGIN_NAMES[widget.plugin]
+  const pending = widget.status === "pending"
+  const done = widget.status === "done"
+  const args = Object.entries(widget.args).filter(([, value]) => value !== null && value !== undefined && value !== "")
+
+  async function run(op: "confirm" | "cancel") {
+    if (busy) return
+    setBusy(true)
+    try {
+      const next = await applyAction(client, chatId, widget, op)
+      if (next.status === "done") toast.success(t.widgets.actionDone(name))
+      else if (next.status === "failed") toast.error(t.widgets.actionFailed(name))
+    } catch (error) {
+      toast.error(errorText(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const title = pending
+    ? t.widgets.actionPending(name)
+    : done
+      ? t.widgets.actionDone(name)
+      : widget.status === "failed"
+        ? t.widgets.actionFailed(name)
+        : t.widgets.cancelled
+  const failure =
+    widget.status === "failed" ? (widget.result === "reauth" ? t.widgets.actionReauth(name) : widget.result?.slice(0, 300)) : null
+
+  return (
+    <section className={cn("evi-widget evi-action-card", done && "is-done", widget.status === "cancelled" && "is-gone")} aria-label={name}>
+      <Head icon={PLUGIN_ICONS[widget.plugin]} done={done} title={title} status={pending ? t.widgets.actionNoUndo : undefined}>
+        {widget.link && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <a className="evi-action" href={widget.link} target="_blank" rel="noreferrer" aria-label={t.widgets.actionOpen(name)}>
+                <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={2} aria-hidden="true" />
+              </a>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t.widgets.actionOpen(name)}</TooltipContent>
+          </Tooltip>
+        )}
+      </Head>
+      <div className="evi-widget-sheet evi-action-body">
+        <p className="evi-action-summary">{widget.summary}</p>
+        {failure && <p className="evi-action-failure">{failure}</p>}
+        {args.length > 0 && (
+          <details className="evi-action-details">
+            <summary>{t.widgets.actionDetails}</summary>
+            <dl>
+              {args.map(([key, value]) => (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd>{argText(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        )}
+      </div>
+      {pending && (
+        <footer className="evi-widget-foot evi-change-foot">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run("cancel")}>
+            {t.widgets.cancel}
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => void run("confirm")}>
+            {busy ? t.widgets.working : t.widgets.actionDo}
           </Button>
         </footer>
       )}

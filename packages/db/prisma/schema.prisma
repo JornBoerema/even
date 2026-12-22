@@ -62,6 +62,7 @@ model User {
   todoAttachments        TodoAttachment[]
   aiUsage                AiUsage[]
   eviChats               EviChat[]
+  eviPlugins             EviPlugin[]
 
   @@map("user")
 }
@@ -1187,6 +1188,45 @@ model PageView {
   @@index([createdAt], map: "page_views_created_idx")
   @@index([site, createdAt], map: "page_views_site_created_idx")
   @@map("page_views")
+}
+
+/// A service connected to Evi as a plugin (Notion, Linear), reached through its
+/// MCP server. Evi registers itself with the service when connecting, so no app
+/// keys are needed; everything that lets it in is sealed with MAIL_TOKEN_KEY.
+model EviPlugin {
+  id                   String    @id
+  userId               String    @map("user_id")
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "notion" or "linear": an id from the catalog in apps/api/src/evi/plugins.ts.
+  plugin               String
+  /// JSON: who the service knows Evi as (its registration) and where it signs in. Sealed.
+  client               String    @map("client_sealed")
+  accessToken          String    @map("access_token_sealed")
+  refreshToken         String?   @map("refresh_token_sealed")
+  accessTokenExpiresAt DateTime? @map("access_token_expires_at")
+  /// active, or reauth_required when the service no longer lets Evi in.
+  status               String    @default("active")
+  /// The service's tools as it last listed them; read again once a day.
+  tools                Json      @default("[]")
+  toolsAt              DateTime? @map("tools_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([userId, plugin], map: "evi_plugins_user_plugin_key")
+  @@map("evi_plugins")
+}
+
+/// A plugin connect flow under way. Only the hash of the state that leaves through the browser is kept.
+model EviPluginState {
+  id        String   @id
+  userId    String   @map("user_id")
+  plugin    String
+  /// JSON: the PKCE verifier and the registration it was started with. Sealed.
+  flow      String   @map("flow_sealed")
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt], map: "evi_plugin_states_expires_idx")
+  @@map("evi_plugin_states")
 }
 
 /// A conversation with Evi, the assistant. Belongs to one person, whatever organization they look at.

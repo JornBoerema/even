@@ -8,7 +8,14 @@ import type { EviDraft } from "./mail-drafts"
  * tasks it added or found, a note, an event to add, a stretch of the agenda.
  * Kept with the answer (evi_messages.widgets), in the order they were made.
  */
-export type EviWidget = EviMailWidget | EviTasksWidget | EviNoteWidget | EviEventWidget | EviAgendaWidget | EviChangeWidget
+export type EviWidget =
+  | EviMailWidget
+  | EviTasksWidget
+  | EviNoteWidget
+  | EviEventWidget
+  | EviAgendaWidget
+  | EviChangeWidget
+  | EviActionWidget
 
 export type EviMailWidget = { kind: "mail" } & EviDraft
 
@@ -114,6 +121,30 @@ export type EviChangeWidget = {
   invitation?: boolean
 }
 
+/**
+ * Something Evi wants to do in a plugin (an issue in Linear, a page in Notion).
+ * It waits for the person's press: a service can't be asked to take it back.
+ */
+/** A value as JSON has it: what a tool's arguments are made of. */
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+
+export type EviActionWidget = {
+  kind: "action"
+  id: string
+  plugin: "notion" | "linear"
+  /** The service's own name for the tool, and the name the model called it by. */
+  tool: string
+  name: string
+  /** What it will do, in a sentence from Evi. */
+  summary: string
+  args: { [key: string]: JsonValue }
+  status: "pending" | "done" | "failed" | "cancelled"
+  /** The start of the service's answer, once done or failed. */
+  result?: string
+  /** Where what was made can be opened. */
+  link?: string
+}
+
 /** Widgets kept before there were kinds other than mail have no kind. */
 export function readWidgets(stored: unknown): EviWidget[] {
   if (!Array.isArray(stored)) return []
@@ -213,6 +244,10 @@ export function describeWidget(widget: EviWidget) {
     }
     case "agenda":
       return `<agenda_shown from="${widget.from}" to="${widget.to}" events="${widget.events.length}" />`
+    case "action": {
+      const state = { pending: "waiting for the user to confirm", done: "done", failed: "failed", cancelled: "cancelled by the user" }[widget.status]
+      return `<${widget.plugin}_action status="${state}" summary="${attr(widget.summary)}"${widget.link ? ` link="${widget.link}"` : ""}>${widget.result ? `\n${widget.result.slice(0, 2000)}\n` : ""}</${widget.plugin}_action>`
+    }
   }
 }
 
@@ -256,5 +291,7 @@ export function pastCall(widget: EviWidget): { name: string; args: Record<string
     }
     case "agenda":
       return { name: "list_events", args: { from: widget.from, to: widget.to, show: true } }
+    case "action":
+      return { name: widget.name, args: { ...widget.args, evi_summary: widget.summary } }
   }
 }

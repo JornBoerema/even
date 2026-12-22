@@ -105,7 +105,9 @@ function LiveReply({ chatId, reply }: { chatId: string; reply: Reply }) {
         ? activity.query
           ? t.message.searchingFor(activity.query)
           : t.message.searching
-        : t.message.activity[activity.kind]
+        : activity.kind === "plugin" && activity.query
+          ? t.message.lookingIn(activity.query)
+          : t.message.activity[activity.kind]
     return (
       <div className="evi-message is-evi is-new">
         <div className="evi-thinking" role="status">

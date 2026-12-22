@@ -33,6 +33,7 @@ export type ChatAgendaEvent = {
 }
 /** What Evi made or found in an answer, shown as a card under it (EviWidget in the API). */
 export type ChatWidget =
+  | ChatActionWidget
   | ({ kind: "mail" } & ChatDraft)
   | { kind: "tasks"; id: string; mode: "added" | "found"; items: ChatTaskItem[]; removed?: boolean }
   | { kind: "note"; id: string; mode: "created" | "added" | "found"; noteId: string; title: string; markdown: string }
@@ -79,6 +80,20 @@ export type ChatEventSnapshot = {
   location: string
   description: string
   attendees: ChatPerson[]
+}
+/** Something Evi wants to do in a plugin; it waits for the person's press (EviActionWidget in the API). */
+export type ChatActionWidget = {
+  kind: "action"
+  id: string
+  plugin: "notion" | "linear"
+  tool: string
+  name: string
+  summary: string
+  args: Record<string, unknown>
+  status: "pending" | "done" | "failed" | "cancelled"
+  /** The service's answer; "reauth" when it no longer lets Evi in. */
+  result?: string
+  link?: string
 }
 export type WidgetOf<K extends ChatWidget["kind"]> = Extract<ChatWidget, { kind: K }>
 
@@ -163,6 +178,7 @@ export type ActivityKind =
   | "calendar"
   | "planning"
   | "changingEvent"
+  | "plugin"
 
 /** One line of the answer stream. */
 type ReplyEvent =
@@ -364,6 +380,27 @@ export function updateWidget<W extends ChatWidget>(
  * A change Evi made to an event, confirmed, cancelled or taken back from its
  * card. The server does it and answers the card as it stands now.
  */
+/** Does or drops what Evi proposed in a plugin, and shows the card as it is now. */
+export async function applyAction(client: QueryClient, chatId: string, widget: ChatActionWidget, op: "confirm" | "cancel") {
+  const { widget: next } = await api<{ widget: ChatActionWidget }>(`/api/evi/chats/${chatId}/actions/${widget.id}`, {
+    method: "POST",
+    body: JSON.stringify({ op }),
+  })
+  client.setQueryData<ChatData>(chatKey(chatId), (data) =>
+    data
+      ? {
+          ...data,
+          messages: data.messages.map((message) =>
+            message.widgets?.some((item) => item.id === widget.id)
+              ? { ...message, widgets: message.widgets.map((item) => (item.id === widget.id ? next : item)) }
+              : message
+          ),
+        }
+      : data
+  )
+  return next
+}
+
 export async function applyChange(client: QueryClient, chatId: string, widget: WidgetOf<"change">, op: "confirm" | "cancel" | "undo") {
   const { widget: next } = await api<{ widget: WidgetOf<"change"> }>(`/api/evi/chats/${chatId}/changes/${widget.id}`, {
     method: "POST",
